@@ -1,4 +1,4 @@
-import { Alert, Platform, Pressable, StyleSheet, Text } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatCents, type Category, type PaymentMethod } from './domain/settle';
 
 export const CATEGORY: Record<Category, { label: string; icon: string; color: string }> = {
@@ -52,6 +52,29 @@ export function dayLabel(iso: string) {
   return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
 }
 
+export const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+// Kişi rengi grup sırasından gelir: aynı kişi her ekranda aynı renkte görünür.
+export const AVATAR = ['#0f766e', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#ca8a04'];
+export const avatarColor = (index: number) => AVATAR[Math.max(index, 0) % AVATAR.length];
+
+export function Avatar({ name, index, size = 36 }: { name: string; index: number; size?: number }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColor(index), alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: '#fff', fontWeight: '700', fontSize: size * 0.42 }}>{name.charAt(0).toLocaleUpperCase('tr')}</Text>
+    </View>
+  );
+}
+
+export function CategoryIcon({ category, settlement }: { category: Category; settlement?: boolean }) {
+  const c = settlement ? { icon: '🤝', color: colors.plus } : CATEGORY[category];
+  return (
+    <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: c.color + '1f', alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ fontSize: 18 }}>{c.icon}</Text>
+    </View>
+  );
+}
+
 export const balanceColor = (cents: number) => (cents > 0 ? colors.plus : cents < 0 ? colors.minus : colors.muted);
 
 export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
@@ -62,20 +85,23 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
   );
 }
 
-export function Button({ title, onPress, disabled, danger }: { title: string; onPress: () => void; disabled?: boolean; danger?: boolean }) {
+export function Button({ title, onPress, disabled, danger, secondary, small }:
+  { title: string; onPress: () => void; disabled?: boolean; danger?: boolean; secondary?: boolean; small?: boolean }) {
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button"
-      style={[s.button, danger && { backgroundColor: colors.minus }, disabled && { opacity: 0.4 }]}>
-      <Text style={s.buttonText}>{title}</Text>
+      style={({ pressed }) => [s.button, secondary && s.buttonSecondary, small && s.buttonSmall, danger && { backgroundColor: colors.minus },
+        pressed && { opacity: 0.8 }, disabled && { opacity: 0.4 }]}>
+      <Text style={[s.buttonText, secondary && { color: colors.primary }, small && { fontSize: 14 }]}>{title}</Text>
     </Pressable>
   );
 }
+
 
 export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, gap: 12, paddingBottom: 48 },
   section: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', marginTop: 8 },
-  card: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 4 },
+  card: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   title: { fontSize: 16, fontWeight: '600', color: '#111827' },
@@ -88,5 +114,7 @@ export const s = StyleSheet.create({
   chipTextOn: { color: '#fff', fontWeight: '600' },
   button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center' },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  buttonSecondary: { backgroundColor: '#e6f2f1' },
+  buttonSmall: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: 8 },
   receipt: { width: '100%', aspectRatio: 3 / 4, borderRadius: 10, backgroundColor: colors.border },
 });

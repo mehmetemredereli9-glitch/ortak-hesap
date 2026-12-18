@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { useData } from '../src/useData';
 import { formatCents } from '../src/domain/settle';
 import { breakdown, changePercent, periodLabel, periodTotals, type Period } from '../src/domain/stats';
-import { CATEGORY, METHOD_LABEL, colors, dayLabel, paidBy, s } from '../src/ui';
+import { CATEGORY, METHOD_LABEL, colors, dayLabel, paidBy, s, timeOf } from '../src/ui';
 
 const COUNT: Record<Period, number> = { week: 8, month: 6 };
 const AVATAR = ['#0f766e', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#ca8a04'];
@@ -142,7 +142,7 @@ export default function Stats() {
                 <Text style={s.title}>{`${CATEGORY[b.biggest.category].icon} ${b.biggest.title}`}</Text>
                 <Text style={s.amount}>{formatCents(b.biggest.amountCents)}</Text>
               </View>
-              <Text style={s.muted}>{`${paidBy(nameOf(b.biggest.payerId), b.biggest.method)} · ${dayLabel(b.biggest.date)}`}</Text>
+              <Text style={s.muted}>{`${paidBy(nameOf(b.biggest.payerId), b.biggest.method)} · ${dayLabel(b.biggest.date)} ${timeOf(b.biggest.date)}`}</Text>
             </Pressable>
           )}
         </>
