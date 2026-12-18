@@ -34,7 +34,9 @@ dotnet run
 
 API `http://localhost:5200` adresinde açılır (aynı ağdaki telefonlar için `0.0.0.0:5200`). Veritabanı `api/OrtakHesap.Api/ortakhesap.db` (SQLite), ilk açılışta EF migrations ile kurulur; sonraki şema değişiklikleri de açılışta uygulanır. Şema değişince: `dotnet ef migrations add <Ad>`. Windows Güvenlik Duvarı izin sorarsa telefondan erişim için özel ağa izin verin.
 
-Uygulama varsayılan olarak `http://localhost:5200`'e bağlanır; bu yalnız aynı bilgisayardaki tarayıcıda çalışır. Telefonda (Expo Go veya telefon tarayıcısı) proje kökünde `.env.local` dosyası açıp bilgisayarın yerel IP'sini yazın, sonra `npx expo start`'ı yeniden başlatın:
+Web sürümü API'ye kendi adresinin `/api` yolundan ulaşır: geliştirmede Expo sunucusu (`metro.config.js`) bu istekleri `localhost:5200`'e aktarır. Bu yüzden telefon tarayıcısı için ek ayar gerekmez; yalnız web adresini açın.
+
+Telefona kurulan uygulama (Expo Go) için proje kökünde `.env.local` dosyası açıp bilgisayarın yerel IP'sini yazın, sonra `npx expo start`'ı yeniden başlatın:
 
 ```
 EXPO_PUBLIC_API_URL=http://192.168.1.x:5200
@@ -57,12 +59,12 @@ EXPO_PUBLIC_API_URL=http://192.168.1.x:5200
 iPhone'da tarayıcıdan kamera (fiş çekme) yalnız `https` ile açılır; `http://192.168...` adresinde siyah ekran gelir. Geçici bir https linki için:
 
 ```powershell
-npx expo start --tunnel ngrok
+npx expo start --web --tunnel ngrok
 ```
 
-Çıkan `https://...exp.direct` adresini telefonda açın. Link, komut çalıştığı sürece açıktır ve linki bilen herkes erişebilir; işiniz bitince kapatın.
+Çıkan `https://...exp.direct` adresini telefonda açın. API de aynı adresin `/api` yolundan gelir, ayrıca https gerekmez. `.env.local` içinde `EXPO_PUBLIC_API_URL` varsa silin; yoksa web o adrese gider ve https sayfa http API'ye istek atamaz.
 
-Not: https sayfası `http://` API'ye istek atamaz (karışık içerik); tünelle kamerayı denemek için API'nin de https adresi olmalı. Bu henüz kurulmadı.
+Link, komut çalıştığı sürece açıktır ve linki bilen herkes uygulamanın giriş sayfasına ulaşabilir; işiniz bitince kapatın.
 
 ## Test
 

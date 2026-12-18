@@ -1,10 +1,12 @@
+import { Platform } from 'react-native';
 import { router } from 'expo-router';
 import type { Category, Expense, PaymentMethod, Person } from './domain/settle';
 import { read, write } from './storage';
 import { receiptBlob } from './receipt';
 
-// Telefonda localhost telefonun kendisidir: .env.local içinde EXPO_PUBLIC_API_URL=http://<bilgisayar IP>:5200 verin.
-const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5200';
+// Web: API sayfanın kendi adresinde /api altında (geliştirmede metro.config.js aktarır).
+// Telefon uygulaması: localhost telefonun kendisidir; .env.local içinde EXPO_PUBLIC_API_URL=http://<bilgisayar IP>:5200 verin.
+const BASE = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'web' ? '/api' : 'http://localhost:5200');
 const TOKEN = 'ortakhesap.token';
 const GROUP = 'ortakhesap.group';
 
