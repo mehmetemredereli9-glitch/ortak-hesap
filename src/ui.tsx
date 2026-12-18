@@ -1,5 +1,8 @@
 import { Alert, Platform, Pressable, StyleSheet, Text } from 'react-native';
-import type { PaymentMethod } from './domain/settle';
+import { formatCents, type PaymentMethod } from './domain/settle';
+
+// Her <Text> tek string alır: tarayıcı çevirisi metin düğümlerini değiştirince React çökmesin (insertBefore hatası).
+export const signed = (cents: number) => (cents > 0 ? '+' : '') + formatCents(cents);
 
 // react-native-web'de Alert.alert hiçbir şey göstermez; web'de tarayıcının kendi penceresi kullanılır.
 export function notify(title: string, message?: string) {

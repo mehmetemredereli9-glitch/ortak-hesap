@@ -1,6 +1,9 @@
 import { Stack } from 'expo-router';
 import { colors } from '../src/ui';
 
+// Bir ekran çökerse beyaz sayfa yerine hata ve "yeniden dene" gösterilir.
+export { ErrorBoundary } from 'expo-router';
+
 export default function Layout() {
   return (
     <Stack screenOptions={{ headerTintColor: colors.primary }}>

@@ -26,10 +26,10 @@ export default function ExpenseDetail() {
       <Stack.Screen options={{ title: e.kind === 'settlement' ? 'Ödeme' : e.title }} />
       <View style={s.card}>
         <View style={s.row}>
-          <Text style={s.title}>{nameOf(e.payerId)} ödedi</Text>
+          <Text style={s.title}>{`${nameOf(e.payerId)} ödedi`}</Text>
           <Text style={s.amount}>{formatCents(e.amountCents)}</Text>
         </View>
-        <Text style={s.muted}>{METHOD_LABEL[e.method]} · {new Date(e.date).toLocaleString('tr-TR')}</Text>
+        <Text style={s.muted}>{`${METHOD_LABEL[e.method]} · ${new Date(e.date).toLocaleString('tr-TR')}`}</Text>
       </View>
 
       <Text style={s.section}>{e.kind === 'settlement' ? 'Alan' : 'Paylar'}</Text>
@@ -40,7 +40,7 @@ export default function ExpenseDetail() {
             <Text style={s.amount}>{formatCents(cents)}</Text>
           </View>
         ))}
-        {excluded.length > 0 && <Text style={s.muted}>Dahil değil: {excluded.map((p) => p.name).join(', ')}</Text>}
+        {excluded.length > 0 && <Text style={s.muted}>{`Dahil değil: ${excluded.map((p) => p.name).join(', ')}`}</Text>}
       </View>
 
       {e.receiptUri && (

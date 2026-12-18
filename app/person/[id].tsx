@@ -3,7 +3,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { deletePerson } from '../../src/db';
 import { useData } from '../../src/useData';
 import { formatCents, ledger, summarize, type LedgerRow } from '../../src/domain/settle';
-import { Button, balanceColor, notify, s } from '../../src/ui';
+import { Button, balanceColor, notify, s, signed } from '../../src/ui';
 
 export default function PersonDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -37,9 +37,9 @@ export default function PersonDetail() {
       <View style={s.card}>
         <View style={s.row}>
           <Text style={s.title}>Bakiye</Text>
-          <Text style={[s.amount, { color: balanceColor(x.balance) }]}>{x.balance > 0 ? '+' : ''}{formatCents(x.balance)}</Text>
+          <Text style={[s.amount, { color: balanceColor(x.balance) }]}>{signed(x.balance)}</Text>
         </View>
-        <Text style={s.muted}>Toplam ödedi {formatCents(x.paid)} · Toplam payı {formatCents(x.share)}</Text>
+        <Text style={s.muted}>{`Toplam ödedi ${formatCents(x.paid)} · Toplam payı ${formatCents(x.share)}`}</Text>
       </View>
 
       {rows.length > 0 && <Text style={s.section}>Döküm</Text>}
@@ -47,7 +47,7 @@ export default function PersonDetail() {
         <View key={r.expense.id} style={s.card}>
           <View style={s.row}>
             <Text style={s.title}>{r.expense.kind === 'settlement' ? 'Ödeme' : r.expense.title}</Text>
-            <Text style={[s.amount, { color: balanceColor(r.delta) }]}>{r.delta > 0 ? '+' : ''}{formatCents(r.delta)}</Text>
+            <Text style={[s.amount, { color: balanceColor(r.delta) }]}>{signed(r.delta)}</Text>
           </View>
           <Text style={s.muted}>{describe(r)}</Text>
         </View>

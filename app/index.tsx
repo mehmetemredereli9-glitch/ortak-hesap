@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { addExpense, addPerson } from '../src/db';
 import { useData } from '../src/useData';
 import { formatCents, settle, summarize, type Transfer } from '../src/domain/settle';
-import { Button, METHOD_LABEL, balanceColor, confirm, notify, s } from '../src/ui';
+import { Button, METHOD_LABEL, balanceColor, confirm, notify, s, signed } from '../src/ui';
 
 // shortcut: ScrollView tüm listeyi çizer; yüzlerce harcamada FlatList'e geçilecek.
 export default function Home() {
@@ -47,9 +47,9 @@ export default function Home() {
           <Pressable key={p.id} style={s.card} onPress={() => router.push(`/person/${p.id}`)} accessibilityRole="button">
             <View style={s.row}>
               <Text style={s.title}>{p.name}</Text>
-              <Text style={[s.amount, { color: balanceColor(x.balance) }]}>{x.balance > 0 ? '+' : ''}{formatCents(x.balance)}</Text>
+              <Text style={[s.amount, { color: balanceColor(x.balance) }]}>{signed(x.balance)}</Text>
             </View>
-            <Text style={s.muted}>Ödedi {formatCents(x.paid)} · Payı {formatCents(x.share)}</Text>
+            <Text style={s.muted}>{`Ödedi ${formatCents(x.paid)} · Payı ${formatCents(x.share)}`}</Text>
           </Pressable>
         );
       })}
@@ -57,7 +57,7 @@ export default function Home() {
       {transfers.length > 0 && <Text style={s.section}>Hesaplaşma</Text>}
       {transfers.map((t) => (
         <View key={t.from + t.to} style={[s.card, s.row]}>
-          <Text style={[s.title, { flex: 1 }]}>{nameOf(t.from)} → {nameOf(t.to)}  {formatCents(t.amount)}</Text>
+          <Text style={[s.title, { flex: 1 }]}>{`${nameOf(t.from)} → ${nameOf(t.to)}  ${formatCents(t.amount)}`}</Text>
           <Button title="Ödendi" onPress={() => onPaid(t)} />
         </View>
       ))}
@@ -72,7 +72,7 @@ export default function Home() {
             <Text style={s.amount}>{formatCents(e.amountCents)}</Text>
           </View>
           <Text style={s.muted}>
-            {nameOf(e.payerId)} ödedi · {METHOD_LABEL[e.method]} · {new Date(e.date).toLocaleDateString('tr-TR')}{e.receiptUri ? ' · 🧾' : ''}
+            {`${nameOf(e.payerId)} ödedi · ${METHOD_LABEL[e.method]} · ${new Date(e.date).toLocaleDateString('tr-TR')}${e.receiptUri ? ' · 🧾' : ''}`}
           </Text>
         </Pressable>
       ))}
