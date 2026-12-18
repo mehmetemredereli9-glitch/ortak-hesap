@@ -121,6 +121,8 @@ export async function addExpense(
 }
 
 export const deleteExpense = (e: Expense) => request(`${g()}/expenses/${e.id}`, 'DELETE');
+export const updateExpense = (id: string, e: { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category }) =>
+  request(`${g()}/expenses/${id}`, 'PUT', { ...e, title: e.title.trim() });
 export const disputeExpense = (e: Expense, note: string) => request(`${g()}/expenses/${e.id}/dispute`, 'POST', { note: note.trim() });
 export const resolveDispute = (e: Expense) => request(`${g()}/expenses/${e.id}/dispute`, 'DELETE');
 

@@ -119,6 +119,7 @@ export default function ExpenseDetail() {
         </>
       )}
 
+      {!settlement && <Button title="✏️ Düzenle" secondary onPress={() => router.push(`/add?id=${e.id}`)} />}
       <Button title="Kaydı sil" danger onPress={onDelete} />
     </ScrollView>
   );

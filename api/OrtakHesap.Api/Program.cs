@@ -426,17 +426,25 @@ grp.MapDelete("/people/{id:guid}", async (Guid groupId, Guid id, ClaimsPrincipal
 
 // ---- Harcamalar ----
 
-grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, ClaimsPrincipal u, AppDb db) =>
+// Ekleme ve düzenleme aynı kurallardan geçer; hata yoksa null.
+async Task<IResult?> Invalid(Guid groupId, ExpenseReq r, AppDb db)
 {
-    var title = r.Title?.Trim() ?? "";
     var ids = r.ParticipantIds ?? [];
-    if (title.Length is 0 or > 100) return Error("Açıklama girin");
+    if ((r.Title?.Trim() ?? "").Length is 0 or > 100) return Error("Açıklama girin");
     if (r.AmountCents is <= 0 or > MaxAmountCents) return Error("Tutar 0'dan büyük olmalı");
     if (!kinds.Contains(r.Kind) || !methods.Contains(r.Method) || !categories.Contains(r.Category)) return Error("Geçersiz tür, yöntem veya kategori");
     if (ids.Length == 0 || ids.Distinct().Count() != ids.Length) return Error("Katılımcılar boş veya tekrarlı");
     if (r.Kind == "settlement" && (ids.Length != 1 || ids[0] == r.PayerId)) return Error("Ödeme tek bir başka kişiye yapılır");
     var groupPeople = await db.People.Where(p => p.GroupId == groupId).Select(p => p.Id).ToListAsync();
     if (!groupPeople.Contains(r.PayerId) || ids.Any(id => !groupPeople.Contains(id))) return Error("Ödeyen ve katılımcılar bu grubun kişileri olmalı");
+    return null;
+}
+
+grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, ClaimsPrincipal u, AppDb db) =>
+{
+    if (await Invalid(groupId, r, db) is { } bad) return bad;
+    var title = r.Title!.Trim();
+    var ids = r.ParticipantIds!;
     var e = new Expense
     {
         GroupId = groupId, Title = title, AmountCents = r.AmountCents, PayerId = r.PayerId,
@@ -447,6 +455,28 @@ grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, ClaimsPrincipal u, A
     Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_added" : "expense_added", e.Title, e.AmountCents);
     await db.SaveChangesAsync();
     return Results.Ok(new { e.Id });
+});
+
+// Düzenleme: tarih, fiş ve itiraz korunur; tür değişmez (harcama ödemeye dönüşmez). Eski hâl geçmişte kalır.
+grp.MapPut("/expenses/{id:guid}", async (Guid groupId, Guid id, ExpenseReq r, ClaimsPrincipal u, AppDb db) =>
+{
+    var e = await db.Expenses.Include(x => x.Participants).FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
+    if (e is null) return Results.NotFound();
+    if (r.Kind != e.Kind) return Error("Kaydın türü değiştirilemez");
+    if (await Invalid(groupId, r, db) is { } bad) return bad;
+    Log(db, groupId, UserId(u), "expense_edited", e.Title, e.AmountCents); // eski ad ve tutar
+    (e.Title, e.AmountCents, e.PayerId, e.Method, e.Category) = (r.Title!.Trim(), r.AmountCents, r.PayerId, r.Method!, r.Category!);
+    // Aynı (harcama, kişi) anahtarını silip yeniden eklemek EF'te çakışır; kalanı güncelle, gideni sil, geleni ekle.
+    var ids = r.ParticipantIds!;
+    db.Participants.RemoveRange(e.Participants.Where(p => !ids.Contains(p.PersonId)));
+    for (var pos = 0; pos < ids.Length; pos++)
+    {
+        var p = e.Participants.FirstOrDefault(x => x.PersonId == ids[pos]);
+        if (p is null) e.Participants.Add(new ExpenseParticipant { PersonId = ids[pos], Pos = pos });
+        else p.Pos = pos;
+    }
+    await db.SaveChangesAsync();
+    return Results.NoContent();
 });
 
 grp.MapDelete("/expenses/{id:guid}", async (Guid groupId, Guid id, ClaimsPrincipal u, AppDb db) =>

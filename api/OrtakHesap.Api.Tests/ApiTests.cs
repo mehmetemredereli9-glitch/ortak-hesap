@@ -246,6 +246,30 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Expense_can_be_edited()
+    {
+        var a = await User("Ayşe");
+        var g = await NewGroup(a);
+        var me = FirstPerson(await Group(a, g));
+        var other = (await Json(await a.PostAsJsonAsync($"/groups/{g}/people", new { name = "Bora" }))).GetProperty("id").GetString()!;
+        var e = (await Json(await AddExpense(a, g, me, [me]))).GetProperty("id").GetString();
+        var url = $"/groups/{g}/expenses/{e}";
+        object Req(string kind, string[] parts, long cents = 8000) =>
+            new { title = "Market (düzeltildi)", amountCents = cents, payerId = me, participantIds = parts, kind, method = "cash", category = "food" };
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync(url, Req("settlement", [other]))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync(url, Req("expense", [me], 0))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await User()).PutAsJsonAsync(url, Req("expense", [me]))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync(url, Req("expense", [other, me]))).StatusCode);
+
+        var x = (await Group(a, g)).GetProperty("expenses")[0];
+        Assert.Equal(("Market (düzeltildi)", 8000L, "cash", "food"), (x.GetProperty("title").GetString(), x.GetProperty("amountCents").GetInt64(), x.GetProperty("method").GetString(), x.GetProperty("category").GetString()));
+        Assert.Equal([other, me], x.GetProperty("participantIds").EnumerateArray().Select(p => p.GetString()));
+        var log = (await Json(await a.GetAsync($"/groups/{g}/activity")))[0];
+        Assert.Equal(("expense_edited", "Market", 10000L), (log.GetProperty("kind").GetString(), log.GetProperty("title").GetString(), log.GetProperty("amountCents").GetInt64()));
+    }
+
+    [Fact]
     public async Task Api_answers_under_api_prefix_too()
     {
         var a = await User();

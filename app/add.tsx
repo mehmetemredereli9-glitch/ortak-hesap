@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Redirect, router } from 'expo-router';
+import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { addExpense, session } from '../src/api';
+import { addExpense, session, updateExpense } from '../src/api';
 import { useData } from '../src/useData';
 import { formatCents, parseAmount, type Category, type PaymentMethod } from '../src/domain/settle';
 import { Avatar, Button, CATEGORY, Chip, METHOD_LABEL, colors, notify, s } from '../src/ui';
@@ -13,7 +13,10 @@ export default function AddExpense() {
 }
 
 function AddExpenseScreen() {
-  const [{ people }] = useData();
+  // ?id= verilirse aynı ekran mevcut harcamayı düzenler (fiş ve tarih değişmez).
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const [{ people, expenses }] = useData();
+  const editing = id ? expenses.find((x) => x.id === id) : undefined;
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [payerId, setPayerId] = useState(people[0]?.id ?? '');
@@ -22,12 +25,21 @@ function AddExpenseScreen() {
   const [participants, setParticipants] = useState<string[]>(people.map((p) => p.id));
   const [receipt, setReceipt] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  // Sayfa doğrudan açılınca (yenileme) kişiler sonradan gelir: varsayılan ödeyen ve katılımcıları o zaman seç.
-  const [ready, setReady] = useState(people.length > 0);
-  if (!ready && people.length > 0) {
+  // Sayfa doğrudan açılınca (yenileme) veri sonradan gelir: alanları veri gelince bir kez doldur.
+  const [ready, setReady] = useState(false);
+  if (!ready && people.length > 0 && (!id || editing)) {
     setReady(true);
-    setPayerId(people[0].id);
-    setParticipants(people.map((p) => p.id));
+    if (editing) {
+      setTitle(editing.title);
+      setAmount((editing.amountCents / 100).toFixed(2).replace('.', ','));
+      setPayerId(editing.payerId);
+      setMethod(editing.method);
+      setCategory(editing.category);
+      setParticipants(editing.participantIds);
+    } else {
+      setPayerId(people[0].id);
+      setParticipants(people.map((p) => p.id));
+    }
   }
 
   const toggle = (id: string) =>
@@ -55,8 +67,12 @@ function AddExpenseScreen() {
     try {
       // Sıra kişi listesindeki sırayla aynı tutulur; kalan kuruşun kime düşeceği böylece sabit kalır.
       const ordered = people.map((p) => p.id).filter((id) => participants.includes(id));
-      const warning = await addExpense({ title, amountCents: cents, payerId, participantIds: ordered, kind: 'expense', method, category }, receipt);
-      if (warning) notify(warning);
+      const e = { title, amountCents: cents, payerId, participantIds: ordered, method, category };
+      if (editing) await updateExpense(editing.id, { ...e, kind: editing.kind });
+      else {
+        const warning = await addExpense({ ...e, kind: 'expense' }, receipt);
+        if (warning) notify(warning);
+      }
       router.back();
     } catch (err) {
       setSaving(false);
@@ -70,6 +86,7 @@ function AddExpenseScreen() {
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      {id && <Stack.Screen options={{ title: 'Harcamayı düzenle' }} />}
       <View style={[s.card, { gap: 10, paddingVertical: 18 }]}>
         <Text style={s.label}>Tutar</Text>
         <View style={st.amountRow}>
@@ -120,7 +137,7 @@ function AddExpenseScreen() {
         })}
       </View>
 
-      <View style={[s.card, st.group]}>
+      {!editing && <View style={[s.card, st.group]}>
         <Text style={s.label}>Fiş (isteğe bağlı)</Text>
         {receipt && <Image source={{ uri: receipt }} style={s.receipt} accessibilityLabel="Fiş fotoğrafı" />}
         <View style={s.row}>
@@ -128,9 +145,9 @@ function AddExpenseScreen() {
           <View style={{ flex: 1 }}><Button small secondary title="🖼 Galeri" onPress={() => pick(false)} /></View>
           {receipt && <Button small title="Kaldır" danger onPress={() => setReceipt(null)} />}
         </View>
-      </View>
+      </View>}
 
-      <Button title={saving ? 'Kaydediliyor…' : 'Harcamayı kaydet'} onPress={save} disabled={saving} />
+      <Button title={saving ? 'Kaydediliyor…' : editing ? 'Değişiklikleri kaydet' : 'Harcamayı kaydet'} onPress={save} disabled={saving} />
     </ScrollView>
   );
 }
