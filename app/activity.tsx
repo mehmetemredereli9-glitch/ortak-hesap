@@ -3,7 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { Redirect, useFocusEffect } from 'expo-router';
 import { activity, myUserId, session, type Activity } from '../src/api';
 import { formatCents } from '../src/domain/settle';
-import { Avatar, colors, dayLabel, notify, s, timeOf } from '../src/ui';
+import { Avatar, Button, colors, dayLabel, s, timeOf } from '../src/ui';
 
 // Her tür için simge, renk ve cümle; bilinmeyen tür (ileride eklenen) düz metinle görünür.
 const KIND: Record<string, { icon: string; color: string; verb: string }> = {
@@ -25,8 +25,11 @@ export default function ActivityScreen() {
 
 function ActivityList() {
   const [list, setList] = useState<Activity[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Hata pencere yerine sayfada yazar: telefonda boş sayfa kalmasın, ne olduğu görünsün.
   const reload = useCallback(() => {
-    activity().then(setList).catch((e: Error) => notify('Geçmiş alınamadı', e.message));
+    setError(null);
+    activity().then(setList).catch((e: Error) => setError(e.message));
   }, []);
   useFocusEffect(reload);
   const me = myUserId();
@@ -71,10 +74,14 @@ function ActivityList() {
           </View>
         </View>
       ))}
-      {list?.length === 0 && (
-        <View style={[s.card, { alignItems: 'center', paddingVertical: 28, gap: 6 }]}>
-          <Text style={{ fontSize: 32 }}>🕘</Text>
-          <Text style={s.title}>Henüz kayıt yok</Text>
+      {(error || list === null || list.length === 0) && (
+        <View style={[s.card, { alignItems: 'center', paddingVertical: 28, gap: 8 }]}>
+          <Text style={{ fontSize: 32 }}>{error ? '⚠️' : list === null ? '⏳' : '🕘'}</Text>
+          <Text style={s.title}>{error ? 'Geçmiş yüklenemedi' : list === null ? 'Yükleniyor…' : 'Henüz kayıt yok'}</Text>
+          <Text style={[s.muted, { textAlign: 'center' }]}>
+            {error ?? (list === null ? '' : 'Geçmiş tutma yeni eklendi. Bu gruptaki bundan sonraki her ekleme ve silme burada görünecek.')}
+          </Text>
+          {error && <Button small title='Tekrar dene' onPress={reload} />}
         </View>
       )}
     </ScrollView>
