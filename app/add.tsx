@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, ScrollView, Text, TextInput, View } from 'react-native';
+import { Image, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { addExpense } from '../src/db';
@@ -28,7 +28,8 @@ export default function AddExpense() {
       return;
     }
     const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6 };
-    const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    // Web'de kamerayı zorlamak (capture) iPhone'da siyah ekran verebiliyor; sistem menüsü zaten "Fotoğraf Çek" sunar.
+    const res = camera && Platform.OS !== 'web' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
     if (!res.canceled) setReceipt(res.assets[0].uri);
   };
 
