@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -14,7 +16,11 @@ public class Factory : WebApplicationFactory<Program>
     {
         builder.UseSetting("Jwt:Key", "test-anahtari-en-az-32-bayt-uzunlugunda-olmali");
         builder.UseSetting("ConnectionStrings:Db", $"Data Source={dbPath};Pooling=False");
+        builder.UseSetting("RateLimit:AuthPerMinute", AuthPerMinute.ToString());
+        builder.UseSetting("RateLimit:JoinPerMinute", "1000");
     }
+
+    protected virtual int AuthPerMinute => 1000; // testler aynı "IP"den çok kayıt açar
 
     protected override void Dispose(bool disposing)
     {
@@ -23,12 +29,33 @@ public class Factory : WebApplicationFactory<Program>
     }
 }
 
+public class LowLimitFactory : Factory
+{
+    protected override int AuthPerMinute => 3;
+}
+
+public class RateLimitTests(LowLimitFactory f) : IClassFixture<LowLimitFactory>
+{
+    [Fact]
+    public async Task Auth_endpoints_are_rate_limited_per_ip()
+    {
+        var c = f.CreateClient();
+        for (var i = 0; i < 3; i++)
+            Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/auth/login", new { email = "yok@ornek.com", password = "Herhangi-1" })).StatusCode);
+        var r = await c.PostAsJsonAsync("/auth/login", new { email = "yok@ornek.com", password = "Herhangi-1" });
+        Assert.Equal(HttpStatusCode.TooManyRequests, r.StatusCode);
+        Assert.Contains("Çok fazla deneme", await r.Content.ReadAsStringAsync());
+    }
+}
+
 public class ApiTests(Factory f) : IClassFixture<Factory>
 {
+    const string Pw = "Guclu-Sifre-2026";
+
     async Task<HttpClient> User(string name = "Ali")
     {
         var c = f.CreateClient();
-        var r = await c.PostAsJsonAsync("/auth/register", new { email = $"{Guid.NewGuid():N}@ornek.com", password = "12345678", name });
+        var r = await c.PostAsJsonAsync("/auth/register", new { email = $"{Guid.NewGuid():N}@ornek.com", password = Pw, name });
         r.EnsureSuccessStatusCode();
         var token = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
         c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -58,13 +85,13 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     {
         var c = f.CreateClient();
         var email = $"{Guid.NewGuid():N}@ornek.com";
-        Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync("/auth/register", new { email, password = "12345678", name = "Ayşe" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await c.PostAsJsonAsync("/auth/register", new { email = email.ToUpperInvariant(), password = "12345678", name = "X" })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/auth/register", new { email = "eposta-degil", password = "12345678", name = "X" })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/auth/register", new { email = "a@b.com", password = "1234567", name = "X" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync("/auth/register", new { email, password = Pw, name = "Ayşe" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await c.PostAsJsonAsync("/auth/register", new { email = email.ToUpperInvariant(), password = Pw, name = "X" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/auth/register", new { email = "eposta-degil", password = Pw, name = "X" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/auth/register", new { email = "a@b.com", password = "Gucl-1", name = "X" })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/auth/login", new { email, password = "yanlis-sifre" })).StatusCode);
 
-        var token = (await Json(await c.PostAsJsonAsync("/auth/login", new { email, password = "12345678" }))).GetProperty("token").GetString();
+        var token = (await Json(await c.PostAsJsonAsync("/auth/login", new { email, password = Pw }))).GetProperty("token").GetString();
         Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/me")).StatusCode);
         c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var me = await Json(await c.GetAsync("/me"));
@@ -181,5 +208,76 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         Assert.Equal("image/jpeg", r.Content.Headers.ContentType?.MediaType);
         Assert.Equal(jpeg, await r.Content.ReadAsByteArrayAsync());
         Assert.True((await Group(a, g)).GetProperty("expenses")[0].GetProperty("hasReceipt").GetBoolean());
+
+        // Türü JPEG diye bildirilen ama içeriği JPEG olmayan dosya reddedilir.
+        var fake = new ByteArrayContent("<svg onload=alert(1)>"u8.ToArray());
+        fake.Headers.ContentType = new("image/jpeg");
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsync($"/groups/{g}/expenses/{e}/receipt", fake)).StatusCode);
+        Assert.Equal("nosniff", r.Headers.GetValues("X-Content-Type-Options").Single());
+    }
+
+    [Theory]
+    [InlineData("1234567")]       // kısa
+    [InlineData("password1")]     // yaygın
+    [InlineData("aaaaaaaaaa")]    // tek karakter
+    [InlineData("ababababab")]    // çok az farklı karakter
+    public async Task Weak_passwords_are_rejected(string password)
+    {
+        var r = await f.CreateClient().PostAsJsonAsync("/auth/register", new { email = $"{Guid.NewGuid():N}@ornek.com", password, name = "X" });
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task Account_locks_after_five_wrong_passwords()
+    {
+        var c = f.CreateClient();
+        var email = $"{Guid.NewGuid():N}@ornek.com";
+        await Json(await c.PostAsJsonAsync("/auth/register", new { email, password = Pw, name = "X" }));
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/auth/login", new { email, password = "Yanlis-Sifre-9" })).StatusCode);
+        // Doğru şifre de kilit süresince reddedilir.
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await c.PostAsJsonAsync("/auth/login", new { email, password = Pw })).StatusCode);
+
+        using (var scope = f.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<AppDb>().Users.Where(u => u.Email == email)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.LockedUntil, DateTime.UtcNow.AddMinutes(-1)));
+        Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync("/auth/login", new { email, password = Pw })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Invite_code_can_be_renewed_and_expires()
+    {
+        var a = await User("A");
+        var b = await User("B");
+        var g = await NewGroup(a);
+        var old = (await Json(await a.PostAsync($"/groups/{g}/invite", null))).GetProperty("code").GetString();
+        var renewed = (await Json(await a.PostAsync($"/groups/{g}/invite?renew=true", null))).GetProperty("code").GetString();
+        Assert.NotEqual(old, renewed);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.PostAsJsonAsync("/groups/join", new { code = old })).StatusCode);
+
+        using (var scope = f.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<AppDb>().Invites.Where(i => i.Code == renewed)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.ExpiresAt, DateTime.UtcNow.AddSeconds(-1)));
+        Assert.Equal(HttpStatusCode.NotFound, (await b.PostAsJsonAsync("/groups/join", new { code = renewed })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Tampered_or_foreign_token_is_rejected()
+    {
+        var a = await User();
+        var token = a.DefaultRequestHeaders.Authorization!.Parameter!;
+        var c = f.CreateClient();
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token[..^2] + (token[^2] == 'A' ? "BB" : "AA"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/me")).StatusCode);
+
+        // Başka anahtarla imzalanmış token.
+        var foreign = new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler().CreateToken(new Microsoft.IdentityModel.Tokens.SecurityTokenDescriptor
+        {
+            Claims = new Dictionary<string, object> { ["sub"] = Guid.NewGuid().ToString() },
+            Issuer = "ortakhesap-api", Audience = "ortakhesap-app",
+            SigningCredentials = new(new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(new byte[32]), "HS256"),
+        });
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", foreign);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/me")).StatusCode);
     }
 }

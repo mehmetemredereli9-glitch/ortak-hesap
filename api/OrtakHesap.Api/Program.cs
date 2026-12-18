@@ -1,4 +1,5 @@
 using System.Net.Mail;
+using System.Threading.RateLimiting;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -16,27 +17,86 @@ if (string.IsNullOrEmpty(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
     throw new InvalidOperationException("Jwt:Key ayarı yok veya 32 bayttan kısa. README'deki user-secrets adımına bakın.");
 var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
 
+const string Issuer = "ortakhesap-api", Audience = "ortakhesap-app";
+const int MaxFailedLogins = 5;
+var lockout = TimeSpan.FromMinutes(15);
+
 builder.Services.AddDbContext<AppDb>(o => o.UseSqlite(builder.Configuration.GetConnectionString("Db") ?? "Data Source=ortakhesap.db"));
 builder.Services.AddAuthentication().AddJwtBearer(o =>
 {
     o.MapInboundClaims = false; // "sub" adıyla kalsın
-    o.TokenValidationParameters = new() { IssuerSigningKey = signingKey, ValidateIssuer = false, ValidateAudience = false };
+    o.TokenValidationParameters = new()
+    {
+        IssuerSigningKey = signingKey, ValidIssuer = Issuer, ValidAudience = Audience,
+        ValidAlgorithms = [SecurityAlgorithms.HmacSha256], ClockSkew = TimeSpan.FromMinutes(1),
+    };
 });
 builder.Services.AddAuthorization();
-// Token Authorization başlığında gider, çerez yok; bu yüzden her kaynağa açık CORS güvenli.
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
+
+// Origin listesi verilmezse (geliştirme) her kaynak açık: token çerezde değil Authorization başlığında,
+// bu yüzden başka site kullanıcının adına istek atamaz. Yayında Cors:Origins ile daraltılır.
+var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
+builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
+    (origins.Length > 0 ? p.WithOrigins(origins) : p.AllowAnyOrigin()).AllowAnyHeader().AllowAnyMethod()));
+
+// Deneme yanılmaya karşı: giriş/kayıt IP başına, davet koduyla katılma kullanıcı başına dakikada sınırlı.
+// shortcut: ters proxy arkasında RemoteIpAddress proxy'nin adresi olur; yayında UseForwardedHeaders eklenecek.
+var authPerMinute = builder.Configuration.GetValue("RateLimit:AuthPerMinute", 10);
+var joinPerMinute = builder.Configuration.GetValue("RateLimit:JoinPerMinute", 10);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.OnRejected = (ctx, ct) => new ValueTask(ctx.HttpContext.Response.WriteAsJsonAsync(new { error = "Çok fazla deneme. Bir dakika sonra tekrar deneyin." }, ct));
+    o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "?",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = authPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy("join", http => RateLimitPartition.GetFixedWindowLimiter(http.User.FindFirstValue("sub") ?? "?",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = joinPerMinute, Window = TimeSpan.FromMinutes(1) }));
+});
+// Fiş 5 MB; geri kalan her istek küçük JSON. Daha büyük gövde baştan reddedilir.
+builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 6 * 1024 * 1024);
 
 var app = builder.Build();
 
-// shortcut: EnsureCreated şema değişikliğini uygulamaz; PostgreSQL'e geçerken EF migrations'a geçilecek.
+// Şema EF migrations ile kurulur ve güncellenir (api/OrtakHesap.Api/Migrations).
+// shortcut: migration'lar SQLite için üretildi; PostgreSQL'e geçişte boş veritabanıyla yeniden üretilecek (README).
 using (var scope = app.Services.CreateScope())
-    scope.ServiceProvider.GetRequiredService<AppDb>().Database.EnsureCreated();
+    scope.ServiceProvider.GetRequiredService<AppDb>().Database.Migrate();
 
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
+app.Use((ctx, next) =>
+{
+    var h = ctx.Response.Headers;
+    h.XContentTypeOptions = "nosniff";
+    h.XFrameOptions = "DENY";
+    h["Referrer-Policy"] = "no-referrer";
+    h.CacheControl = "no-store"; // kişisel veri ara belleklerde kalmasın
+    return next();
+});
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 var hasher = new PasswordHasher<User>();
+var dummyUser = new User { Email = "", Name = "" };
+var dummyHash = hasher.HashPassword(dummyUser, "zamanlama-icin-sahte-sifre");
+string[] commonPasswords = ["12345678", "123456789", "1234567890", "password", "password1", "qwertyui", "qwerty123", "11111111",
+    "00000000", "87654321", "abcd1234", "iloveyou", "sifre123", "parola123", "asdfghjk", "galatasaray", "fenerbahce", "besiktas"];
+
+// Boyut sınırı: çok uzun şifre hash'i sunucuyu yorar. Yaygın/tahmin edilir şifreler reddedilir.
+string? PasswordProblem(string? p, string email)
+{
+    if (p is null || p.Length < 8) return "Şifre en az 8 karakter olmalı";
+    if (p.Length > 128) return "Şifre en fazla 128 karakter olabilir";
+    if (p.Distinct().Count() < 4 || commonPasswords.Contains(p.ToLowerInvariant()) || p.Equals(email, StringComparison.OrdinalIgnoreCase)
+        || p.Equals(email.Split('@')[0], StringComparison.OrdinalIgnoreCase))
+        return "Bu şifre çok kolay tahmin edilir; başka bir şifre seçin";
+    return null;
+}
 string[] kinds = ["expense", "settlement"], methods = ["card", "cash", "transfer"],
     categories = ["market", "food", "bills", "rent", "transport", "fun", "other"],
     imageTypes = ["image/jpeg", "image/png", "image/webp", "image/heic"];
@@ -49,7 +109,8 @@ static Guid UserId(ClaimsPrincipal u) => Guid.Parse(u.FindFirstValue("sub")!);
 string Token(User u) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
 {
     Claims = new Dictionary<string, object> { ["sub"] = u.Id.ToString() },
-    Expires = DateTime.UtcNow.AddDays(30),
+    Issuer = Issuer, Audience = Audience,
+    Expires = DateTime.UtcNow.AddDays(7),
     SigningCredentials = new(signingKey, SecurityAlgorithms.HmacSha256),
 });
 
@@ -59,9 +120,9 @@ app.MapPost("/auth/register", async (RegisterReq r, AppDb db) =>
 {
     var email = r.Email?.Trim().ToLowerInvariant() ?? "";
     var name = r.Name?.Trim() ?? "";
-    if (!MailAddress.TryCreate(email, out var addr) || addr.Address != email || !email.Contains('.'))
+    if (email.Length > 254 || !MailAddress.TryCreate(email, out var addr) || addr.Address != email || !email.Contains('.'))
         return Error("Geçerli bir e-posta girin");
-    if ((r.Password?.Length ?? 0) < 8) return Error("Şifre en az 8 karakter olmalı");
+    if (PasswordProblem(r.Password, email) is { } problem) return Error(problem);
     if (name.Length is 0 or > 50) return Error("İsim girin");
     if (await db.Users.AnyAsync(u => u.Email == email)) return Error("Bu e-posta zaten kayıtlı", 409);
     var user = new User { Email = email, Name = name };
@@ -69,16 +130,41 @@ app.MapPost("/auth/register", async (RegisterReq r, AppDb db) =>
     db.Users.Add(user);
     await db.SaveChangesAsync();
     return Results.Ok(new { token = Token(user) });
-});
+}).RequireRateLimiting("auth");
 
-app.MapPost("/auth/login", async (LoginReq r, AppDb db) =>
+app.MapPost("/auth/login", async (LoginReq r, AppDb db, ILogger<Program> log, HttpContext http) =>
 {
     var email = r.Email?.Trim().ToLowerInvariant() ?? "";
+    var password = r.Password ?? "";
+    if (password.Length > 128) return Error("E-posta veya şifre hatalı", 401);
     var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
-    if (user is null || hasher.VerifyHashedPassword(user, user.PasswordHash, r.Password ?? "") == PasswordVerificationResult.Failed)
+    if (user is null)
+    {
+        // Kayıtlı olmayan e-postada da aynı süre harcanır: yanıt süresinden hesap varlığı anlaşılmasın.
+        hasher.VerifyHashedPassword(dummyUser, dummyHash, password);
         return Error("E-posta veya şifre hatalı", 401);
+    }
+    if (user.LockedUntil > DateTime.UtcNow) return Error("Çok fazla hatalı deneme. Hesap 15 dakika kilitli.", 429);
+    var result = hasher.VerifyHashedPassword(user, user.PasswordHash, password);
+    if (result == PasswordVerificationResult.Failed)
+    {
+        user.FailedLogins++;
+        if (user.FailedLogins >= MaxFailedLogins)
+        {
+            user.LockedUntil = DateTime.UtcNow + lockout;
+            user.FailedLogins = 0;
+            log.LogWarning("Hesap kilitlendi: {UserId}, IP {Ip}", user.Id, http.Connection.RemoteIpAddress);
+        }
+        await db.SaveChangesAsync();
+        return Error("E-posta veya şifre hatalı", 401);
+    }
+    // Hasher eski bir algoritma sürümü bildirirse şifre güncel ayarla yeniden saklanır.
+    if (result == PasswordVerificationResult.SuccessRehashNeeded) user.PasswordHash = hasher.HashPassword(user, password);
+    user.FailedLogins = 0;
+    user.LockedUntil = null;
+    await db.SaveChangesAsync();
     return Results.Ok(new { token = Token(user) });
-});
+}).RequireRateLimiting("auth");
 
 app.MapGet("/me", async (ClaimsPrincipal u, AppDb db) =>
 {
@@ -112,8 +198,9 @@ app.MapPost("/groups", async (NameReq r, ClaimsPrincipal u, AppDb db) =>
 app.MapPost("/groups/join", async (CodeReq r, ClaimsPrincipal u, AppDb db) =>
 {
     var code = r.Code?.Trim().ToUpperInvariant() ?? "";
-    var invite = await db.Invites.FirstOrDefaultAsync(i => i.Code == code);
-    if (invite is null) return Error("Davet kodu bulunamadı", 404);
+    var now = DateTime.UtcNow;
+    var invite = await db.Invites.FirstOrDefaultAsync(i => i.Code == code && i.ExpiresAt > now);
+    if (invite is null) return Error("Davet kodu bulunamadı veya süresi doldu", 404);
     var user = await db.Users.FindAsync(UserId(u));
     if (user is null) return Results.Unauthorized();
     if (!await db.Members.AnyAsync(m => m.GroupId == invite.GroupId && m.UserId == user.Id))
@@ -123,7 +210,7 @@ app.MapPost("/groups/join", async (CodeReq r, ClaimsPrincipal u, AppDb db) =>
     await db.SaveChangesAsync();
     var group = await db.Groups.FindAsync(invite.GroupId);
     return Results.Ok(new { group!.Id, group.Name });
-}).RequireAuthorization();
+}).RequireAuthorization().RequireRateLimiting("join");
 
 // Bu yolun altındaki her uç nokta: kullanıcı grubun üyesi değilse 403.
 var grp = app.MapGroup("/groups/{groupId:guid}").RequireAuthorization().AddEndpointFilter(async (ctx, next) =>
@@ -152,18 +239,20 @@ grp.MapGet("", async (Guid groupId, AppDb db) =>
     return Results.Ok(new { group!.Id, group.Name, people, expenses });
 });
 
-grp.MapPost("/invite", async (Guid groupId, AppDb db) =>
+// Grubun bir geçerli kodu olur; tekrar istenince aynısı döner. renew=true eskisini iptal edip yenisini üretir (kod sızdıysa).
+grp.MapPost("/invite", async (Guid groupId, bool? renew, AppDb db) =>
 {
-    // Grubun tek bir kodu olur; tekrar istenince aynısı döner.
-    var invite = await db.Invites.FirstOrDefaultAsync(i => i.GroupId == groupId);
+    var now = DateTime.UtcNow;
+    var invite = renew == true ? null : await db.Invites.FirstOrDefaultAsync(i => i.GroupId == groupId && i.ExpiresAt > now);
     if (invite is null)
     {
-        // 31 harf/rakam, 10 hane ≈ 50 bit: tahmin edilemez. Karışan 0/O, 1/I/L yok.
-        invite = new InviteCode { GroupId = groupId, Code = RandomNumberGenerator.GetString("ABCDEFGHJKMNPQRSTUVWXYZ23456789", 10) };
+        await db.Invites.Where(i => i.GroupId == groupId).ExecuteDeleteAsync();
+        // 31 harf/rakam, 10 hane ≈ 50 bit: tahmin edilemez. Karışan 0/O, 1/I/L yok. 7 gün geçerli.
+        invite = new InviteCode { GroupId = groupId, Code = RandomNumberGenerator.GetString("ABCDEFGHJKMNPQRSTUVWXYZ23456789", 10), ExpiresAt = now.AddDays(7) };
         db.Invites.Add(invite);
         await db.SaveChangesAsync();
     }
-    return Results.Ok(new { code = invite.Code });
+    return Results.Ok(new { code = invite.Code, expiresAt = DateTime.SpecifyKind(invite.ExpiresAt, DateTimeKind.Utc) });
 });
 
 // ---- Kişiler ----
@@ -235,7 +324,9 @@ grp.MapPut("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpRequ
     using var ms = new MemoryStream();
     await req.Body.CopyToAsync(ms);
     if (ms.Length is 0 or > MaxReceiptBytes) return Error("Fiş boş veya 5 MB'tan büyük", 413);
-    e.Receipt = ms.ToArray();
+    var bytes = ms.ToArray();
+    if (!MatchesType(bytes, type)) return Error("Dosya içeriği bildirilen resim türüyle uyuşmuyor");
+    e.Receipt = bytes;
     e.ReceiptType = type;
     await db.SaveChangesAsync();
     return Results.NoContent();
@@ -250,6 +341,16 @@ grp.MapGet("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpResp
 });
 
 app.Run();
+
+// Content-Type istemcinin beyanı; dosyanın ilk baytları gerçekten o resim türü mü?
+static bool MatchesType(byte[] b, string type) => type switch
+{
+    "image/jpeg" => b is [0xFF, 0xD8, 0xFF, ..],
+    "image/png" => b is [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ..],
+    "image/webp" => b.Length >= 12 && b.AsSpan(0, 4).SequenceEqual("RIFF"u8) && b.AsSpan(8, 4).SequenceEqual("WEBP"u8),
+    "image/heic" => b.Length >= 12 && b.AsSpan(4, 4).SequenceEqual("ftyp"u8),
+    _ => false,
+};
 
 record RegisterReq(string? Email, string? Password, string? Name);
 record LoginReq(string? Email, string? Password);

@@ -8,6 +8,9 @@ public class User
     public required string Email { get; set; } // küçük harfe çevrilmiş, benzersiz
     public required string Name { get; set; }
     public string PasswordHash { get; set; } = "";
+    // Art arda hatalı giriş sayısı; sınır aşılınca hesap LockedUntil'e kadar kilitlenir.
+    public int FailedLogins { get; set; }
+    public DateTime? LockedUntil { get; set; }
 }
 
 public class Group
@@ -62,6 +65,7 @@ public class InviteCode
     public required string Code { get; set; }
     public Guid GroupId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime ExpiresAt { get; set; }
 }
 
 public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
