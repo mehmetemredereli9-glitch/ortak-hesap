@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
+import { session } from '../src/api';
 import { useData } from '../src/useData';
 import { formatCents } from '../src/domain/settle';
 import { breakdown, changePercent, periodLabel, periodTotals, type Period } from '../src/domain/stats';
@@ -20,7 +21,13 @@ function Bar({ ratio, color }: { ratio: number; color: string }) {
   );
 }
 
+// Oturum yoksa (ör. link doğrudan açıldı) boş grafik yerine girişe gönder.
 export default function Stats() {
+  if (!session.token || !session.groupId) return <Redirect href={session.token ? '/groups' : '/login'} />;
+  return <StatsScreen />;
+}
+
+function StatsScreen() {
   const [{ people, expenses }] = useData();
   const [period, setPeriod] = useState<Period>('month');
   const totals = periodTotals(expenses, period, COUNT[period]);

@@ -1,13 +1,18 @@
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { addExpense } from '../src/api';
+import { addExpense, session } from '../src/api';
 import { useData } from '../src/useData';
 import { formatCents, parseAmount, type Category, type PaymentMethod } from '../src/domain/settle';
 import { Avatar, Button, CATEGORY, Chip, METHOD_LABEL, colors, notify, s } from '../src/ui';
 
 export default function AddExpense() {
+  if (!session.token || !session.groupId) return <Redirect href={session.token ? '/groups' : '/login'} />;
+  return <AddExpenseScreen />;
+}
+
+function AddExpenseScreen() {
   const [{ people }] = useData();
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
