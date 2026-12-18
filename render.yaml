@@ -1,0 +1,13 @@
+# Render Blueprint: Render panelinde New > Blueprint ile bu depo seçilince servis kendiliğinden kurulur.
+services:
+  - type: web
+    name: ortak-hesap
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: Jwt__Key
+        generateValue: true # Render rastgele, güçlü bir anahtar üretir; kimse görmeden saklanır
+      - key: ConnectionStrings__Postgres
+        sync: false # Neon bağlantı adresi; kurulumda Render panelinde sorulur, depoya yazılmaz
