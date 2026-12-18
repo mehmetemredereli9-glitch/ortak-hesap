@@ -96,7 +96,8 @@ export const joinGroup = (code: string) => request<GroupInfo>('/groups/join', 'P
 export const inviteCode = (renew = false) => request<{ code: string; expiresAt: string }>(`${g()}/invite${renew ? '?renew=true' : ''}`, 'POST');
 
 export type Activity = { id: string; kind: string; at: string; userId: string; actor: string; title: string | null; amountCents: number | null };
-export const activity = () => request<Activity[]>(`${g()}/activity`);
+export const ACTIVITY_PAGE = 100; // sunucudaki sayfa boyutuyla aynı
+export const activity = (before?: string) => request<Activity[]>(`${g()}/activity${before ? `?before=${encodeURIComponent(before)}` : ''}`);
 
 type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
 

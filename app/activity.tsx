@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Redirect, useFocusEffect } from 'expo-router';
-import { activity, myUserId, session, type Activity } from '../src/api';
+import { ACTIVITY_PAGE, activity, myUserId, session, type Activity } from '../src/api';
 import { formatCents } from '../src/domain/settle';
-import { Avatar, Button, colors, dayLabel, s, timeOf } from '../src/ui';
+import { Avatar, Button, colors, dayLabel, notify, s, timeOf } from '../src/ui';
 
 // Her tür için simge, renk ve cümle; bilinmeyen tür (ileride eklenen) düz metinle görünür.
 const KIND: Record<string, { icon: string; color: string; verb: string }> = {
@@ -32,12 +32,26 @@ export default function ActivityScreen() {
 function ActivityList() {
   const [list, setList] = useState<Activity[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [more, setMore] = useState(false); // son sayfa doluysa daha eski kayıt olabilir
+  const [loadingMore, setLoadingMore] = useState(false);
   // Hata pencere yerine sayfada yazar: telefonda boş sayfa kalmasın, ne olduğu görünsün.
   const reload = useCallback(() => {
     setError(null);
-    activity().then(setList).catch((e: Error) => setError(e.message));
+    activity().then((l) => { setList(l); setMore(l.length === ACTIVITY_PAGE); }).catch((e: Error) => setError(e.message));
   }, []);
   useFocusEffect(reload);
+  const older = async () => {
+    setLoadingMore(true);
+    try {
+      const l = await activity(list!.at(-1)!.at);
+      setList([...list!, ...l]);
+      setMore(l.length === ACTIVITY_PAGE);
+    } catch (e) {
+      notify('Daha eski kayıtlar alınamadı', (e as Error).message);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
   const me = myUserId();
   // Kullanıcıya göre sabit renk: aynı kişi her satırda aynı renkte.
   const users = [...new Set((list ?? []).map((a) => a.userId))];
@@ -80,6 +94,7 @@ function ActivityList() {
           </View>
         </View>
       ))}
+      {more && !error && <Button secondary title={loadingMore ? 'Yükleniyor…' : 'Daha eski kayıtlar'} onPress={older} disabled={loadingMore} />}
       {(error || list === null || list.length === 0) && (
         <View style={[s.card, { alignItems: 'center', paddingVertical: 28, gap: 8 }]}>
           <Text style={{ fontSize: 32 }}>{error ? '⚠️' : list === null ? '⏳' : '🕘'}</Text>

@@ -17,6 +17,7 @@ if (string.IsNullOrEmpty(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
     throw new InvalidOperationException("Jwt:Key ayarı yok veya 32 bayttan kısa. README'deki user-secrets adımına bakın.");
 var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
 
+const int ActivityPage = 100;
 const string Issuer = "ortakhesap-api", Audience = "ortakhesap-app", AuthCookie = "oh_token";
 const int MaxFailedLogins = 5;
 var lockout = TimeSpan.FromMinutes(15);
@@ -646,13 +647,15 @@ grp.MapDelete("/expenses/{id:guid}/dispute", async (Guid groupId, Guid id, Claim
 
 // ---- Değişiklik geçmişi ----
 
-grp.MapGet("/activity", async (Guid groupId, AppDb db) =>
+// Sayfalı: en yeni 100 kayıt; ?before=<son kaydın zamanı> ile daha eskiler.
+// shortcut: imleç yalnız zaman; aynı tick'te iki kayıt sayfa sınırına düşerse biri atlanabilir, gerekirse (zaman, id) imlecine geçilir.
+grp.MapGet("/activity", async (Guid groupId, DateTime? before, AppDb db) =>
     await (from a in db.Activities
-           where a.GroupId == groupId
+           where a.GroupId == groupId && (before == null || a.At < before.Value.ToUniversalTime())
            orderby a.At descending
            join usr in db.Users on a.UserId equals usr.Id
            select new { a.Id, a.Kind, At = DateTime.SpecifyKind(a.At, DateTimeKind.Utc), a.UserId, Actor = usr.Name, a.Title, a.AmountCents })
-        .Take(200).ToListAsync()); // shortcut: son 200 kayıt, sayfalama yok; uzun geçmişte sayfalı uç noktaya geçilecek
+        .Take(ActivityPage).ToListAsync());
 
 // ---- Fiş ----
 

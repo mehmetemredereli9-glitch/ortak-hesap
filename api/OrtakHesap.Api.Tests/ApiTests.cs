@@ -256,6 +256,22 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Activity_is_paged_without_overlap()
+    {
+        var a = await User();
+        var g = await NewGroup(a); // 1 kayıt: grup kuruldu
+        for (var i = 0; i < 102; i++) await a.PostAsJsonAsync($"/groups/{g}/people", new { name = $"Kişi {i}" });
+
+        var first = (await Json(await a.GetAsync($"/groups/{g}/activity"))).EnumerateArray().ToList();
+        Assert.Equal(100, first.Count);
+        var before = Uri.EscapeDataString(first[^1].GetProperty("at").GetString()!);
+        var second = (await Json(await a.GetAsync($"/groups/{g}/activity?before={before}"))).EnumerateArray().ToList();
+        Assert.Equal(3, second.Count);
+        Assert.Empty(first.Select(x => x.GetProperty("id").GetString()).Intersect(second.Select(x => x.GetProperty("id").GetString())));
+        Assert.Equal("group_created", second[^1].GetProperty("kind").GetString());
+    }
+
+    [Fact]
     public async Task Expense_can_be_split_by_amounts()
     {
         var a = await User("Ayşe");
