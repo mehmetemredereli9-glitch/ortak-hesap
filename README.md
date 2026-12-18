@@ -13,6 +13,7 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 - **Hesap ve gruplar (Faz 2a):** e-posta + şifreyle giriş, birden çok grup, davet koduyla katılma. Veriler kendi API'mizde (`api/`) durur; uygulama internet ister.
 - **Değişiklik geçmişi:** grupta kim neyi ne zaman ekledi veya sildi (grup, üye, kişi, harcama, ödeme, davet kodu). Silinen kaydın adı ve tutarı geçmişte kalır. Ana ekrandan "Değişiklik geçmişi".
 - **İnternetsiz çalışma:** son alınan grup verisi cihazda saklanır, internet yokken uygulama onunla açılır ve "📴 İnternet yok" der. İnternetsiz eklenen harcama ve ödeme cihazda kuyruğa girer, listede "⏳ gönderilmedi" görünür; bağlantı gelince sırayla gönderilir. Kimlik ve saat cihazda üretilir, sunucu aynı kaydı iki kez açmaz. Silme, düzenleme ve itiraz bağlantı ister. Çıkışta grup verisi cihazdan silinir; kuyruk kullanıcıya bağlıdır, aynı cihazda başka biri girerse öncekinin kayıtları onun adına gönderilmez.
+- **Hesap güvenliği:** gruplar ekranında "Şifreyi değiştir" (mevcut şifre ister, diğer cihazlardaki oturumları kapatır) ve "Hesabı sil" (şifre ve onay ister; ad ve e-posta silinir, gruplardaki harcamalar diğer üyeler için kalır).
 - **Düzenleme:** harcama detayında "✏️ Düzenle" ile ad, tutar, ödeyen, yöntem, kategori ve kişiler değiştirilir; tarih ve fiş korunur, eski ad ve tutar geçmişe yazılır.
 - **İtiraz:** bir üye harcama detayından "İtiraz et" ile nedenini yazar; harcamada ve listede "⚠️ itiraz var" görünür. Herhangi bir üye itirazı kaldırabilir; iki işlem de geçmişe yazılır.
 
@@ -118,6 +119,7 @@ Tasarım kararları:
 - **Şifre:** ASP.NET `PasswordHasher` (PBKDF2, tuzlu). 8–128 karakter; yaygın şifreler, e-postanın kendisi ve çok az farklı karakterli şifreler reddedilir.
 - **Deneme yanılma:** giriş ve kayıt IP başına dakikada 10, davet koduyla katılma kullanıcı başına dakikada 10 istek. Aynı hesaba 5 hatalı şifre girilince hesap 15 dakika kilitlenir; bu sürede doğru şifre de reddedilir. Kayıtlı olmayan e-postada da şifre hash'i hesaplanır, yanıt süresinden hesabın varlığı anlaşılmaz.
 - **JWT:** HS256, imza anahtarı user-secrets'ta veya ortam değişkeninde (`Jwt__Key`, en az 32 bayt). Issuer, audience, süre (7 gün) ve algoritma doğrulanır.
+- **Oturum iptali:** `TokensValidAfter`; şifre değişince ve hesap silinince bu andan önce verilmiş token'lar her istekte reddedilir.
 - **Web oturumu:** token JavaScript'e verilmez; `oh_token` çerezinde (HttpOnly, SameSite=Strict, Path=/api, yayında Secure). XSS token'ı çalamaz, başka site çerezle istek atamaz. Çıkışta sunucu çerezi siler (`POST /auth/logout`).
 - **Yetki:** `/groups/{id}` altındaki her uç nokta üyeliği kontrol eder (403). Kişi ve harcama kimliklerinin o gruba ait olduğu ayrıca kontrol edilir.
 - **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; dosyanın ilk baytları bildirilen türle uyuşmalı. İstek gövdesi 6 MB ile sınırlı.

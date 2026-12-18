@@ -39,7 +39,19 @@ builder.Services.AddAuthentication().AddJwtBearer(o =>
         ValidAlgorithms = [SecurityAlgorithms.HmacSha256], ClockSkew = TimeSpan.FromMinutes(1),
     };
     // Web uygulaması token'ı hiç görmez: httpOnly çerezde gelir. Telefon uygulaması Authorization başlığı gönderir.
-    o.Events = new() { OnMessageReceived = c => { c.Token ??= c.Request.Cookies[AuthCookie]; return Task.CompletedTask; } };
+    o.Events = new()
+    {
+        OnMessageReceived = c => { c.Token ??= c.Request.Cookies[AuthCookie]; return Task.CompletedTask; },
+        // İmza geçerli olsa da: kullanıcı silinmişse ya da token şifre değişikliğinden önce verilmişse reddet.
+        // ValidFrom (nbf) token'ın verildiği saniye; TokensValidAfter da saniyeye yuvarlanır, yeni token geçerli kalır.
+        OnTokenValidated = async c =>
+        {
+            var uid = Guid.Parse(c.Principal!.FindFirstValue("sub")!);
+            var u = await c.HttpContext.RequestServices.GetRequiredService<AppDb>().Users
+                .Where(x => x.Id == uid).Select(x => new { x.TokensValidAfter }).FirstOrDefaultAsync();
+            if (u is null || (u.TokensValidAfter is { } after && c.SecurityToken.ValidFrom < after)) c.Fail("Oturum kapatılmış");
+        },
+    };
 });
 builder.Services.AddAuthorization();
 
@@ -322,6 +334,42 @@ app.MapGet("/me", async (ClaimsPrincipal u, AppDb db) =>
     return me is null ? Results.Unauthorized() : Results.Ok(me);
 }).RequireAuthorization();
 
+DateTime NowSeconds() { var n = DateTime.UtcNow; return n.AddTicks(-(n.Ticks % TimeSpan.TicksPerSecond)); }
+
+// Şifre değiştir: mevcut şifre şart; diğer cihazlardaki oturumlar kapanır, bu cihaz yeni token alır.
+app.MapPost("/me/password", async (PasswordReq r, ClaimsPrincipal u, AppDb db, HttpContext http) =>
+{
+    var uid = UserId(u);
+    var user = await db.Users.FirstAsync(x => x.Id == uid);
+    if ((r.Current ?? "").Length > 128 || hasher.VerifyHashedPassword(user, user.PasswordHash, r.Current ?? "") == PasswordVerificationResult.Failed)
+        return Error("Mevcut şifre hatalı");
+    if (PasswordProblem(r.New, user.Email) is { } problem) return Error(problem);
+    user.PasswordHash = hasher.HashPassword(user, r.New!);
+    user.TokensValidAfter = NowSeconds();
+    await db.SaveChangesAsync();
+    return SignIn(http, user);
+}).RequireAuthorization().RequireRateLimiting("auth");
+
+// Hesabı sil (KVKK / mağaza kuralı). Kişisel bilgiler silinir, hesap bir daha açılamaz; grubun hesabı bozulmasın diye
+// harcamalar ve gruptaki kişi adı kalır, kişi artık hiçbir hesaba bağlı değildir. Tüm oturumlar kapanır.
+// shortcut: üyesi kalmayan grup silinmez, kimse erişemez; gerekirse temizlik işi eklenir.
+app.MapPost("/me/delete", async (PasswordOnlyReq r, ClaimsPrincipal u, AppDb db, HttpContext http) =>
+{
+    var uid = UserId(u);
+    var user = await db.Users.FirstAsync(x => x.Id == uid);
+    if ((r.Password ?? "").Length > 128 || hasher.VerifyHashedPassword(user, user.PasswordHash, r.Password ?? "") == PasswordVerificationResult.Failed)
+        return Error("Şifre hatalı");
+    var memberships = await db.Members.Where(m => m.UserId == uid).ToListAsync();
+    foreach (var m in memberships) Log(db, m.GroupId, uid, "member_left");
+    db.Members.RemoveRange(memberships);
+    await db.People.Where(p => p.UserId == uid).ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)null));
+    (user.Email, user.Name, user.PasswordHash) = ($"silindi-{uid:N}@silindi.invalid", "Silinmiş kullanıcı", "");
+    user.TokensValidAfter = DateTime.UtcNow.AddYears(100);
+    await db.SaveChangesAsync();
+    http.Response.Cookies.Delete(AuthCookie, new CookieOptions { Path = "/api" });
+    return Results.NoContent();
+}).RequireAuthorization().RequireRateLimiting("auth");
+
 // ---- Gruplar ----
 
 app.MapGet("/groups", async (ClaimsPrincipal u, AppDb db) =>
@@ -598,6 +646,8 @@ static bool MatchesType(byte[] b, string type) => type switch
 
 record RegisterReq(string? Email, string? Password, string? Name);
 record LoginReq(string? Email, string? Password);
+record PasswordReq(string? Current, string? New);
+record PasswordOnlyReq(string? Password);
 record NameReq(string? Name);
 record CodeReq(string? Code);
 record NoteReq(string? Note);

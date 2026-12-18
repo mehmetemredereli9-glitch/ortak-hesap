@@ -11,6 +11,8 @@ public class User
     // Art arda hatalı giriş sayısı; sınır aşılınca hesap LockedUntil'e kadar kilitlenir.
     public int FailedLogins { get; set; }
     public DateTime? LockedUntil { get; set; }
+    // Bu andan önce verilmiş token'lar geçersiz: şifre değişince ve hesap silinince eski oturumlar kapanır.
+    public DateTime? TokensValidAfter { get; set; }
 }
 
 public class Group
@@ -152,4 +154,11 @@ public static class Db
         }
         return b.ConnectionString;
     }
+}
+
+// AppDb için de açık fabrika: yoksa dotnet ef, PgDb fabrikasını (PgDb bir AppDb'dir) SQLite migration'ı için de kullanır.
+public class AppDbDesignFactory : Microsoft.EntityFrameworkCore.Design.IDesignTimeDbContextFactory<AppDb>
+{
+    public AppDb CreateDbContext(string[] args) =>
+        new(new DbContextOptionsBuilder<AppDb>().UseSqlite("Data Source=design.db").Options);
 }

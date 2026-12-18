@@ -245,6 +245,57 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         Assert.Equal(HttpStatusCode.Forbidden, (await (await User()).GetAsync($"/groups/{g}/activity")).StatusCode);
     }
 
+    async Task<(HttpClient c, string email)> UserWithEmail(string name = "Ali")
+    {
+        var email = $"{Guid.NewGuid():N}@ornek.com";
+        var c = f.CreateClient();
+        var token = (await Json(await c.PostAsJsonAsync("/auth/register", new { email, password = Pw, name }))).GetProperty("token").GetString();
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return (c, email);
+    }
+
+    [Fact]
+    public async Task Password_change_closes_other_sessions()
+    {
+        var (a, email) = await UserWithEmail();
+        await Task.Delay(1100); // eski token önceki saniyede verilmiş olsun
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/me/password", new { current = "yanlis-sifre-1", @new = "Yeni-Sifre-2026" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/me/password", new { current = Pw, @new = "12345678" })).StatusCode);
+        var r = await a.PostAsJsonAsync("/me/password", new { current = Pw, @new = "Yeni-Sifre-2026" });
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var fresh = (await Json(r)).GetProperty("token").GetString();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await a.GetAsync("/me")).StatusCode); // eski oturum kapandı
+        a.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fresh);
+        Assert.Equal(HttpStatusCode.OK, (await a.GetAsync("/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.CreateClient().PostAsJsonAsync("/auth/login", new { email, password = Pw })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await f.CreateClient().PostAsJsonAsync("/auth/login", new { email, password = "Yeni-Sifre-2026" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Account_delete_removes_personal_data_but_keeps_group_books()
+    {
+        var (a, email) = await UserWithEmail("Ayşe");
+        var g = await NewGroup(a);
+        var b = await User("Bora");
+        var code = (await Json(await a.PostAsync($"/groups/{g}/invite", null))).GetProperty("code").GetString();
+        await b.PostAsJsonAsync("/groups/join", new { code });
+        var ayse = FirstPerson(await Group(a, g));
+        await AddExpense(a, g, ayse, [ayse]);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/me/delete", new { password = "yanlis-sifre-1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync("/me/delete", new { password = Pw })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await a.GetAsync("/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.CreateClient().PostAsJsonAsync("/auth/login", new { email, password = Pw })).StatusCode);
+        var grp = await Group(b, g); // Bora'nın defteri bozulmadı
+        Assert.Equal(1, grp.GetProperty("expenses").GetArrayLength());
+        var person = grp.GetProperty("people").EnumerateArray().Single(p => p.GetProperty("id").GetString() == ayse);
+        Assert.Equal(JsonValueKind.Null, person.GetProperty("userId").ValueKind);
+        // Aynı e-postayla yeniden kayıt olunabilir (eski hesap anonim).
+        Assert.Equal(HttpStatusCode.OK, (await f.CreateClient().PostAsJsonAsync("/auth/register", new { email, password = Pw, name = "Ayşe" })).StatusCode);
+    }
+
     [Fact]
     public async Task Offline_add_with_client_id_is_idempotent()
     {

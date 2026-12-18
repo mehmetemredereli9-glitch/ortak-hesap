@@ -206,3 +206,17 @@ export async function receiptDataUrl(path: string): Promise<string> {
     r.readAsDataURL(blob);
   });
 }
+
+// ---- Hesap güvenliği ----
+
+// Diğer cihazlardaki oturumlar kapanır; bu cihaz yeni token (web'de yeni çerez) alır.
+export async function changePassword(current: string, next: string) {
+  setToken(await request<{ token: string; userId: string }>('/me/password', 'POST', { current, new: next }));
+}
+
+// Hesap kalıcı olarak silinir; bu kullanıcının gönderilmemiş kayıtları da cihazdan atılır.
+export async function deleteAccount(password: string) {
+  await request('/me/delete', 'POST', { password });
+  saveQueue(readQueue().filter((q) => !mine(q)));
+  logout();
+}

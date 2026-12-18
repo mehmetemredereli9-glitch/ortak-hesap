@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import { createGroup, groups as fetchGroups, joinGroup, logout, me, pendingCount, session, setGroup, type GroupInfo } from '../src/api';
+import { changePassword, createGroup, deleteAccount, groups as fetchGroups, joinGroup, logout, me, pendingCount, session, setGroup, type GroupInfo } from '../src/api';
 import { Avatar, Button, colors, confirm, notify, s } from '../src/ui';
 
 export default function Groups() {
@@ -78,11 +78,81 @@ export default function Groups() {
           <Text style={[s.trTitle, { color: colors.minus }]}>Çıkış yap</Text>
         </Pressable>
       </View>
+
+      <AccountSecurity />
     </ScrollView>
+  );
+}
+
+// Şifre değiştirme ve hesap silme; ikisi de mevcut şifreyi ister.
+function AccountSecurity() {
+  const [mode, setMode] = useState<'password' | 'delete' | null>(null);
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [busy, setBusy] = useState(false);
+  const toggle = (m: 'password' | 'delete') => {
+    setMode(mode === m ? null : m);
+    setCurrent('');
+    setNext('');
+  };
+
+  const savePassword = async () => {
+    setBusy(true);
+    try {
+      await changePassword(current, next);
+      toggle('password');
+      notify('Şifre değişti', 'Diğer cihazlardaki oturumlar kapatıldı.');
+    } catch (e) {
+      notify('Şifre değiştirilemedi', (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = () =>
+    confirm('Hesap silinsin mi?', 'Ad ve e-postan silinir, hesap geri getirilemez. Gruplardaki harcamalar diğer üyeler için kalır.', 'Hesabı sil', async () => {
+      setBusy(true);
+      try {
+        await deleteAccount(current);
+      } catch (e) {
+        setBusy(false);
+        notify('Hesap silinemedi', (e as Error).message);
+      }
+    }, true);
+
+  return (
+    <>
+      <Text style={s.section}>Güvenlik</Text>
+      <View style={[s.card, s.table]}>
+        <Pressable style={({ pressed }) => [s.tr, pressed && s.pressed]} onPress={() => toggle('password')} accessibilityRole="button">
+          <Text style={[s.trTitle, { flex: 1 }]}>🔒 Şifreyi değiştir</Text>
+          <Text style={st.chevron}>{mode === 'password' ? '⌄' : '›'}</Text>
+        </Pressable>
+        {mode === 'password' && (
+          <View style={st.form}>
+            <TextInput style={s.input} placeholder="Mevcut şifre" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
+            <TextInput style={s.input} placeholder="Yeni şifre (en az 8 karakter)" value={next} onChangeText={setNext} secureTextEntry autoComplete="new-password" />
+            <Button title={busy ? 'Kaydediliyor…' : 'Şifreyi değiştir'} onPress={savePassword} disabled={busy || !current || !next} />
+          </View>
+        )}
+        <Pressable style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={() => toggle('delete')} accessibilityRole="button">
+          <Text style={[s.trTitle, { flex: 1, color: colors.minus }]}>🗑️ Hesabı sil</Text>
+          <Text style={st.chevron}>{mode === 'delete' ? '⌄' : '›'}</Text>
+        </Pressable>
+        {mode === 'delete' && (
+          <View style={st.form}>
+            <Text style={s.trSub}>Onaylamak için şifreni yaz. Bu işlem geri alınamaz.</Text>
+            <TextInput style={s.input} placeholder="Şifre" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
+            <Button title="Hesabı kalıcı olarak sil" danger onPress={remove} disabled={busy || !current} />
+          </View>
+        )}
+      </View>
+    </>
   );
 }
 
 const st = StyleSheet.create({
   badge: { fontSize: 12, fontWeight: '700', color: colors.primary, backgroundColor: '#e6f2f1', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
   chevron: { fontSize: 22, color: '#9ca3af' },
+  form: { gap: 8, paddingHorizontal: 14, paddingBottom: 14 },
 });

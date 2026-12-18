@@ -9,6 +9,7 @@ import { Avatar, Button, colors, dayLabel, s, timeOf } from '../src/ui';
 const KIND: Record<string, { icon: string; color: string; verb: string }> = {
   group_created: { icon: '🏠', color: colors.primary, verb: 'grubu kurdu' },
   member_joined: { icon: '👋', color: '#2563eb', verb: 'gruba katıldı' },
+  member_left: { icon: '🚪', color: colors.muted, verb: 'hesabını silip gruptan ayrıldı' },
   person_added: { icon: '➕', color: '#7c3aed', verb: 'kişi ekledi' },
   person_deleted: { icon: '➖', color: '#6b7280', verb: 'kişiyi sildi' },
   expense_added: { icon: '🧾', color: colors.plus, verb: 'harcama ekledi' },
