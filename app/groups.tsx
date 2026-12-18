@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import { createGroup, groups as fetchGroups, joinGroup, logout, me, session, setGroup, type GroupInfo } from '../src/api';
-import { Avatar, Button, colors, notify, s } from '../src/ui';
+import { createGroup, groups as fetchGroups, joinGroup, logout, me, pendingCount, session, setGroup, type GroupInfo } from '../src/api';
+import { Avatar, Button, colors, confirm, notify, s } from '../src/ui';
 
 export default function Groups() {
   const [list, setList] = useState<GroupInfo[]>([]);
@@ -74,7 +74,7 @@ export default function Groups() {
           <Text style={[s.muted, { flex: 1 }]}>Giriş yapılan</Text>
           <Text style={s.trTitle} numberOfLines={1}>{email}</Text>
         </View>
-        <Pressable style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={logout} accessibilityRole="button">
+        <Pressable style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={() => (pendingCount() ? confirm('Çıkış yapılsın mı?', `${pendingCount()} kayıt henüz gönderilmedi. Bu cihazda saklanır, tekrar giriş yapınca gönderilir.`, 'Çıkış yap', logout) : logout())} accessibilityRole="button">
           <Text style={[s.trTitle, { color: colors.minus }]}>Çıkış yap</Text>
         </Pressable>
       </View>

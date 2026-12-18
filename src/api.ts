@@ -39,6 +39,8 @@ function setToken(auth: { token: string; userId: string } | null) {
 }
 
 export function logout() {
+  // Grup verisi cihazda kalmasın (ortak cihaz). Gönderilmemiş kayıtlar silinmez, aynı kişi girince gönderilir.
+  Object.keys(localStorage).filter((k) => k.startsWith('ortakhesap.cache.')).forEach((k) => localStorage.removeItem(k));
   if (WEB) void fetch(BASE + '/auth/logout', { method: 'POST' }).catch(() => {}); // çerezi sunucu siler
   setToken(null);
   router.replace('/login');
@@ -105,16 +107,18 @@ type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
 // shortcut: internetsizken yalnız ekleme kuyruğa girer; silme, düzenleme ve itiraz bağlantı ister.
 // shortcut: web'de seçilen fişin geçici adresi sayfa yenilenince kaybolur; o fiş gönderilemezse kullanıcıya söylenir.
 type NewExpense = { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category };
-type Queued = { groupId: string; body: NewExpense & { id: string; date: string }; receipt: string | null };
+type Queued = { userId: string | null; groupId: string; body: NewExpense & { id: string; date: string }; receipt: string | null };
 const QUEUE = 'ortakhesap.queue';
 const cacheKey = (groupId: string) => `ortakhesap.cache.${groupId}`;
 
 const readQueue = (): Queued[] => JSON.parse(localStorage.getItem(QUEUE) ?? '[]');
 const saveQueue = (q: Queued[]) => localStorage.setItem(QUEUE, JSON.stringify(q));
-export const pendingCount = () => readQueue().length;
+// Kuyruk kullanıcıya bağlı: aynı cihazda başka biri giriş yaparsa öncekinin kayıtları onun adına gönderilmez.
+const mine = (q: Queued) => q.userId === myUserId();
+export const pendingCount = () => readQueue().filter(mine).length;
 
 const withPending = (groupId: string, d: Data): Data => {
-  const queued = readQueue().filter((q) => q.groupId === groupId && !d.expenses.some((e) => e.id === q.body.id));
+  const queued = readQueue().filter((q) => mine(q) && q.groupId === groupId && !d.expenses.some((e) => e.id === q.body.id));
   const pending: Expense[] = queued.map((q) => ({ ...q.body, receiptUri: null, pending: true }));
   return { ...d, expenses: [...pending, ...d.expenses].sort((a, b) => b.date.localeCompare(a.date)) };
 };
@@ -123,7 +127,7 @@ const withPending = (groupId: string, d: Data): Data => {
 // kayıt atılır ve mesajı döner, yoksa kuyruk sonsuza kadar tıkanır.
 export async function flushQueue(): Promise<string[]> {
   const problems: string[] = [];
-  for (const q of readQueue()) {
+  for (const q of readQueue().filter(mine)) {
     try {
       await request(`/groups/${q.groupId}/expenses`, 'POST', q.body);
     } catch (err) {
@@ -169,7 +173,7 @@ export async function addExpense(e: NewExpense, receiptTempUri: string | null): 
     await request(`/groups/${groupId}/expenses`, 'POST', body);
   } catch (err) {
     if ((err as ApiError).status !== 0) throw err;
-    saveQueue([...readQueue(), { groupId, body, receipt: receiptTempUri }]);
+    saveQueue([...readQueue(), { userId: myUserId(), groupId, body, receipt: receiptTempUri }]);
     return 'İnternet yok: kayıt bu cihazda tutuldu, bağlantı gelince kendiliğinden gönderilecek.';
   }
   if (receiptTempUri) {
