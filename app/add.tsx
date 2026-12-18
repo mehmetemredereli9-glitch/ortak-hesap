@@ -1,0 +1,83 @@
+import { useState } from 'react';
+import { Alert, Image, ScrollView, Text, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import { addExpense, useData } from '../src/db';
+import { parseAmount, type PaymentMethod } from '../src/domain/settle';
+import { Button, Chip, METHOD_LABEL, s } from '../src/ui';
+
+export default function AddExpense() {
+  const [{ people }] = useData();
+  const [title, setTitle] = useState('');
+  const [amount, setAmount] = useState('');
+  const [payerId, setPayerId] = useState(people[0]?.id ?? '');
+  const [method, setMethod] = useState<PaymentMethod>('card');
+  const [participants, setParticipants] = useState<string[]>(people.map((p) => p.id));
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const toggle = (id: string) =>
+    setParticipants((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+
+  const pick = async (camera: boolean) => {
+    const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('İzin gerekli', camera ? 'Fiş çekmek için kamera izni verin.' : 'Fiş seçmek için galeri izni verin.');
+      return;
+    }
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6 };
+    const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    if (!res.canceled) setReceipt(res.assets[0].uri);
+  };
+
+  const save = async () => {
+    const cents = parseAmount(amount);
+    if (!title.trim()) return Alert.alert('Açıklama girin');
+    if (cents === null) return Alert.alert('Geçerli bir tutar girin', 'Örnek: 300 veya 1.250,75');
+    if (participants.length === 0) return Alert.alert('En az bir kişi seçin');
+    setSaving(true);
+    try {
+      // Sıra kişi listesindeki sırayla aynı tutulur; kalan kuruşun kime düşeceği böylece sabit kalır.
+      const ordered = people.map((p) => p.id).filter((id) => participants.includes(id));
+      await addExpense({ title, amountCents: cents, payerId, participantIds: ordered, kind: 'expense', method }, receipt);
+      router.back();
+    } catch (err) {
+      setSaving(false);
+      Alert.alert('Kaydedilemedi', String(err));
+    }
+  };
+
+  return (
+    <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <TextInput style={s.input} placeholder="Açıklama (ör. Market)" value={title} onChangeText={setTitle} />
+      <TextInput style={s.input} placeholder="Tutar (₺)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+
+      <Text style={s.section}>Ödeyen</Text>
+      <View style={s.wrap}>
+        {people.map((p) => <Chip key={p.id} label={p.name} selected={payerId === p.id} onPress={() => setPayerId(p.id)} />)}
+      </View>
+
+      <Text style={s.section}>Ödeme yöntemi</Text>
+      <View style={s.wrap}>
+        {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => (
+          <Chip key={m} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />
+        ))}
+      </View>
+
+      <Text style={s.section}>Kimler arasında (eşit)</Text>
+      <View style={s.wrap}>
+        {people.map((p) => <Chip key={p.id} label={p.name} selected={participants.includes(p.id)} onPress={() => toggle(p.id)} />)}
+      </View>
+
+      <Text style={s.section}>Fiş</Text>
+      {receipt && <Image source={{ uri: receipt }} style={s.receipt} accessibilityLabel="Fiş fotoğrafı" />}
+      <View style={s.row}>
+        <View style={{ flex: 1 }}><Button title="📷 Çek" onPress={() => pick(true)} /></View>
+        <View style={{ flex: 1 }}><Button title="🖼 Galeri" onPress={() => pick(false)} /></View>
+        {receipt && <Button title="Kaldır" danger onPress={() => setReceipt(null)} />}
+      </View>
+
+      <Button title={saving ? 'Kaydediliyor…' : 'Kaydet'} onPress={save} disabled={saving} />
+    </ScrollView>
+  );
+}

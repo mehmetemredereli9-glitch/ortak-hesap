@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "OrtakHesap",
+    "name": "Ortak Hesap",
     "slug": "OrtakHesap",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -19,6 +19,18 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Fiş fotoğrafı çekmek için kamera izni gerekir.",
+          "photosPermission": "Fiş fotoğrafı seçmek için galeri izni gerekir."
+        }
+      ]
+    ],
+    "scheme": "ortakhesap"
   }
 }
