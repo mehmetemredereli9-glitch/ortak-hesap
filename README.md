@@ -12,7 +12,7 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 - **Hesaplaşma:** en az transferle kim kime ne ödeyecek; "Ödendi" ile kapatılır.
 - **Hesap ve gruplar (Faz 2a):** e-posta + şifreyle giriş, birden çok grup, davet koduyla katılma. Veriler kendi API'mizde (`api/`) durur; uygulama internet ister.
 - **Değişiklik geçmişi:** grupta kim neyi ne zaman ekledi veya sildi (grup, üye, kişi, harcama, ödeme, davet kodu). Silinen kaydın adı ve tutarı geçmişte kalır. Ana ekrandan "Değişiklik geçmişi".
-- **İnternetsiz çalışma:** son alınan grup verisi cihazda saklanır, internet yokken uygulama onunla açılır ve "📴 İnternet yok" der. İnternetsiz eklenen harcama ve ödeme cihazda kuyruğa girer, listede "⏳ gönderilmedi" görünür; bağlantı gelince sırayla gönderilir. Kimlik ve saat cihazda üretilir, sunucu aynı kaydı iki kez açmaz. Silme, düzenleme ve itiraz bağlantı ister. Çıkışta grup verisi cihazdan silinir; kuyruk kullanıcıya bağlıdır, aynı cihazda başka biri girerse öncekinin kayıtları onun adına gönderilmez.
+- **İnternetsiz çalışma:** son alınan grup verisi cihazda saklanır, internet yokken uygulama onunla açılır ve "📴 İnternet yok" der. İnternetsiz eklenen harcama ve ödeme cihazda kuyruğa girer, listede "⏳ gönderilmedi" görünür; bağlantı gelince sırayla gönderilir. Kimlik ve saat cihazda üretilir, sunucu aynı kaydı iki kez açmaz. İnternetsiz düzenleme ve silme de kuyruğa girer: liste hemen güncel hâli gösterir, bağlantı gelince sırayla gönderilir. Silinmiş bir kaydın silmesi sorun sayılmaz. İtiraz bağlantı ister. Çıkışta grup verisi cihazdan silinir; kuyruk kullanıcıya bağlıdır, aynı cihazda başka biri girerse öncekinin kayıtları onun adına gönderilmez.
 - **Grup ayarları:** ana ekranın altında grup adını değiştirme, dışa aktarma (Excel'de açılan CSV; web'de dosya iner, telefonda paylaşılır) ve gruptan ayrılma. Ayrılan kişinin harcamaları defterde kalır; davet koduyla dönerse eski kişisine bağlanır.
 - **Hesap güvenliği:** gruplar ekranında "Şifreyi değiştir" (mevcut şifre ister, diğer cihazlardaki oturumları kapatır) ve "Hesabı sil" (şifre ve onay ister; ad ve e-posta silinir, gruplardaki harcamalar diğer üyeler için kalır).
 - **Arama ve paylaşma:** ana ekranda harcama ya da kişi adıyla arama; hesaplaşma listesi "Paylaş" ile WhatsApp'a ya da telefonun paylaşım penceresine gider.
@@ -160,5 +160,5 @@ dotnet ef migrations add <Ad> --context PgDb --output-dir Migrations/Postgres
 ## Yol haritası
 
 - **Faz 2a (bitti):** ASP.NET Core API, giriş, birden çok grup, davet kodu.
-- **Faz 2 (kalan):** canlı yayın (hesaplar açılınca), internetsiz silme/düzenleme, grup onayı. PostgreSQL, Docker, değişiklik geçmişi, itiraz, düzenleme ve internetsiz ekleme bitti.
+- **Faz 2 (kalan):** canlı yayın (hesaplar açılınca), e-posta doğrulama ve şifre sıfırlama (e-posta servisi gerekir), grup onayı. PostgreSQL, Docker, değişiklik geçmişi, itiraz, düzenleme, tutarla bölme, arama, dışa aktarma ve internetsiz ekleme/düzenleme/silme bitti.
 - **Faz 3:** fiş OCR (tutar karşılaştırma, kalem kalem bölme), realtime, bildirimler, karanlık mod, TR/EN, Play Store yayını.

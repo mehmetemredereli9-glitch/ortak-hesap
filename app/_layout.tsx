@@ -1,6 +1,9 @@
-import { Pressable, Text } from 'react-native';
+import { Platform, Pressable, Text } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { colors } from '../src/ui';
+
+// Web: sayfa dili Türkçe; yoksa tarayıcı büyük harfe çevirirken "kişi"yi "KIŞI" yapar, ekran okuyucu da yanlış okur.
+if (Platform.OS === 'web') document.documentElement.lang = 'tr';
 
 // Bir ekran çökerse beyaz sayfa yerine hata ve "yeniden dene" gösterilir.
 export { ErrorBoundary } from 'expo-router';

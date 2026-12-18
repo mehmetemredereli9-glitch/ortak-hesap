@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router } from 'expo-router';
-import { addExpense, addPerson, inviteCode, myUserId, session } from '../src/api';
+import { addExpense, addPerson, inviteCode, myUserId, pendingCount, session } from '../src/api';
 import { useData } from '../src/useData';
 import { GroupSettings } from '../src/GroupSettings';
 import { formatCents, ledger, settle, summarize, type Transfer } from '../src/domain/settle';
@@ -16,7 +16,7 @@ export default function Home() {
 // shortcut: ScrollView tüm listeyi çizer; yüzlerce harcamada FlatList'e geçilecek.
 function GroupHome() {
   const [{ name: groupName, people, expenses }, reload, offline] = useData();
-  const waiting = expenses.filter((e) => e.pending).length;
+  const waiting = pendingCount(); // kuyruktaki ekleme, düzenleme ve silmeler (silinen listede görünmez)
   const [name, setName] = useState('');
   const [code, setCode] = useState<string | null>(null);
   const [raw, setRaw] = useState('');
@@ -94,8 +94,8 @@ function GroupHome() {
         <View style={[s.card, st.offline]}>
           <Text style={st.offlineTitle}>{offline ? '📴 İnternet yok' : '⏳ Gönderiliyor'}</Text>
           <Text style={s.trSub}>
-            {offline ? 'Son kaydedilen veriler gösteriliyor. Yeni harcamalar bu cihazda tutulur, bağlantı gelince gönderilir.' : ''}
-            {waiting > 0 ? `${offline ? ' ' : ''}${waiting} kayıt gönderilmeyi bekliyor.` : ''}
+            {offline ? 'Son kaydedilen veriler gösteriliyor. Değişiklikler bu cihazda tutulur, bağlantı gelince gönderilir.' : ''}
+            {waiting > 0 ? `${offline ? ' ' : ''}${waiting} değişiklik gönderilmeyi bekliyor.` : ''}
           </Text>
         </View>
       )}

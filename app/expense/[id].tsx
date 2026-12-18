@@ -26,7 +26,8 @@ export default function ExpenseDetail() {
   const onDelete = () =>
     confirm('Silinsin mi?', 'Bu kayıt ve fişi kalıcı olarak silinir.', 'Sil', async () => {
       try {
-        await deleteExpense(e);
+        const warning = await deleteExpense(e);
+        if (warning) notify(warning);
         if (router.canGoBack()) router.back();
         else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
       } catch (err) {
@@ -79,7 +80,7 @@ export default function ExpenseDetail() {
       ) : e.pending ? (
         <View style={[s.card, st.dispute]}>
           <Text style={st.disputeTitle}>⏳ Henüz gönderilmedi</Text>
-          <Text style={s.trSub}>İnternet yokken eklendi; bağlantı gelince kendiliğinden gönderilir. Düzenleme ve itiraz o zaman açılır.</Text>
+          <Text style={s.trSub}>İnternet yokken eklendi ya da değiştirildi; bağlantı gelince kendiliğinden gönderilir. İtiraz o zaman açılır.</Text>
         </View>
       ) : !settlement && (
         <View style={[s.card, { gap: 8 }]}>
@@ -125,7 +126,7 @@ export default function ExpenseDetail() {
         </>
       )}
 
-      {!settlement && !e.pending && <Button title="✏️ Düzenle" secondary onPress={() => router.push(`/add?id=${e.id}`)} />}
+      {!settlement && <Button title="✏️ Düzenle" secondary onPress={() => router.push(`/add?id=${e.id}`)} />}
       <Button title="Kaydı sil" danger onPress={onDelete} />
     </ScrollView>
   );

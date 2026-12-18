@@ -105,10 +105,13 @@ type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
 // Son alınan grup verisi cihazda saklanır: internet yokken uygulama onunla açılır.
 // İnternetsiz eklenen harcama kuyruğa girer, kimliği ve saati cihazda üretilir; bağlantı gelince gönderilir.
 // Sunucu aynı kimliği ikinci kez kaydetmez, bu yüzden yarıda kalan gönderim güvenle tekrarlanır.
-// shortcut: internetsizken yalnız ekleme kuyruğa girer; silme, düzenleme ve itiraz bağlantı ister.
+// İnternetsiz düzenleme ve silme de kuyruğa girer, sırayla gönderilir. İtiraz bağlantı ister.
 // shortcut: web'de seçilen fişin geçici adresi sayfa yenilenince kaybolur; o fiş gönderilemezse kullanıcıya söylenir.
 type NewExpense = { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category; shares?: number[] | null };
-type Queued = { userId: string | null; groupId: string; body: NewExpense & { id: string; date: string }; receipt: string | null };
+// op yoksa 'add' (eski sürümün kuyruğu).
+type Queued = { userId: string | null; groupId: string; op?: 'add' | 'edit' | 'delete'; body: NewExpense & { id: string; date: string }; receipt: string | null };
+const opOf = (q: Queued) => q.op ?? 'add';
+const OFFLINE = 'İnternet yok: değişiklik bu cihazda tutuldu, bağlantı gelince kendiliğinden gönderilecek.';
 const QUEUE = 'ortakhesap.queue';
 const cacheKey = (groupId: string) => `ortakhesap.cache.${groupId}`;
 
@@ -118,10 +121,16 @@ const saveQueue = (q: Queued[]) => localStorage.setItem(QUEUE, JSON.stringify(q)
 const mine = (q: Queued) => q.userId === myUserId();
 export const pendingCount = () => readQueue().filter(mine).length;
 
+// Kuyruktaki değişiklikler sırayla sunucu verisinin üstüne uygulanır: eklenen görünür, düzenlenen güncel hâliyle, silinen gizli.
 const withPending = (groupId: string, d: Data): Data => {
-  const queued = readQueue().filter((q) => mine(q) && q.groupId === groupId && !d.expenses.some((e) => e.id === q.body.id));
-  const pending: Expense[] = queued.map((q) => ({ ...q.body, receiptUri: null, pending: true }));
-  return { ...d, expenses: [...pending, ...d.expenses].sort((a, b) => b.date.localeCompare(a.date)) };
+  let expenses = d.expenses;
+  for (const q of readQueue().filter((x) => mine(x) && x.groupId === groupId)) {
+    const op = opOf(q);
+    if (op === 'add' && !expenses.some((e) => e.id === q.body.id)) expenses = [{ ...q.body, receiptUri: null, pending: true }, ...expenses];
+    if (op === 'edit') expenses = expenses.map((e) => (e.id === q.body.id ? { ...e, ...q.body, date: e.date, pending: true } : e));
+    if (op === 'delete') expenses = expenses.filter((e) => e.id !== q.body.id);
+  }
+  return { ...d, expenses: [...expenses].sort((a, b) => b.date.localeCompare(a.date)) };
 };
 
 // Kuyruğu sırayla gönderir. İnternet yoksa durur (sonra yine dener); sunucu reddederse (ör. kişi silinmiş)
@@ -129,13 +138,21 @@ const withPending = (groupId: string, d: Data): Data => {
 export async function flushQueue(): Promise<string[]> {
   const problems: string[] = [];
   for (const q of readQueue().filter(mine)) {
+    const op = opOf(q);
+    const path = `/groups/${q.groupId}/expenses`;
     try {
-      await request(`/groups/${q.groupId}/expenses`, 'POST', q.body);
+      if (op === 'add') await request(path, 'POST', q.body);
+      if (op === 'edit') await request(`${path}/${q.body.id}`, 'PUT', { ...q.body, date: undefined }); // tarih düzenlenmez
+      if (op === 'delete') await request(`${path}/${q.body.id}`, 'DELETE');
     } catch (err) {
-      if ((err as ApiError).status === 0) break;
-      problems.push(`"${q.body.title}" gönderilemedi: ${(err as Error).message}`);
+      const status = (err as ApiError).status;
+      if (status === 0) break;
+      // Silinecek kayıt zaten yoksa iş olmuş demektir.
+      if (!(op === 'delete' && status === 404))
+        problems.push(`"${q.body.title}" ${op === 'add' ? 'gönderilemedi' : op === 'edit' ? 'düzenlemesi gönderilemedi' : 'silinemedi'}: ${(err as Error).message}`);
     }
-    saveQueue(readQueue().filter((x) => x.body.id !== q.body.id));
+    const done = JSON.stringify(q);
+    saveQueue(readQueue().filter((x) => JSON.stringify(x) !== done));
     if (q.receipt) {
       try {
         await request(`/groups/${q.groupId}/expenses/${q.body.id}/receipt`, 'PUT', await receiptBlob(q.receipt));
@@ -174,8 +191,8 @@ export async function addExpense(e: NewExpense, receiptTempUri: string | null): 
     await request(`/groups/${groupId}/expenses`, 'POST', body);
   } catch (err) {
     if ((err as ApiError).status !== 0) throw err;
-    saveQueue([...readQueue(), { userId: myUserId(), groupId, body, receipt: receiptTempUri }]);
-    return 'İnternet yok: kayıt bu cihazda tutuldu, bağlantı gelince kendiliğinden gönderilecek.';
+    saveQueue([...readQueue(), { userId: myUserId(), groupId, op: 'add', body, receipt: receiptTempUri }]);
+    return OFFLINE;
   }
   if (receiptTempUri) {
     try {
@@ -188,12 +205,45 @@ export async function addExpense(e: NewExpense, receiptTempUri: string | null): 
   return null;
 }
 
-export async function deleteExpense(e: Expense) {
-  if (e.pending) return saveQueue(readQueue().filter((q) => q.body.id !== e.id)); // henüz gönderilmemiş: kuyruktan çıkar
-  await request(`${g()}/expenses/${e.id}`, 'DELETE');
+const queuedAdd = (id: string) => readQueue().some((q) => mine(q) && q.body.id === id && opOf(q) === 'add');
+
+// Uyarı metni döner (internetsiz kuyruğa alındıysa); hata ise fırlatır.
+export async function deleteExpense(e: Expense): Promise<string | null> {
+  // Hiç gönderilmemiş kayıt: sunucuya gitmeden kuyruktan tümüyle çıkar.
+  if (queuedAdd(e.id)) {
+    saveQueue(readQueue().filter((q) => q.body.id !== e.id));
+    return null;
+  }
+  saveQueue(readQueue().filter((q) => !(q.body.id === e.id && opOf(q) === 'edit'))); // silinecekse bekleyen düzenleme anlamsız
+  try {
+    await request(`${g()}/expenses/${e.id}`, 'DELETE');
+    return null;
+  } catch (err) {
+    if ((err as ApiError).status !== 0) throw err;
+    const { receiptUri: _r, pending: _p, dispute: _d, ...body } = e;
+    saveQueue([...readQueue(), { userId: myUserId(), groupId: session.groupId!, op: 'delete', body, receipt: null }]);
+    return OFFLINE;
+  }
 }
-export const updateExpense = (id: string, e: NewExpense) =>
-  request(`${g()}/expenses/${id}`, 'PUT', { ...e, title: e.title.trim() });
+
+export async function updateExpense(id: string, e: NewExpense): Promise<string | null> {
+  const next = { ...e, title: e.title.trim() };
+  // Henüz gönderilmemiş kayıt: kuyruktaki eklemenin kendisi güncellenir.
+  if (queuedAdd(id)) {
+    saveQueue(readQueue().map((q) => (q.body.id === id && opOf(q) === 'add' ? { ...q, body: { ...q.body, ...next } } : q)));
+    return OFFLINE;
+  }
+  try {
+    await request(`${g()}/expenses/${id}`, 'PUT', next);
+    return null;
+  } catch (err) {
+    if ((err as ApiError).status !== 0) throw err;
+    // Aynı kayda önceki internetsiz düzenleme varsa yerini alır. date gösterimde sunucudaki tarihle değişir.
+    const others = readQueue().filter((q) => !(q.body.id === id && opOf(q) === 'edit'));
+    saveQueue([...others, { userId: myUserId(), groupId: session.groupId!, op: 'edit', body: { ...next, id, date: '' }, receipt: null }]);
+    return OFFLINE;
+  }
+}
 export const disputeExpense = (e: Expense, note: string) => request(`${g()}/expenses/${e.id}/dispute`, 'POST', { note: note.trim() });
 export const resolveDispute = (e: Expense) => request(`${g()}/expenses/${e.id}/dispute`, 'DELETE');
 

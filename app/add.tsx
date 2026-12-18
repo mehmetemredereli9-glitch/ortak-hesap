@@ -75,7 +75,10 @@ function AddExpenseScreen() {
     try {
       // ordered: kişi listesindeki sıra; kalan kuruşun kime düşeceği böylece sabit kalır.
       const e = { title, amountCents: cents, payerId, participantIds: ordered, method, category, shares: byAmount ? shares : null };
-      if (editing) await updateExpense(editing.id, { ...e, kind: editing.kind });
+      if (editing) {
+        const warning = await updateExpense(editing.id, { ...e, kind: editing.kind });
+        if (warning) notify(warning);
+      }
       else {
         const warning = await addExpense({ ...e, kind: 'expense' }, receipt);
         if (warning) notify(warning);
