@@ -486,6 +486,34 @@ grp.MapPost("/leave", async (Guid groupId, ClaimsPrincipal u, AppDb db) =>
     return Results.NoContent();
 });
 
+// Dışa aktar: Excel'de açılan CSV (Türkçe Excel için ';' ayraç, UTF-8 BOM, ondalık virgül).
+// Formül enjeksiyonu: = + - @ ile başlayan metin hücresinin başına ' konur (CSV injection).
+grp.MapGet("/export.csv", async (Guid groupId, AppDb db) =>
+{
+    var people = await db.People.Where(p => p.GroupId == groupId).ToDictionaryAsync(p => p.Id, p => p.Name);
+    var rows = await db.Expenses.Where(e => e.GroupId == groupId).OrderBy(e => e.Date)
+        .Select(e => new { e.Date, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category, Ids = e.Participants.OrderBy(p => p.Pos).Select(p => p.PersonId).ToList() })
+        .ToListAsync();
+    static string Cell(string v)
+    {
+        if (v.Length > 0 && "=+-@\t\r".Contains(v[0])) v = "'" + v;
+        return v.Contains(';') || v.Contains('"') || v.Contains('\n') ? $"\"{v.Replace("\"", "\"\"")}\"" : v;
+    }
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    var sb = new StringBuilder("Tarih;Tür;Açıklama;Tutar (TL);Ödeyen;Yöntem;Kategori;Kimler arasında\r\n");
+    foreach (var e in rows)
+        sb.AppendJoin(';', [
+            DateTime.SpecifyKind(e.Date, DateTimeKind.Utc).ToString("yyyy-MM-dd HH:mm", tr) + " UTC",
+            e.Kind == "settlement" ? "Ödeme" : "Harcama",
+            Cell(e.Title),
+            (e.AmountCents / 100m).ToString("0.00", tr),
+            Cell(people.GetValueOrDefault(e.PayerId, "?")),
+            e.Method, e.Category,
+            Cell(string.Join(", ", e.Ids.Select(id => people.GetValueOrDefault(id, "?")))),
+        ]).Append("\r\n");
+    return Results.File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(), "text/csv; charset=utf-8", "ortak-hesap.csv");
+});
+
 // ---- Kişiler ----
 
 grp.MapPost("/people", async (Guid groupId, NameReq r, ClaimsPrincipal u, AppDb db) =>

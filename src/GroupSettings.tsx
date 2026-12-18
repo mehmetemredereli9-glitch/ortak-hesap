@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { leaveGroup, renameGroup } from './api';
+import { exportCsv, leaveGroup, renameGroup } from './api';
 import { Button, colors, confirm, notify, s } from './ui';
 
 // Ana ekranın altında: grup adını değiştir, gruptan ayrıl. myBalance: ayrılmadan önce uyarmak için.
@@ -48,6 +48,7 @@ export function GroupSettings({ name, myBalance, onChanged }: { name: string; my
             <TextInput style={[s.input, { flex: 1 }]} placeholder={name} value={draft} onChangeText={setDraft} maxLength={50} accessibilityLabel="Yeni grup adı" />
             <Button title="Kaydet" small onPress={rename} disabled={busy || !draft.trim()} />
           </View>
+          <Button title="📤 Dışa aktar (Excel, CSV)" secondary onPress={() => exportCsv(name).catch((e: Error) => notify('Dışa aktarılamadı', e.message))} />
           <Button title="🚪 Gruptan ayrıl" danger onPress={leave} />
         </View>
       )}

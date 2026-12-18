@@ -1,5 +1,5 @@
 import 'expo-sqlite/localStorage/install'; // telefonda da localStorage (SQLite üstünde); web'de tarayıcınınki
-import { Platform } from 'react-native';
+import { Platform, Share } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import type { Category, Expense, PaymentMethod, Person } from './domain/settle';
@@ -71,7 +71,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     const err = await res.json().catch(() => null);
     throw new ApiError(err?.error ?? `Sunucu hatası (${res.status})`, res.status);
   }
-  return (res.status === 204 ? undefined : path.endsWith('/receipt') ? res.blob() : res.json()) as T;
+  return (res.status === 204 ? undefined : path.endsWith('/receipt') ? res.blob() : path.endsWith('.csv') ? res.text() : res.json()) as T;
 }
 
 const g = () => `/groups/${session.groupId}`;
@@ -227,4 +227,20 @@ export async function leaveGroup() {
   await request(`${g()}/leave`, 'POST');
   localStorage.removeItem(cacheKey(session.groupId!));
   setGroup(null);
+}
+
+// Web'de dosya olarak iner; telefonda paylaşım penceresiyle (mesaj, e-posta, Drive) gönderilir.
+// shortcut: telefonda dosya değil metin paylaşılır; dosya eki gerekirse expo-sharing + expo-file-system.
+export async function exportCsv(groupName: string) {
+  const text = await request<string>(`${g()}/export.csv`);
+  const file = `${groupName || 'ortak-hesap'}-${new Date().toISOString().slice(0, 10)}.csv`;
+  if (WEB) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    a.download = file;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000); // hemen silinirse bazı tarayıcılar indirmeyi iptal eder
+  } else {
+    await Share.share({ title: file, message: text });
+  }
 }

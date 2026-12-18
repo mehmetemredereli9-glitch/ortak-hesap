@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -252,6 +253,25 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         var token = (await Json(await c.PostAsJsonAsync("/auth/register", new { email, password = Pw, name }))).GetProperty("token").GetString();
         c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return (c, email);
+    }
+
+    [Fact]
+    public async Task Export_csv_is_excel_friendly_and_injection_safe()
+    {
+        var a = await User("Ayşe");
+        var g = await NewGroup(a);
+        var me = FirstPerson(await Group(a, g));
+        await a.PostAsJsonAsync($"/groups/{g}/expenses", new { title = "=HYPERLINK(\"x\");kötü", amountCents = 123456, payerId = me, participantIds = new[] { me }, kind = "expense", method = "card", category = "market" });
+
+        var r = await a.GetAsync($"/groups/{g}/export.csv");
+        Assert.Equal("text/csv", r.Content.Headers.ContentType?.MediaType);
+        var bytes = await r.Content.ReadAsByteArrayAsync();
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]); // Excel Türkçe karakterleri doğru okusun
+        var lines = Encoding.UTF8.GetString(bytes[3..]).Split("\r\n");
+        Assert.StartsWith("Tarih;Tür;Açıklama", lines[0]);
+        Assert.Contains("\"'=HYPERLINK(\"\"x\"\");kötü\"", lines[1]); // formül çalışmaz, ';' hücreyi bölmez
+        Assert.Contains(";1234,56;Ayşe;", lines[1]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await User()).GetAsync($"/groups/{g}/export.csv")).StatusCode);
     }
 
     [Fact]
