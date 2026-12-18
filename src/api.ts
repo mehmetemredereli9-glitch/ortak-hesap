@@ -9,6 +9,11 @@ import { receiptBlob } from './receipt';
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'web' ? '/api' : 'http://localhost:5200');
 const TOKEN = 'ortakhesap.token';
 const GROUP = 'ortakhesap.group';
+const USER = 'ortakhesap.user';
+// Web'de token JavaScript'e hiç verilmez: sunucu httpOnly çerez koyar, tarayıcı her API isteğinde kendisi gönderir.
+// session.token orada yalnız "giriş yapıldı" işaretidir. Telefonda gerçek token şifreli depoda durur.
+const WEB = Platform.OS === 'web';
+const COOKIE = 'cookie';
 
 export type Member = Person & { userId: string | null };
 export type Data = { name: string; people: Member[]; expenses: Expense[] };
@@ -16,28 +21,23 @@ export type GroupInfo = { id: string; name: string };
 
 export const session = { token: read(TOKEN), groupId: read(GROUP) };
 
-// Giriş yapan kullanıcının kimliği (token'daki "sub"). Yalnız ekranda "sen" demek için; yetkiyi sunucu kontrol eder.
-export function myUserId(): string | null {
-  try {
-    const part = session.token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    return JSON.parse(atob(part.padEnd(part.length + ((4 - (part.length % 4)) % 4), '='))).sub ?? null;
-  } catch {
-    return null;
-  }
-}
+// Giriş yapan kullanıcının kimliği. Yalnız ekranda "sen" demek için; yetkiyi sunucu kontrol eder.
+export const myUserId = (): string | null => read(USER);
 
 export function setGroup(id: string | null) {
   session.groupId = id;
   write(GROUP, id);
 }
 
-function setToken(token: string | null) {
-  session.token = token;
-  write(TOKEN, token);
-  if (!token) setGroup(null);
+function setToken(auth: { token: string; userId: string } | null) {
+  session.token = auth && (WEB ? COOKIE : auth.token);
+  write(TOKEN, session.token);
+  write(USER, auth?.userId ?? null);
+  if (!auth) setGroup(null);
 }
 
 export function logout() {
+  if (WEB) void fetch(BASE + '/auth/logout', { method: 'POST' }).catch(() => {}); // çerezi sunucu siler
   setToken(null);
   router.replace('/login');
 }
@@ -50,7 +50,7 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
-  if (session.token) headers.Authorization = `Bearer ${session.token}`;
+  if (session.token && !WEB) headers.Authorization = `Bearer ${session.token}`;
   if (body !== undefined && !(body instanceof Blob)) headers['Content-Type'] = 'application/json';
   if (body instanceof Blob) headers['Content-Type'] = 'image/jpeg';
   let res: Response;
@@ -71,16 +71,16 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 const g = () => `/groups/${session.groupId}`;
 
 export async function register(email: string, password: string, name: string) {
-  setToken((await request<{ token: string }>('/auth/register', 'POST', { email, password, name })).token);
+  setToken(await request<{ token: string; userId: string }>('/auth/register', 'POST', { email, password, name }));
 }
 
 export async function login(email: string, password: string) {
-  setToken((await request<{ token: string }>('/auth/login', 'POST', { email, password })).token);
+  setToken(await request<{ token: string; userId: string }>('/auth/login', 'POST', { email, password }));
 }
 
 // Yalnız geliştirmede: sunucu ortak demo hesabının token'ını verir.
 export async function demoLogin() {
-  setToken((await request<{ token: string }>('/auth/demo', 'POST')).token);
+  setToken(await request<{ token: string; userId: string }>('/auth/demo', 'POST'));
 }
 
 export const me = () => request<{ email: string; name: string }>('/me');

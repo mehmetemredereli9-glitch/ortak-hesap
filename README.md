@@ -93,7 +93,7 @@ src/domain/settle.ts saf hesap mantığı: bölüşüm, bakiye, hesaplaşma (UI/
   login.tsx          giriş / kayıt
   groups.tsx         grup listesi, grup oluşturma, davet koduyla katılma
 src/api.ts           API istemcisi, token ve seçili grup
-src/storage(.web).ts token deposu: telefonda expo-secure-store, web'de localStorage
+src/storage(.web).ts oturum deposu: telefonda token expo-secure-store'da; web'de token httpOnly çerezde, burada yalnız giriş işareti
 src/receipt(.web).ts fişi yüklemeye hazırlar (web'de 1280 px JPEG'e küçültür)
 api/OrtakHesap.Api   ASP.NET Core minimal API, EF Core (geliştirmede SQLite, yayında PostgreSQL), JWT
 api/OrtakHesap.Api.Tests  entegrasyon testleri
@@ -117,6 +117,7 @@ Tasarım kararları:
 - **Şifre:** ASP.NET `PasswordHasher` (PBKDF2, tuzlu). 8–128 karakter; yaygın şifreler, e-postanın kendisi ve çok az farklı karakterli şifreler reddedilir.
 - **Deneme yanılma:** giriş ve kayıt IP başına dakikada 10, davet koduyla katılma kullanıcı başına dakikada 10 istek. Aynı hesaba 5 hatalı şifre girilince hesap 15 dakika kilitlenir; bu sürede doğru şifre de reddedilir. Kayıtlı olmayan e-postada da şifre hash'i hesaplanır, yanıt süresinden hesabın varlığı anlaşılmaz.
 - **JWT:** HS256, imza anahtarı user-secrets'ta veya ortam değişkeninde (`Jwt__Key`, en az 32 bayt). Issuer, audience, süre (7 gün) ve algoritma doğrulanır.
+- **Web oturumu:** token JavaScript'e verilmez; `oh_token` çerezinde (HttpOnly, SameSite=Strict, Path=/api, yayında Secure). XSS token'ı çalamaz, başka site çerezle istek atamaz. Çıkışta sunucu çerezi siler (`POST /auth/logout`).
 - **Yetki:** `/groups/{id}` altındaki her uç nokta üyeliği kontrol eder (403). Kişi ve harcama kimliklerinin o gruba ait olduğu ayrıca kontrol edilir.
 - **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; dosyanın ilk baytları bildirilen türle uyuşmalı. İstek gövdesi 6 MB ile sınırlı.
 - **Başlıklar:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. Geliştirme dışında HSTS ve https yönlendirmesi açık.
@@ -124,7 +125,7 @@ Tasarım kararları:
 - **Veritabanı:** geliştirmede SQLite, yayında PostgreSQL (şifreli bağlantı zorunlu). Şema EF Core migrations ile açılışta uygulanır.
 - **Ters proxy:** Docker imajında `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`; deneme sınırı gerçek kullanıcı IP'sine göre işler.
 
-Yapılacaklar: web'de token'ı `localStorage` yerine httpOnly çereze taşımak; e-posta doğrulama ve şifre sıfırlama.
+Yapılacaklar: e-posta doğrulama ve şifre sıfırlama (bir e-posta gönderme servisi gerekir).
 
 ## Yayına alma
 

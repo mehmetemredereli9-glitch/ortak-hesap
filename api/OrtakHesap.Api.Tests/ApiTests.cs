@@ -246,6 +246,21 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Web_signs_in_with_httponly_cookie()
+    {
+        var c = f.CreateClient(); // çerezleri saklar, Authorization başlığı yok
+        var r = await c.PostAsJsonAsync("/api/auth/register", new { email = $"{Guid.NewGuid():N}@ornek.com", password = Pw, name = "Web" });
+        var cookie = r.Headers.GetValues("Set-Cookie").Single(h => h.StartsWith("oh_token="));
+        Assert.Contains("httponly", cookie.ToLowerInvariant());
+        Assert.Contains("samesite=strict", cookie.ToLowerInvariant());
+        Assert.Contains("path=/api", cookie.ToLowerInvariant());
+        Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/api/me")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await c.PostAsync("/api/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/me")).StatusCode);
+    }
+
+    [Fact]
     public async Task Expense_can_be_edited()
     {
         var a = await User("Ayşe");

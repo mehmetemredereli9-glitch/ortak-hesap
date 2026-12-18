@@ -17,7 +17,7 @@ if (string.IsNullOrEmpty(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
     throw new InvalidOperationException("Jwt:Key ayarı yok veya 32 bayttan kısa. README'deki user-secrets adımına bakın.");
 var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
 
-const string Issuer = "ortakhesap-api", Audience = "ortakhesap-app";
+const string Issuer = "ortakhesap-api", Audience = "ortakhesap-app", AuthCookie = "oh_token";
 const int MaxFailedLogins = 5;
 var lockout = TimeSpan.FromMinutes(15);
 
@@ -38,6 +38,8 @@ builder.Services.AddAuthentication().AddJwtBearer(o =>
         IssuerSigningKey = signingKey, ValidIssuer = Issuer, ValidAudience = Audience,
         ValidAlgorithms = [SecurityAlgorithms.HmacSha256], ClockSkew = TimeSpan.FromMinutes(1),
     };
+    // Web uygulaması token'ı hiç görmez: httpOnly çerezde gelir. Telefon uygulaması Authorization başlığı gönderir.
+    o.Events = new() { OnMessageReceived = c => { c.Token ??= c.Request.Cookies[AuthCookie]; return Task.CompletedTask; } };
 });
 builder.Services.AddAuthorization();
 
@@ -137,9 +139,28 @@ string Token(User u) => new JsonWebTokenHandler().CreateToken(new SecurityTokenD
     SigningCredentials = new(signingKey, SecurityAlgorithms.HmacSha256),
 });
 
+// Giriş: token gövdede (telefon uygulaması saklar) ve httpOnly çerezde (web; JavaScript okuyamaz, XSS'te çalınamaz).
+// SameSite=Strict: başka siteden gelen istekte çerez gitmez, CSRF olmaz. Path=/api: yalnız API isteklerine gider.
+IResult SignIn(HttpContext http, User u)
+{
+    var token = Token(u);
+    http.Response.Cookies.Append(AuthCookie, token, new CookieOptions
+    {
+        HttpOnly = true, SameSite = SameSiteMode.Strict, Path = "/api", MaxAge = TimeSpan.FromDays(7),
+        Secure = http.Request.IsHttps || !app.Environment.IsDevelopment(),
+    });
+    return Results.Ok(new { token, userId = u.Id });
+}
+
 // ---- Hesap ----
 
-app.MapPost("/auth/register", async (RegisterReq r, AppDb db) =>
+app.MapPost("/auth/logout", (HttpContext http) =>
+{
+    http.Response.Cookies.Delete(AuthCookie, new CookieOptions { Path = "/api" });
+    return Results.NoContent();
+});
+
+app.MapPost("/auth/register", async (RegisterReq r, AppDb db, HttpContext http) =>
 {
     var email = r.Email?.Trim().ToLowerInvariant() ?? "";
     var name = r.Name?.Trim() ?? "";
@@ -152,7 +173,7 @@ app.MapPost("/auth/register", async (RegisterReq r, AppDb db) =>
     user.PasswordHash = hasher.HashPassword(user, r.Password!);
     db.Users.Add(user);
     await db.SaveChangesAsync();
-    return Results.Ok(new { token = Token(user) });
+    return SignIn(http, user);
 }).RequireRateLimiting("auth");
 
 app.MapPost("/auth/login", async (LoginReq r, AppDb db, ILogger<Program> log, HttpContext http) =>
@@ -186,14 +207,14 @@ app.MapPost("/auth/login", async (LoginReq r, AppDb db, ILogger<Program> log, Ht
     user.FailedLogins = 0;
     user.LockedUntil = null;
     await db.SaveChangesAsync();
-    return Results.Ok(new { token = Token(user) });
+    return SignIn(http, user);
 }).RequireRateLimiting("auth");
 
 // Tek dokunuşla deneme hesabı: ortak "Demo" kullanıcısı ve örnek verili "Demo Ev" grubu. Yalnız Demo:Enabled açıkken
 // (appsettings.Development.json) vardır; yayında kapalıdır. Herkes aynı demo hesabını paylaşır, gerçek veri girilmemeli.
 if (app.Configuration.GetValue("Demo:Enabled", false))
 {
-    app.MapPost("/auth/demo", async (AppDb db) =>
+    app.MapPost("/auth/demo", async (AppDb db, HttpContext http) =>
     {
         // E-posta alanı geçersiz bir değer: kayıt formuyla bu hesap hiç açılamaz, şifreyle de girilemez.
         const string DemoEmail = "demo";
@@ -236,7 +257,7 @@ if (app.Configuration.GetValue("Demo:Enabled", false))
             }
         }
         await AddDemoHistory(db, user.Id);
-        return Results.Ok(new { token = Token(user) });
+        return SignIn(http, user);
     }).RequireRateLimiting("auth");
 }
 
