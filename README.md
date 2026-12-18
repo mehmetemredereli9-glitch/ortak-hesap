@@ -26,6 +26,14 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 
 `npx expo start` çalışırken bilgisayarda `http://localhost:8081` adresinden açılır. Aynı Wi-Fi'daki bir telefonda bilgisayarın yerel IP adresiyle açılır (ör. `http://192.168.1.x:8081`). Web sürümünde veri tarayıcının `localStorage`'ında durur.
 
+iPhone'da tarayıcıdan kamera (fiş çekme) yalnız `https` ile açılır; `http://192.168...` adresinde siyah ekran gelir. Geçici bir https linki için:
+
+```powershell
+npx expo start --tunnel ngrok
+```
+
+Çıkan `https://...exp.direct` adresini telefonda açın. Link, komut çalıştığı sürece açıktır ve linki bilen herkes erişebilir; işiniz bitince kapatın.
+
 ## Test
 
 ```powershell
