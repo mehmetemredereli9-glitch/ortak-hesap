@@ -17,6 +17,7 @@ function GroupHome() {
   const [{ name: groupName, people, expenses }, reload] = useData();
   const [name, setName] = useState('');
   const [code, setCode] = useState<string | null>(null);
+  const [raw, setRaw] = useState('');
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '?';
   const summary = summarize(people, expenses);
   const transfers = settle(summary);
@@ -46,28 +47,35 @@ function GroupHome() {
     confirm('Ödendi olarak işaretle', `${nameOf(t.from)} → ${nameOf(t.to)} ${formatCents(t.amount)}`, 'Ödendi', () =>
       act(() => addExpense({ title: 'Ödeme', amountCents: t.amount, payerId: t.from, participantIds: [t.to], kind: 'settlement', method: 'transfer', category: 'other' }, null), 'Kaydedilemedi'));
 
-  const onInvite = async () => {
+  const getCode = async (renew: boolean) => {
     try {
-      setCode(await inviteCode());
+      const r = await inviteCode(renew);
+      setCode(`${r.code} · ${new Date(r.expiresAt).toLocaleDateString('tr-TR')} tarihine kadar geçerli`);
+      setRaw(r.code);
     } catch (e) {
       notify('Davet kodu alınamadı', (e as Error).message);
     }
   };
+  // Kod başkasının eline geçtiyse eskisi iptal edilir.
+  const onRenew = () => confirm('Kod yenilensin mi?', 'Eski kod hemen geçersiz olur.', 'Yenile', () => getCode(true));
 
   // Web'de Share çoğu masaüstü tarayıcıda yok; kod ekranda seçilebilir duruyor.
-  const onShare = () => Share.share({ message: `Ortak Hesap'ta "${groupName}" grubuna katıl. Davet kodu: ${code}` }).catch(() => {});
+  const onShare = () => Share.share({ message: `Ortak Hesap'ta "${groupName}" grubuna katıl. Davet kodu: ${raw}` }).catch(() => {});
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
       <Stack.Screen options={{ title: groupName || 'Ortak Hesap' }} />
       {code ? (
-        <View style={[s.card, s.row]}>
-          <Text style={[s.title, { flex: 1 }]} selectable>{`Davet kodu: ${code}`}</Text>
-          {Platform.OS !== 'web' && <Button title="Paylaş" onPress={onShare} />}
+        <View style={s.card}>
+          <Text style={s.title} selectable>{`Davet kodu: ${code}`}</Text>
+          <View style={s.row}>
+            {Platform.OS !== 'web' && <View style={{ flex: 1 }}><Button title="Paylaş" onPress={onShare} /></View>}
+            <View style={{ flex: 1 }}><Button title="Kodu yenile" onPress={onRenew} /></View>
+          </View>
         </View>
       ) : (
-        <Button title="Arkadaş davet et" onPress={onInvite} />
+        <Button title="Arkadaş davet et" onPress={() => getCode(false)} />
       )}
 
       <Text style={s.section}>Kişiler</Text>

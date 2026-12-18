@@ -32,7 +32,7 @@ cd api/OrtakHesap.Api
 dotnet run
 ```
 
-API `http://localhost:5200` adresinde açılır (aynı ağdaki telefonlar için `0.0.0.0:5200`). Veritabanı `api/OrtakHesap.Api/ortakhesap.db` (SQLite), ilk açılışta kendiliğinden oluşur. Windows Güvenlik Duvarı izin sorarsa telefondan erişim için özel ağa izin verin.
+API `http://localhost:5200` adresinde açılır (aynı ağdaki telefonlar için `0.0.0.0:5200`). Veritabanı `api/OrtakHesap.Api/ortakhesap.db` (SQLite), ilk açılışta EF migrations ile kurulur; sonraki şema değişiklikleri de açılışta uygulanır. Şema değişince: `dotnet ef migrations add <Ad>`. Windows Güvenlik Duvarı izin sorarsa telefondan erişim için özel ağa izin verin.
 
 Uygulama varsayılan olarak `http://localhost:5200`'e bağlanır; bu yalnız aynı bilgisayardaki tarayıcıda çalışır. Telefonda (Expo Go veya telefon tarayıcısı) proje kökünde `.env.local` dosyası açıp bilgisayarın yerel IP'sini yazın, sonra `npx expo start`'ı yeniden başlatın:
 
@@ -100,7 +100,21 @@ Tasarım kararları:
 - **Hesaplaşma açgözlü eşleştirmeyle yapılır:** en çok borçlu en çok alacaklıya öder, en fazla n−1 transfer çıkar. Her zaman en az transfer sayısını garanti etmez, ama küçük gruplarda pratikte yeterlidir.
 - **Yetki sunucuda:** `/groups/{id}` altındaki her uç nokta kullanıcının o grubun üyesi olduğunu kontrol eder, değilse 403. Ödeyen ve katılımcıların aynı grubun kişileri olduğu da sunucuda doğrulanır.
 - **Kişi ≠ kullanıcı:** grupta kayıtlı olmayan arkadaşlar isim olarak eklenebilir; gruba katılan kullanıcı için kendiliğinden bir kişi açılır. Grup üyesinin kişisi ve harcamada geçen kişi silinemez.
-- **Davet kodu** 10 haneli, rastgele (`RandomNumberGenerator`); gruba bir kod düşer ve süresiz geçerlidir.
+- **Davet kodu** 10 haneli, rastgele (`RandomNumberGenerator`, ~50 bit), 7 gün geçerli. "Kodu yenile" eskisini hemen iptal eder.
+- **Ekranlar 15 saniyede bir tazelenir:** başka üyenin eklediği harcama sayfa yenilenmeden görünür. Anlık güncelleme (realtime) Faz 3'te.
+
+## Güvenlik
+
+- **Şifre:** ASP.NET `PasswordHasher` (PBKDF2, tuzlu). 8–128 karakter; yaygın şifreler, e-postanın kendisi ve çok az farklı karakterli şifreler reddedilir.
+- **Deneme yanılma:** giriş ve kayıt IP başına dakikada 10, davet koduyla katılma kullanıcı başına dakikada 10 istek. Aynı hesaba 5 hatalı şifre girilince hesap 15 dakika kilitlenir; bu sürede doğru şifre de reddedilir. Kayıtlı olmayan e-postada da şifre hash'i hesaplanır, yanıt süresinden hesabın varlığı anlaşılmaz.
+- **JWT:** HS256, imza anahtarı user-secrets'ta veya ortam değişkeninde (`Jwt__Key`, en az 32 bayt). Issuer, audience, süre (7 gün) ve algoritma doğrulanır.
+- **Yetki:** `/groups/{id}` altındaki her uç nokta üyeliği kontrol eder (403). Kişi ve harcama kimliklerinin o gruba ait olduğu ayrıca kontrol edilir.
+- **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; dosyanın ilk baytları bildirilen türle uyuşmalı. İstek gövdesi 6 MB ile sınırlı.
+- **Başlıklar:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. Geliştirme dışında HSTS ve https yönlendirmesi açık.
+- **CORS:** `Cors:Origins` verilirse yalnız o adresler, verilmezse (geliştirme) hepsi. Token çerezde değil başlıkta gittiği için başka bir site kullanıcı adına istek atamaz.
+- **Veritabanı şeması:** EF Core migrations (`api/OrtakHesap.Api/Migrations`), açılışta uygulanır.
+
+Yayından önce yapılacaklar: ters proxy arkasında gerçek istemci IP'si için `UseForwardedHeaders`; web'de token'ı `localStorage` yerine httpOnly çereze taşımak; e-posta doğrulama ve şifre sıfırlama; PostgreSQL için migration'ları boş veritabanıyla yeniden üretmek (`dotnet ef migrations add Initial`).
 
 ## Yol haritası
 

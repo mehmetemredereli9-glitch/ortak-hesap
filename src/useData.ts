@@ -4,13 +4,16 @@ import { ApiError, load, session, type Data } from './api';
 import { notify } from './ui';
 
 const empty: Data = { name: '', people: [], expenses: [] };
+const POLL_MS = 15_000;
 // Son yüklenen veri: yeni açılan ekran (ör. harcama ekle) boş liste yerine bununla başlar.
 let cache = { groupId: null as string | null, data: empty };
 
-// Ekran her öne geldiğinde seçili grubun verisini sunucudan çeker; ikinci değer elle yenilemek için.
+// Ekran öndeyken seçili grubun verisini sunucudan çeker ve 15 sn'de bir tazeler
+// (başka üyenin eklediği harcama sayfa yenilenmeden görünsün). İkinci değer elle yenilemek için.
+// shortcut: anlık güncelleme yerine yoklama; Faz 3'te realtime (SignalR) ile değişecek.
 export function useData() {
   const [data, setData] = useState(() => (cache.groupId === session.groupId ? cache.data : empty));
-  const reload = useCallback(() => {
+  const reload = useCallback((silent = false) => {
     const groupId = session.groupId;
     if (!groupId) return;
     load(groupId)
@@ -18,8 +21,13 @@ export function useData() {
         cache = { groupId, data: d };
         setData(d);
       })
-      .catch((e: ApiError) => e.status !== 401 && notify('Veri alınamadı', e.message));
+      // Arka plan yoklaması hata penceresi açmaz; sunucu kapalıyken 15 sn'de bir uyarı yağmasın.
+      .catch((e: ApiError) => !silent && e.status !== 401 && notify('Veri alınamadı', e.message));
   }, []);
-  useFocusEffect(reload);
-  return [data, reload] as const;
+  useFocusEffect(useCallback(() => {
+    reload();
+    const timer = setInterval(() => reload(true), POLL_MS);
+    return () => clearInterval(timer);
+  }, [reload]));
+  return [data, () => reload()] as const;
 }

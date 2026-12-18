@@ -70,7 +70,7 @@ export const me = () => request<{ email: string; name: string }>('/me');
 export const groups = () => request<GroupInfo[]>('/groups');
 export const createGroup = (name: string) => request<GroupInfo>('/groups', 'POST', { name });
 export const joinGroup = (code: string) => request<GroupInfo>('/groups/join', 'POST', { code });
-export const inviteCode = async () => (await request<{ code: string }>(`${g()}/invite`, 'POST')).code;
+export const inviteCode = (renew = false) => request<{ code: string; expiresAt: string }>(`${g()}/invite${renew ? '?renew=true' : ''}`, 'POST');
 
 type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
 
