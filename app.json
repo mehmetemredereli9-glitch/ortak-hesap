@@ -29,7 +29,8 @@
           "photosPermission": "Fiş fotoğrafı seçmek için galeri izni gerekir."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-sqlite"
     ],
     "scheme": "ortakhesap"
   }

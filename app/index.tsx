@@ -14,7 +14,8 @@ export default function Home() {
 
 // shortcut: ScrollView tüm listeyi çizer; yüzlerce harcamada FlatList'e geçilecek.
 function GroupHome() {
-  const [{ name: groupName, people, expenses }, reload] = useData();
+  const [{ name: groupName, people, expenses }, reload, offline] = useData();
+  const waiting = expenses.filter((e) => e.pending).length;
   const [name, setName] = useState('');
   const [code, setCode] = useState<string | null>(null);
   const [raw, setRaw] = useState('');
@@ -84,6 +85,15 @@ function GroupHome() {
     <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
       <Stack.Screen options={{ title: groupName || 'Ortak Hesap' }} />
+      {(offline || waiting > 0) && (
+        <View style={[s.card, st.offline]}>
+          <Text style={st.offlineTitle}>{offline ? '📴 İnternet yok' : '⏳ Gönderiliyor'}</Text>
+          <Text style={s.trSub}>
+            {offline ? 'Son kaydedilen veriler gösteriliyor. Yeni harcamalar bu cihazda tutulur, bağlantı gelince gönderilir.' : ''}
+            {waiting > 0 ? `${offline ? ' ' : ''}${waiting} kayıt gönderilmeyi bekliyor.` : ''}
+          </Text>
+        </View>
+      )}
 
       <View style={s.hero}>
         <Text style={s.heroLabel}>{myBalance === null ? 'Grup toplamı' : myBalance > 0 ? 'Alacağın' : myBalance < 0 ? 'Borcun' : 'Bakiyen'}</Text>
@@ -193,7 +203,7 @@ function GroupHome() {
                   <View style={{ flex: 1 }}>
                     <Text style={s.trTitle} numberOfLines={1}>{settlement ? `${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])} ödeme` : e.title}</Text>
                     <Text style={s.trSub} numberOfLines={1}>{paidBy(nameOf(e.payerId), e.method)}</Text>
-                    <Text style={s.trSub}>{`🕒 ${timeOf(e.date)}${e.receiptUri ? ' · 🧾 fiş var' : ''}`}{e.dispute && <Text style={st.disputed}>{' · ⚠️ itiraz var'}</Text>}</Text>
+                    <Text style={s.trSub}>{`🕒 ${timeOf(e.date)}${e.receiptUri ? ' · 🧾 fiş var' : ''}`}{e.dispute && <Text style={st.disputed}>{' · ⚠️ itiraz var'}</Text>}{e.pending && <Text style={st.disputed}>{' · ⏳ gönderilmedi'}</Text>}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={s.trAmount}>{formatCents(e.amountCents)}</Text>
@@ -223,6 +233,8 @@ function GroupHome() {
 const st = StyleSheet.create({
   code: { fontSize: 26, fontWeight: '800', letterSpacing: 3, color: '#111827' },
   disputed: { color: '#d97706', fontWeight: '700' },
+  offline: { backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, gap: 4 },
+  offlineTitle: { fontSize: 15, fontWeight: '700', color: '#92400e' },
   day: { fontSize: 13, fontWeight: '700', color: '#374151', marginTop: 4 },
   dayTotal: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 4 },
 });

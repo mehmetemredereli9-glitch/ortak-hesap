@@ -15,6 +15,7 @@ export type Expense = {
   date: string; // ISO
   receiptUri: string | null;
   dispute?: { userId: string; name: string; note: string; at: string } | null; // bir üye "bu kayıt yanlış" dedi
+  pending?: boolean; // internetsiz eklendi, henüz sunucuya gönderilmedi
 };
 export type Summary = { paid: number; share: number; balance: number };
 export type Transfer = { from: string; to: string; amount: number };

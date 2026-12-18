@@ -1,4 +1,6 @@
+import 'expo-sqlite/localStorage/install'; // telefonda da localStorage (SQLite üstünde); web'de tarayıcınınki
 import { Platform } from 'react-native';
+import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import type { Category, Expense, PaymentMethod, Person } from './domain/settle';
 import { read, write } from './storage';
@@ -59,6 +61,8 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   } catch {
     throw new ApiError('Sunucuya ulaşılamadı', 0);
   }
+  // Ara sunucu (proxy) API'ye ulaşamadı: internet yokmuş gibi davran, kayıt kuyruğa girsin.
+  if ([502, 503, 504].includes(res.status)) throw new ApiError('Sunucuya ulaşılamadı', 0);
   // Süresi dolmuş veya geçersiz token: girişe dön.
   if (res.status === 401 && session.token) logout();
   if (!res.ok) {
@@ -94,24 +98,83 @@ export const activity = () => request<Activity[]>(`${g()}/activity`);
 
 type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
 
-export async function load(groupId: string): Promise<Data> {
-  const d = await request<{ name: string; people: Member[]; expenses: ExpenseDto[] }>(`/groups/${groupId}`);
-  // receiptUri: fişin API yolu; görüntü receiptDataUrl ile token'lı çekilir.
-  const expenses = d.expenses.map(({ hasReceipt, ...e }) => ({ ...e, receiptUri: hasReceipt ? `/groups/${groupId}/expenses/${e.id}/receipt` : null }));
-  return { name: d.name, people: d.people, expenses };
+// ---- İnternetsiz çalışma ----
+// Son alınan grup verisi cihazda saklanır: internet yokken uygulama onunla açılır.
+// İnternetsiz eklenen harcama kuyruğa girer, kimliği ve saati cihazda üretilir; bağlantı gelince gönderilir.
+// Sunucu aynı kimliği ikinci kez kaydetmez, bu yüzden yarıda kalan gönderim güvenle tekrarlanır.
+// shortcut: internetsizken yalnız ekleme kuyruğa girer; silme, düzenleme ve itiraz bağlantı ister.
+// shortcut: web'de seçilen fişin geçici adresi sayfa yenilenince kaybolur; o fiş gönderilemezse kullanıcıya söylenir.
+type NewExpense = { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category };
+type Queued = { groupId: string; body: NewExpense & { id: string; date: string }; receipt: string | null };
+const QUEUE = 'ortakhesap.queue';
+const cacheKey = (groupId: string) => `ortakhesap.cache.${groupId}`;
+
+const readQueue = (): Queued[] => JSON.parse(localStorage.getItem(QUEUE) ?? '[]');
+const saveQueue = (q: Queued[]) => localStorage.setItem(QUEUE, JSON.stringify(q));
+export const pendingCount = () => readQueue().length;
+
+const withPending = (groupId: string, d: Data): Data => {
+  const queued = readQueue().filter((q) => q.groupId === groupId && !d.expenses.some((e) => e.id === q.body.id));
+  const pending: Expense[] = queued.map((q) => ({ ...q.body, receiptUri: null, pending: true }));
+  return { ...d, expenses: [...pending, ...d.expenses].sort((a, b) => b.date.localeCompare(a.date)) };
+};
+
+// Kuyruğu sırayla gönderir. İnternet yoksa durur (sonra yine dener); sunucu reddederse (ör. kişi silinmiş)
+// kayıt atılır ve mesajı döner, yoksa kuyruk sonsuza kadar tıkanır.
+export async function flushQueue(): Promise<string[]> {
+  const problems: string[] = [];
+  for (const q of readQueue()) {
+    try {
+      await request(`/groups/${q.groupId}/expenses`, 'POST', q.body);
+    } catch (err) {
+      if ((err as ApiError).status === 0) break;
+      problems.push(`"${q.body.title}" gönderilemedi: ${(err as Error).message}`);
+    }
+    saveQueue(readQueue().filter((x) => x.body.id !== q.body.id));
+    if (q.receipt) {
+      try {
+        await request(`/groups/${q.groupId}/expenses/${q.body.id}/receipt`, 'PUT', await receiptBlob(q.receipt));
+      } catch {
+        problems.push(`"${q.body.title}" kaydedildi ama fişi yüklenemedi; fişi yeniden ekleyin.`);
+      }
+    }
+  }
+  return problems;
+}
+
+// offline: sunucuya ulaşılamadı, cihazdaki son veri gösteriliyor.
+export async function load(groupId: string): Promise<Data & { offline: boolean }> {
+  try {
+    const d = await request<{ name: string; people: Member[]; expenses: ExpenseDto[] }>(`/groups/${groupId}`);
+    // receiptUri: fişin API yolu; görüntü receiptDataUrl ile token'lı çekilir.
+    const expenses = d.expenses.map(({ hasReceipt, ...e }) => ({ ...e, receiptUri: hasReceipt ? `/groups/${groupId}/expenses/${e.id}/receipt` : null }));
+    const data = { name: d.name, people: d.people, expenses };
+    localStorage.setItem(cacheKey(groupId), JSON.stringify(data));
+    return { ...withPending(groupId, data), offline: false };
+  } catch (err) {
+    const saved = localStorage.getItem(cacheKey(groupId));
+    if ((err as ApiError).status !== 0 || !saved) throw err;
+    return { ...withPending(groupId, JSON.parse(saved)), offline: true };
+  }
 }
 
 export const addPerson = (name: string) => request(`${g()}/people`, 'POST', { name: name.trim() });
 export const deletePerson = (id: string) => request(`${g()}/people/${id}`, 'DELETE');
 
-export async function addExpense(
-  e: { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category },
-  receiptTempUri: string | null,
-): Promise<string | null> {
-  const { id } = await request<{ id: string }>(`${g()}/expenses`, 'POST', { ...e, title: e.title.trim() });
+// Uyarı metni döner (ör. internetsiz kaydedildi); hata ise fırlatır.
+export async function addExpense(e: NewExpense, receiptTempUri: string | null): Promise<string | null> {
+  const groupId = session.groupId!;
+  const body = { ...e, title: e.title.trim(), id: randomUUID(), date: new Date().toISOString() };
+  try {
+    await request(`/groups/${groupId}/expenses`, 'POST', body);
+  } catch (err) {
+    if ((err as ApiError).status !== 0) throw err;
+    saveQueue([...readQueue(), { groupId, body, receipt: receiptTempUri }]);
+    return 'İnternet yok: kayıt bu cihazda tutuldu, bağlantı gelince kendiliğinden gönderilecek.';
+  }
   if (receiptTempUri) {
     try {
-      await request(`${g()}/expenses/${id}/receipt`, 'PUT', await receiptBlob(receiptTempUri));
+      await request(`/groups/${groupId}/expenses/${body.id}/receipt`, 'PUT', await receiptBlob(receiptTempUri));
     } catch (err) {
       // Harcama zaten kaydedildi; hata fırlatılırsa kullanıcı tekrar kaydedip çift kayıt açar.
       return `Harcama kaydedildi ama fiş yüklenemedi: ${(err as Error).message}`;
@@ -120,7 +183,10 @@ export async function addExpense(
   return null;
 }
 
-export const deleteExpense = (e: Expense) => request(`${g()}/expenses/${e.id}`, 'DELETE');
+export async function deleteExpense(e: Expense) {
+  if (e.pending) return saveQueue(readQueue().filter((q) => q.body.id !== e.id)); // henüz gönderilmemiş: kuyruktan çıkar
+  await request(`${g()}/expenses/${e.id}`, 'DELETE');
+}
 export const updateExpense = (id: string, e: { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category }) =>
   request(`${g()}/expenses/${id}`, 'PUT', { ...e, title: e.title.trim() });
 export const disputeExpense = (e: Expense, note: string) => request(`${g()}/expenses/${e.id}/dispute`, 'POST', { note: note.trim() });

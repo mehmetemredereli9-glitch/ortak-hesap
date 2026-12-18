@@ -246,6 +246,31 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Offline_add_with_client_id_is_idempotent()
+    {
+        var a = await User();
+        var g = await NewGroup(a);
+        var me = FirstPerson(await Group(a, g));
+        var id = Guid.NewGuid();
+        var at = DateTime.UtcNow.AddHours(-3);
+        object Req(DateTime when) => new { id, date = when, title = "Simit", amountCents = 2000, payerId = me, participantIds = new[] { me }, kind = "expense", method = "cash", category = "food" };
+
+        for (var i = 0; i < 2; i++) // bağlantı koptu, istemci yeniden gönderdi
+            Assert.Equal(id.ToString(), (await Json(await a.PostAsJsonAsync($"/groups/{g}/expenses", Req(at)))).GetProperty("id").GetString());
+        var list = (await Group(a, g)).GetProperty("expenses");
+        Assert.Equal(1, list.GetArrayLength());
+        Assert.True(Math.Abs((list[0].GetProperty("date").GetDateTime().ToUniversalTime() - at).TotalSeconds) < 1); // internetsiz anın saati
+
+        // Başka grubun kimliği kullanılamaz; gelecek tarih sunucu saatine çekilir.
+        var b = await User();
+        var gb = await NewGroup(b);
+        var mb = FirstPerson(await Group(b, gb));
+        Assert.Equal(HttpStatusCode.Conflict, (await b.PostAsJsonAsync($"/groups/{gb}/expenses", new { id, title = "x", amountCents = 1, payerId = mb, participantIds = new[] { mb }, kind = "expense", method = "cash", category = "food" })).StatusCode);
+        await b.PostAsJsonAsync($"/groups/{gb}/expenses", new { date = DateTime.UtcNow.AddDays(3), title = "y", amountCents = 1, payerId = mb, participantIds = new[] { mb }, kind = "expense", method = "cash", category = "food" });
+        Assert.True((await Group(b, gb)).GetProperty("expenses")[0].GetProperty("date").GetDateTime().ToUniversalTime() <= DateTime.UtcNow.AddMinutes(1));
+    }
+
+    [Fact]
     public async Task Web_signs_in_with_httponly_cookie()
     {
         var c = f.CreateClient(); // çerezleri saklar, Authorization başlığı yok

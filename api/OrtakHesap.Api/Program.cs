@@ -464,10 +464,17 @@ async Task<IResult?> Invalid(Guid groupId, ExpenseReq r, AppDb db)
 grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, ClaimsPrincipal u, AppDb db) =>
 {
     if (await Invalid(groupId, r, db) is { } bad) return bad;
+    // Kimliği istemci üretebilir (internetsiz eklenen harcama). Aynı kimlik tekrar gelirse (bağlantı koptu,
+    // istemci yeniden denedi) ikinci kayıt açılmaz: idempotent.
+    if (r.Id is { } cid && await db.Expenses.Where(x => x.Id == cid).Select(x => (Guid?)x.GroupId).FirstOrDefaultAsync() is { } owner)
+        return owner == groupId ? Results.Ok(new { Id = cid }) : Error("Bu kimlik kullanılıyor", 409);
     var title = r.Title!.Trim();
     var ids = r.ParticipantIds!;
     var e = new Expense
     {
+        Id = r.Id ?? Guid.NewGuid(),
+        // İnternetsiz eklenen harcama kendi saatini taşır; gelecek ya da 30 günden eski tarih kabul edilmez.
+        Date = r.Date is { } d && d.ToUniversalTime() is var du && du <= DateTime.UtcNow.AddMinutes(5) && du >= DateTime.UtcNow.AddDays(-30) ? du : DateTime.UtcNow,
         GroupId = groupId, Title = title, AmountCents = r.AmountCents, PayerId = r.PayerId,
         Kind = r.Kind!, Method = r.Method!, Category = r.Category!, // yukarıda listelerle doğrulandı
         Participants = ids.Select((id, pos) => new ExpenseParticipant { PersonId = id, Pos = pos }).ToList(),
@@ -594,6 +601,6 @@ record LoginReq(string? Email, string? Password);
 record NameReq(string? Name);
 record CodeReq(string? Code);
 record NoteReq(string? Note);
-record ExpenseReq(string? Title, long AmountCents, Guid PayerId, Guid[]? ParticipantIds, string? Kind, string? Method, string? Category);
+record ExpenseReq(string? Title, long AmountCents, Guid PayerId, Guid[]? ParticipantIds, string? Kind, string? Method, string? Category, Guid? Id = null, DateTime? Date = null);
 
 public partial class Program;

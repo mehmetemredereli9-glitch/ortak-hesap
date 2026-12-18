@@ -12,6 +12,7 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 - **Hesaplaşma:** en az transferle kim kime ne ödeyecek; "Ödendi" ile kapatılır.
 - **Hesap ve gruplar (Faz 2a):** e-posta + şifreyle giriş, birden çok grup, davet koduyla katılma. Veriler kendi API'mizde (`api/`) durur; uygulama internet ister.
 - **Değişiklik geçmişi:** grupta kim neyi ne zaman ekledi veya sildi (grup, üye, kişi, harcama, ödeme, davet kodu). Silinen kaydın adı ve tutarı geçmişte kalır. Ana ekrandan "Değişiklik geçmişi".
+- **İnternetsiz çalışma:** son alınan grup verisi cihazda saklanır, internet yokken uygulama onunla açılır ve "📴 İnternet yok" der. İnternetsiz eklenen harcama ve ödeme cihazda kuyruğa girer, listede "⏳ gönderilmedi" görünür; bağlantı gelince sırayla gönderilir. Kimlik ve saat cihazda üretilir, sunucu aynı kaydı iki kez açmaz. Silme, düzenleme ve itiraz bağlantı ister.
 - **Düzenleme:** harcama detayında "✏️ Düzenle" ile ad, tutar, ödeyen, yöntem, kategori ve kişiler değiştirilir; tarih ve fiş korunur, eski ad ve tutar geçmişe yazılır.
 - **İtiraz:** bir üye harcama detayından "İtiraz et" ile nedenini yazar; harcamada ve listede "⚠️ itiraz var" görünür. Herhangi bir üye itirazı kaldırabilir; iki işlem de geçmişe yazılır.
 
@@ -152,5 +153,5 @@ dotnet ef migrations add <Ad> --context PgDb --output-dir Migrations/Postgres
 ## Yol haritası
 
 - **Faz 2a (bitti):** ASP.NET Core API, giriş, birden çok grup, davet kodu.
-- **Faz 2 (kalan):** PostgreSQL ve yayın, offline-first senkron, grup onayı. Değişiklik geçmişi ve itiraz bitti.
+- **Faz 2 (kalan):** canlı yayın (hesaplar açılınca), internetsiz silme/düzenleme, grup onayı. PostgreSQL, Docker, değişiklik geçmişi, itiraz, düzenleme ve internetsiz ekleme bitti.
 - **Faz 3:** fiş OCR (tutar karşılaştırma, kalem kalem bölme), realtime, bildirimler, karanlık mod, TR/EN, Play Store yayını.

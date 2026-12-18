@@ -25,7 +25,8 @@ export default function PersonDetail() {
   const onDelete = async () => {
     try {
       await deletePerson(person.id);
-      router.back();
+      if (router.canGoBack()) router.back();
+      else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
     } catch (e) {
       notify('Silinemez', (e as Error).message);
     }

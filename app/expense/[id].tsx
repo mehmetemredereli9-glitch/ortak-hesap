@@ -27,7 +27,8 @@ export default function ExpenseDetail() {
     confirm('Silinsin mi?', 'Bu kayıt ve fişi kalıcı olarak silinir.', 'Sil', async () => {
       try {
         await deleteExpense(e);
-        router.back();
+        if (router.canGoBack()) router.back();
+        else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
       } catch (err) {
         notify('Silinemedi', (err as Error).message);
       }
@@ -75,6 +76,11 @@ export default function ExpenseDetail() {
           <Text style={s.trSub}>Kayıt yanlışsa silip doğrusunu ekleyin; anlaştıysanız itirazı kaldırın.</Text>
           <Button title="İtirazı kaldır" small secondary disabled={busy} onPress={() => run(() => resolveDispute(e), 'Kaldırılamadı')} />
         </View>
+      ) : e.pending ? (
+        <View style={[s.card, st.dispute]}>
+          <Text style={st.disputeTitle}>⏳ Henüz gönderilmedi</Text>
+          <Text style={s.trSub}>İnternet yokken eklendi; bağlantı gelince kendiliğinden gönderilir. Düzenleme ve itiraz o zaman açılır.</Text>
+        </View>
       ) : !settlement && (
         <View style={[s.card, { gap: 8 }]}>
           <Text style={s.trTitle}>Bu kayıtta yanlışlık mı var?</Text>
@@ -119,7 +125,7 @@ export default function ExpenseDetail() {
         </>
       )}
 
-      {!settlement && <Button title="✏️ Düzenle" secondary onPress={() => router.push(`/add?id=${e.id}`)} />}
+      {!settlement && !e.pending && <Button title="✏️ Düzenle" secondary onPress={() => router.push(`/add?id=${e.id}`)} />}
       <Button title="Kaydı sil" danger onPress={onDelete} />
     </ScrollView>
   );

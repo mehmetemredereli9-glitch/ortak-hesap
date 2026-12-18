@@ -73,7 +73,8 @@ function AddExpenseScreen() {
         const warning = await addExpense({ ...e, kind: 'expense' }, receipt);
         if (warning) notify(warning);
       }
-      router.back();
+      if (router.canGoBack()) router.back();
+      else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
     } catch (err) {
       setSaving(false);
       notify('Kaydedilemedi', (err as Error).message);
