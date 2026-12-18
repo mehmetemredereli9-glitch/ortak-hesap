@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { deleteExpense, receiptDataUrl } from '../../src/api';
+import { deleteExpense, disputeExpense, receiptDataUrl, resolveDispute } from '../../src/api';
 import { useData } from '../../src/useData';
 import { formatCents, splitCents } from '../../src/domain/settle';
 import { Avatar, Button, CATEGORY, CategoryIcon, METHOD_LABEL, confirm, notify, paidBy, s, timeOf } from '../../src/ui';
 
 export default function ExpenseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [{ people, expenses }] = useData();
+  const [{ people, expenses }, reload] = useData();
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
   const e = expenses.find((x) => x.id === id);
   const [receipt, setReceipt] = useState<string | null>(null);
   const path = e?.receiptUri;
@@ -31,6 +33,20 @@ export default function ExpenseDetail() {
       }
     }, true);
 
+  // İtiraz aç/kaldır sonrası hemen tazele; yoklama turunu bekleme.
+  const run = async (f: () => Promise<unknown>, fail: string) => {
+    setBusy(true);
+    try {
+      await f();
+      setNote('');
+      reload();
+    } catch (err) {
+      notify(fail, (err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const settlement = e.kind === 'settlement';
   const indexOf = (pid: string) => people.findIndex((p) => p.id === pid);
   const info: [string, string][] = [
@@ -50,6 +66,23 @@ export default function ExpenseDetail() {
         <Text style={st.topAmount}>{formatCents(e.amountCents)}</Text>
         <Text style={s.muted}>{paidBy(nameOf(e.payerId), e.method)}</Text>
       </View>
+
+      {e.dispute ? (
+        <View style={[s.card, st.dispute]}>
+          <Text style={st.disputeTitle}>{`⚠️ ${e.dispute.name} itiraz etti`}</Text>
+          <Text style={st.disputeNote}>{`“${e.dispute.note}”`}</Text>
+          <Text style={s.trSub}>{`${new Date(e.dispute.at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} · 🕒 ${timeOf(e.dispute.at)}`}</Text>
+          <Text style={s.trSub}>Kayıt yanlışsa silip doğrusunu ekleyin; anlaştıysanız itirazı kaldırın.</Text>
+          <Button title="İtirazı kaldır" small secondary disabled={busy} onPress={() => run(() => resolveDispute(e), 'Kaldırılamadı')} />
+        </View>
+      ) : !settlement && (
+        <View style={[s.card, { gap: 8 }]}>
+          <Text style={s.trTitle}>Bu kayıtta yanlışlık mı var?</Text>
+          <TextInput style={s.input} value={note} onChangeText={setNote} maxLength={200}
+            placeholder="Örn. tutar 450 değil 405" accessibilityLabel="İtiraz nedeni" />
+          <Button title="İtiraz et" small secondary disabled={busy || !note.trim()} onPress={() => run(() => disputeExpense(e, note), 'İtiraz gönderilemedi')} />
+        </View>
+      )}
 
       <Text style={s.section}>Ayrıntılar</Text>
       <View style={[s.card, s.table]}>
@@ -95,4 +128,7 @@ const st = StyleSheet.create({
   top: { alignItems: 'center', paddingVertical: 22, gap: 6 },
   topTitle: { fontSize: 18, fontWeight: '700', color: '#111827', marginTop: 4 },
   topAmount: { fontSize: 34, fontWeight: '800', color: '#111827', letterSpacing: -0.5 },
+  dispute: { backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, gap: 6 },
+  disputeTitle: { fontSize: 15, fontWeight: '700', color: '#92400e' },
+  disputeNote: { fontSize: 15, color: '#111827', fontStyle: 'italic' },
 });

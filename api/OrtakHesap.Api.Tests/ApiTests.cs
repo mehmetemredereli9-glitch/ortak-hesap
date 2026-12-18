@@ -246,6 +246,29 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Dispute_can_be_opened_and_resolved()
+    {
+        var a = await User("Ayşe");
+        var g = await NewGroup(a);
+        var me = FirstPerson(await Group(a, g));
+        var e = (await Json(await AddExpense(a, g, me, [me]))).GetProperty("id").GetString();
+        var url = $"/groups/{g}/expenses/{e}/dispute";
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync(url, new { note = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync(url, new { note = "Tutar 100 değil 80" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsJsonAsync(url, new { note = "tekrar" })).StatusCode);
+        var d = (await Group(a, g)).GetProperty("expenses")[0].GetProperty("dispute");
+        Assert.Equal("Tutar 100 değil 80", d.GetProperty("note").GetString());
+        Assert.Equal("Ayşe", d.GetProperty("name").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await User()).PostAsJsonAsync(url, new { note = "x" })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync(url)).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await Group(a, g)).GetProperty("expenses")[0].GetProperty("dispute").ValueKind);
+        var kinds = (await Json(await a.GetAsync($"/groups/{g}/activity"))).EnumerateArray().Select(x => x.GetProperty("kind").GetString()).Take(2);
+        Assert.Equal(["dispute_resolved", "expense_disputed"], kinds);
+    }
+
+    [Fact]
     public async Task Receipt_upload_and_get()
     {
         var a = await User();

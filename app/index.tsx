@@ -193,7 +193,7 @@ function GroupHome() {
                   <View style={{ flex: 1 }}>
                     <Text style={s.trTitle} numberOfLines={1}>{settlement ? `${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])} ödeme` : e.title}</Text>
                     <Text style={s.trSub} numberOfLines={1}>{paidBy(nameOf(e.payerId), e.method)}</Text>
-                    <Text style={s.trSub}>{`🕒 ${timeOf(e.date)}${e.receiptUri ? ' · 🧾 fiş var' : ''}`}</Text>
+                    <Text style={s.trSub}>{`🕒 ${timeOf(e.date)}${e.receiptUri ? ' · 🧾 fiş var' : ''}`}{e.dispute && <Text style={st.disputed}>{' · ⚠️ itiraz var'}</Text>}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={s.trAmount}>{formatCents(e.amountCents)}</Text>
@@ -222,6 +222,7 @@ function GroupHome() {
 
 const st = StyleSheet.create({
   code: { fontSize: 26, fontWeight: '800', letterSpacing: 3, color: '#111827' },
+  disputed: { color: '#d97706', fontWeight: '700' },
   day: { fontSize: 13, fontWeight: '700', color: '#374151', marginTop: 4 },
   dayTotal: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 4 },
 });

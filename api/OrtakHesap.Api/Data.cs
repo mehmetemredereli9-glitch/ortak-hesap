@@ -49,6 +49,10 @@ public class Expense
     public DateTime Date { get; set; } = DateTime.UtcNow;
     public byte[]? Receipt { get; set; }
     public string? ReceiptType { get; set; }
+    // İtiraz: bir üye "bu kayıt yanlış" diye not düşer; kaldırılana kadar harcamada uyarı görünür.
+    public Guid? DisputedBy { get; set; }
+    public string? DisputeNote { get; set; }
+    public DateTime? DisputedAt { get; set; }
     public List<ExpenseParticipant> Participants { get; set; } = [];
 }
 

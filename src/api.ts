@@ -121,6 +121,8 @@ export async function addExpense(
 }
 
 export const deleteExpense = (e: Expense) => request(`${g()}/expenses/${e.id}`, 'DELETE');
+export const disputeExpense = (e: Expense, note: string) => request(`${g()}/expenses/${e.id}/dispute`, 'POST', { note: note.trim() });
+export const resolveDispute = (e: Expense) => request(`${g()}/expenses/${e.id}/dispute`, 'DELETE');
 
 // <Image> Authorization başlığı gönderemez (web'de hiç); fiş token'la çekilip data URL'e çevrilir.
 export async function receiptDataUrl(path: string): Promise<string> {

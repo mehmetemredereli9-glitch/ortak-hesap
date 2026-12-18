@@ -12,6 +12,7 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 - **Hesaplaşma:** en az transferle kim kime ne ödeyecek; "Ödendi" ile kapatılır.
 - **Hesap ve gruplar (Faz 2a):** e-posta + şifreyle giriş, birden çok grup, davet koduyla katılma. Veriler kendi API'mizde (`api/`) durur; uygulama internet ister.
 - **Değişiklik geçmişi:** grupta kim neyi ne zaman ekledi veya sildi (grup, üye, kişi, harcama, ödeme, davet kodu). Silinen kaydın adı ve tutarı geçmişte kalır. Ana ekrandan "Değişiklik geçmişi".
+- **İtiraz:** bir üye harcama detayından "İtiraz et" ile nedenini yazar; harcamada ve listede "⚠️ itiraz var" görünür. Herhangi bir üye itirazı kaldırabilir; iki işlem de geçmişe yazılır.
 
 ## Çalıştırma
 
@@ -126,5 +127,5 @@ Yayından önce yapılacaklar: ters proxy arkasında gerçek istemci IP'si için
 ## Yol haritası
 
 - **Faz 2a (bitti):** ASP.NET Core API, giriş, birden çok grup, davet kodu.
-- **Faz 2 (kalan):** PostgreSQL ve yayın, offline-first senkron, grup onayı ve itiraz. Değişiklik geçmişi bitti.
+- **Faz 2 (kalan):** PostgreSQL ve yayın, offline-first senkron, grup onayı. Değişiklik geçmişi ve itiraz bitti.
 - **Faz 3:** fiş OCR (tutar karşılaştırma, kalem kalem bölme), realtime, bildirimler, karanlık mod, TR/EN, Play Store yayını.

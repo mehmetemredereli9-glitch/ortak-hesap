@@ -343,6 +343,13 @@ grp.MapGet("", async (Guid groupId, AppDb db) =>
             e.Id, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category,
             Date = DateTime.SpecifyKind(e.Date, DateTimeKind.Utc), // SQLite Kind'ı kaybeder; istemci yerel saat sanmasın
             HasReceipt = e.Receipt != null,
+            Dispute = e.DisputedBy == null ? null : new
+            {
+                UserId = e.DisputedBy,
+                Name = db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
+                Note = e.DisputeNote,
+                At = DateTime.SpecifyKind(e.DisputedAt!.Value, DateTimeKind.Utc),
+            },
             ParticipantIds = e.Participants.OrderBy(p => p.Pos).Select(p => p.PersonId).ToList(),
         }).ToListAsync();
     return Results.Ok(new { group!.Id, group.Name, people, expenses });
@@ -429,6 +436,32 @@ grp.MapDelete("/expenses/{id:guid}", async (Guid groupId, Guid id, ClaimsPrincip
     return Results.NoContent();
 });
 
+// ---- İtiraz ----
+
+grp.MapPost("/expenses/{id:guid}/dispute", async (Guid groupId, Guid id, NoteReq r, ClaimsPrincipal u, AppDb db) =>
+{
+    var note = r.Note?.Trim() ?? "";
+    if (note.Length is 0 or > 200) return Error("İtiraz nedenini yazın (en fazla 200 karakter)");
+    var e = await db.Expenses.FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
+    if (e is null) return Results.NotFound();
+    if (e.DisputedBy is not null) return Error("Bu kayda zaten itiraz edilmiş", 409);
+    (e.DisputedBy, e.DisputeNote, e.DisputedAt) = (UserId(u), note, DateTime.UtcNow);
+    Log(db, groupId, UserId(u), "expense_disputed", e.Title, e.AmountCents);
+    await db.SaveChangesAsync();
+    return Results.NoContent();
+});
+
+// Her üye kaldırabilir (ör. ödeyen düzeltip sildi/yeniden ekledi ya da anlaşıldı); kim kaldırdığı geçmişte görünür.
+grp.MapDelete("/expenses/{id:guid}/dispute", async (Guid groupId, Guid id, ClaimsPrincipal u, AppDb db) =>
+{
+    var e = await db.Expenses.FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
+    if (e?.DisputedBy is null) return Results.NotFound();
+    (e.DisputedBy, e.DisputeNote, e.DisputedAt) = (null, null, null);
+    Log(db, groupId, UserId(u), "dispute_resolved", e.Title, e.AmountCents);
+    await db.SaveChangesAsync();
+    return Results.NoContent();
+});
+
 // ---- Değişiklik geçmişi ----
 
 grp.MapGet("/activity", async (Guid groupId, AppDb db) =>
@@ -486,6 +519,7 @@ record RegisterReq(string? Email, string? Password, string? Name);
 record LoginReq(string? Email, string? Password);
 record NameReq(string? Name);
 record CodeReq(string? Code);
+record NoteReq(string? Note);
 record ExpenseReq(string? Title, long AmountCents, Guid PayerId, Guid[]? ParticipantIds, string? Kind, string? Method, string? Category);
 
 public partial class Program;
