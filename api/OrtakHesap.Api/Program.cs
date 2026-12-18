@@ -192,20 +192,15 @@ if (app.Configuration.GetValue("Demo:Enabled", false))
             Person me = new() { GroupId = group.Id, UserId = user.Id, Name = DemoName },
                 ayse = new() { GroupId = group.Id, Name = "Ayşe", CreatedAt = me.CreatedAt.AddSeconds(1) },
                 bora = new() { GroupId = group.Id, Name = "Bora", CreatedAt = me.CreatedAt.AddSeconds(2) };
-            Expense Sample(string title, long cents, Person payer, string method, string category, int daysAgo, params Person[] who) => new()
-            {
-                GroupId = group.Id, Title = title, AmountCents = cents, PayerId = payer.Id, Kind = "expense",
-                Method = method, Category = category, Date = DateTime.UtcNow.AddDays(-daysAgo),
-                Participants = who.Select((p, pos) => new ExpenseParticipant { PersonId = p.Id, Pos = pos }).ToList(),
-            };
             db.Users.Add(user);
             db.Groups.Add(group);
             db.People.AddRange(me, ayse, bora);
+            var now = DateTime.UtcNow;
             db.Expenses.AddRange(
-                Sample("Market", 45_000, me, "card", "market", 1, me, ayse, bora),
-                Sample("Elektrik faturası", 30_000, ayse, "transfer", "bills", 4, me, ayse, bora),
-                Sample("Pizza", 18_000, bora, "cash", "food", 2, me, bora),
-                Sample("Taksi", 12_000, me, "card", "transport", 9, me, ayse));
+                DemoSample(group.Id, "Market", 45_000, me, "card", "market", now.AddDays(-1), me, ayse, bora),
+                DemoSample(group.Id, "Elektrik faturası", 30_000, ayse, "transfer", "bills", now.AddDays(-4), me, ayse, bora),
+                DemoSample(group.Id, "Pizza", 18_000, bora, "cash", "food", now.AddDays(-2), me, bora),
+                DemoSample(group.Id, "Taksi", 12_000, me, "card", "transport", now.AddDays(-9), me, ayse));
             try
             {
                 await db.SaveChangesAsync();
@@ -217,9 +212,50 @@ if (app.Configuration.GetValue("Demo:Enabled", false))
                 user = await db.Users.FirstAsync(u => u.Email == DemoEmail);
             }
         }
+        await AddDemoHistory(db, user.Id);
         return Results.Ok(new { token = Token(user) });
     }).RequireRateLimiting("auth");
 }
+
+static Expense DemoSample(Guid groupId, string title, long cents, Person payer, string method, string category, DateTime date, params Person[] who) => new()
+{
+    GroupId = groupId, Title = title, AmountCents = cents, PayerId = payer.Id, Kind = "expense", Method = method, Category = category, Date = date,
+    Participants = who.Select((p, pos) => new ExpenseParticipant { PersonId = p.Id, Pos = pos }).ToList(),
+};
+
+// İstatistik grafiği boş görünmesin: demo grubuna önceki 5 aydan örnek harcamalar. Eski demo hesaplarına da bir kez eklenir.
+// shortcut: aynı anda gelen iki ilk demo isteği geçmişi iki kez ekleyebilir, yalnız geliştirmede olduğu için kabul.
+static async Task AddDemoHistory(AppDb db, Guid userId)
+{
+    var groupId = await db.Members.Where(m => m.UserId == userId).Select(m => m.GroupId).FirstAsync();
+    var now = DateTime.UtcNow;
+    if (await db.Expenses.AnyAsync(e => e.GroupId == groupId && e.Date < now.AddDays(-40))) return;
+    var p = await db.People.Where(x => x.GroupId == groupId).OrderBy(x => x.CreatedAt).ToListAsync();
+    if (p.Count < 3) return;
+    var (me, ayse, bora) = (p[0], p[1], p[2]);
+    DateTime At(int monthsAgo, int day, int hour) => new DateTime(now.Year, now.Month, 1, hour, 15, 0, DateTimeKind.Utc).AddMonths(-monthsAgo).AddDays(day - 1);
+    db.Expenses.AddRange(
+        DemoSample(groupId, "Market", 38_000, me, "card", "market", At(5, 6, 18), me, ayse, bora),
+        DemoSample(groupId, "Doğalgaz faturası", 26_000, ayse, "transfer", "bills", At(5, 14, 10), me, ayse, bora),
+        DemoSample(groupId, "Kahvaltı", 15_000, bora, "cash", "food", At(5, 22, 11), me, ayse, bora),
+        DemoSample(groupId, "Market", 42_000, ayse, "card", "market", At(4, 3, 19), me, ayse, bora),
+        DemoSample(groupId, "İnternet faturası", 31_000, me, "transfer", "bills", At(4, 12, 9), me, ayse, bora),
+        DemoSample(groupId, "Sinema", 24_000, bora, "card", "fun", At(4, 18, 21), me, ayse, bora),
+        DemoSample(groupId, "Otobüs bileti", 9_000, me, "cash", "transport", At(4, 25, 8), me, bora),
+        DemoSample(groupId, "Market", 51_000, bora, "card", "market", At(3, 5, 17), me, ayse, bora),
+        DemoSample(groupId, "Elektrik faturası", 29_000, ayse, "transfer", "bills", At(3, 13, 12), me, ayse, bora),
+        DemoSample(groupId, "Akşam yemeği", 32_000, me, "card", "food", At(3, 20, 20), me, ayse, bora),
+        DemoSample(groupId, "Market", 36_000, me, "card", "market", At(2, 4, 18), me, ayse, bora),
+        DemoSample(groupId, "Su faturası", 28_000, bora, "transfer", "bills", At(2, 11, 10), me, ayse, bora),
+        DemoSample(groupId, "Konser", 45_000, ayse, "card", "fun", At(2, 17, 22), me, ayse),
+        DemoSample(groupId, "Taksi", 14_000, bora, "cash", "transport", At(2, 24, 23), me, bora),
+        DemoSample(groupId, "Market", 47_000, ayse, "card", "market", At(1, 2, 19), me, ayse, bora),
+        DemoSample(groupId, "Doğalgaz faturası", 33_000, me, "transfer", "bills", At(1, 10, 9), me, ayse, bora),
+        DemoSample(groupId, "Pide", 21_000, bora, "cash", "food", At(1, 16, 20), me, ayse, bora),
+        DemoSample(groupId, "Taksi", 11_000, ayse, "card", "transport", At(1, 23, 1), ayse, bora));
+    await db.SaveChangesAsync();
+}
+
 
 app.MapGet("/me", async (ClaimsPrincipal u, AppDb db) =>
 {

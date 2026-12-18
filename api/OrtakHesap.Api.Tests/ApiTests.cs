@@ -62,7 +62,7 @@ public class DemoTests(DemoFactory f) : IClassFixture<DemoFactory>
         var g = groups[0].GetProperty("id").GetString();
         var data = await a.GetFromJsonAsync<JsonElement>($"/groups/{g}");
         Assert.Equal(3, data.GetProperty("people").GetArrayLength());
-        Assert.Equal(4, data.GetProperty("expenses").GetArrayLength());
+        Assert.Equal(22, data.GetProperty("expenses").GetArrayLength()); // 4 yakın + 18 geçmiş aylardan
 
         // İkinci demo girişi aynı hesaba girer, veriyi çoğaltmaz.
         var b = await Demo();
