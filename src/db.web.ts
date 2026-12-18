@@ -39,16 +39,18 @@ export function deletePerson(id: string) {
   save(d);
 }
 
-// Seçilen resim blob: URL olarak gelebilir; sayfa yenilenince kaybolmasın diye data URL'e çevrilir.
+// Web'de seçici fotoğrafı sıkıştırmadan verir (telefonda 3-5 MB) ve localStorage'a sığmaz.
+// En uzun kenar 1280 px, JPEG %60'a küçültülür (~150 KB); blob: URL de kalıcı data URL'e dönmüş olur.
 async function toDataUrl(uri: string): Promise<string> {
-  if (uri.startsWith('data:')) return uri;
-  const blob = await (await fetch(uri)).blob();
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result as string);
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(blob);
-  });
+  const img = new Image();
+  img.src = uri;
+  await img.decode();
+  const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.6);
 }
 
 export async function addExpense(e: Omit<Expense, 'id' | 'date' | 'receiptUri'>, receiptTempUri: string | null) {
