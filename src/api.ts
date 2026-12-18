@@ -16,6 +16,16 @@ export type GroupInfo = { id: string; name: string };
 
 export const session = { token: read(TOKEN), groupId: read(GROUP) };
 
+// Giriş yapan kullanıcının kimliği (token'daki "sub"). Yalnız ekranda "sen" demek için; yetkiyi sunucu kontrol eder.
+export function myUserId(): string | null {
+  try {
+    const part = session.token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(part.padEnd(part.length + ((4 - (part.length % 4)) % 4), '='))).sub ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function setGroup(id: string | null) {
   session.groupId = id;
   write(GROUP, id);

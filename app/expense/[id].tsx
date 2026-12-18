@@ -4,7 +4,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { deleteExpense, receiptDataUrl } from '../../src/api';
 import { useData } from '../../src/useData';
 import { formatCents, splitCents } from '../../src/domain/settle';
-import { Button, CATEGORY, METHOD_LABEL, confirm, notify, s } from '../../src/ui';
+import { Button, CATEGORY, confirm, fullDate, notify, paidBy, s } from '../../src/ui';
 
 export default function ExpenseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -36,10 +36,10 @@ export default function ExpenseDetail() {
       <Stack.Screen options={{ title: e.kind === 'settlement' ? 'Ödeme' : e.title }} />
       <View style={s.card}>
         <View style={s.row}>
-          <Text style={s.title}>{`${nameOf(e.payerId)} ödedi`}</Text>
+          <Text style={s.title}>{paidBy(nameOf(e.payerId), e.method)}</Text>
           <Text style={s.amount}>{formatCents(e.amountCents)}</Text>
         </View>
-        <Text style={s.muted}>{`${CATEGORY[e.category].icon} ${CATEGORY[e.category].label} · ${METHOD_LABEL[e.method]} · ${new Date(e.date).toLocaleString('tr-TR')}`}</Text>
+        <Text style={s.muted}>{`${CATEGORY[e.category].icon} ${CATEGORY[e.category].label} · ${fullDate(e.date)}`}</Text>
       </View>
 
       <Text style={s.section}>{e.kind === 'settlement' ? 'Alan' : 'Paylar'}</Text>

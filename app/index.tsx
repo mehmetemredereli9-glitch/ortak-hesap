@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Platform, Pressable, RefreshControl, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router } from 'expo-router';
-import { addExpense, addPerson, inviteCode, session } from '../src/api';
+import { addExpense, addPerson, inviteCode, myUserId, session } from '../src/api';
 import { useData } from '../src/useData';
-import { formatCents, settle, summarize, type Transfer } from '../src/domain/settle';
-import { Button, CATEGORY, METHOD_LABEL, balanceColor, confirm, notify, s, signed } from '../src/ui';
+import { formatCents, ledger, settle, summarize, type Transfer } from '../src/domain/settle';
+import { Button, CATEGORY, balanceColor, confirm, dayLabel, notify, paidBy, s, signed } from '../src/ui';
 
 export default function Home() {
   if (!session.token) return <Redirect href="/login" />;
@@ -21,6 +21,9 @@ function GroupHome() {
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '?';
   const summary = summarize(people, expenses);
   const transfers = settle(summary);
+  // Her harcamanın bana etkisi (ödediğim − payım); listede "Alacağın / Borcun" olarak görünür.
+  const me = people.find((p) => p.userId === myUserId());
+  const myRows = new Map(me ? ledger(me.id, expenses).map((r) => [r.expense.id, r.delta]) : []);
 
   // Hata gösterip yeniden yükler; sunucu reddederse (ör. isim var) ekran yine güncel kalır.
   const act = async (fn: () => Promise<unknown>, fail: string) => {
@@ -109,17 +112,33 @@ function GroupHome() {
       <Button title="+ Harcama ekle" onPress={() => router.push('/add')} disabled={people.length === 0} />
 
       {expenses.length > 0 && <Text style={s.section}>Harcamalar</Text>}
-      {expenses.map((e) => (
-        <Pressable key={e.id} style={s.card} onPress={() => router.push(`/expense/${e.id}`)} accessibilityRole="button">
-          <View style={s.row}>
-            <Text style={s.title}>{e.kind === 'settlement' ? `Ödeme: ${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])}` : `${CATEGORY[e.category].icon} ${e.title}`}</Text>
-            <Text style={s.amount}>{formatCents(e.amountCents)}</Text>
+      {expenses.map((e, i) => {
+        const day = dayLabel(e.date);
+        const mine = myRows.get(e.id) ?? 0;
+        return (
+          <View key={e.id} style={{ gap: 8 }}>
+            {(i === 0 || dayLabel(expenses[i - 1].date) !== day) && <Text style={st.day}>{day}</Text>}
+            <Pressable style={s.card} onPress={() => router.push(`/expense/${e.id}`)} accessibilityRole="button">
+              <View style={s.row}>
+                <Text style={[s.title, { flex: 1 }]}>{e.kind === 'settlement' ? `Ödeme: ${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])}` : `${CATEGORY[e.category].icon} ${e.title}`}</Text>
+                <Text style={s.amount}>{formatCents(e.amountCents)}</Text>
+              </View>
+              <View style={s.row}>
+                <Text style={[s.muted, { flex: 1 }]}>{`${paidBy(nameOf(e.payerId), e.method)}${e.receiptUri ? ' · 🧾' : ''}`}</Text>
+                {me && e.kind === 'expense' && (
+                  <Text style={[s.muted, { color: balanceColor(mine), fontWeight: '600' }]}>
+                    {!myRows.has(e.id) ? 'Dahil değilsin' : mine > 0 ? `Alacağın ${formatCents(mine)}` : mine < 0 ? `Borcun ${formatCents(-mine)}` : 'Ödeşik'}
+                  </Text>
+                )}
+              </View>
+            </Pressable>
           </View>
-          <Text style={s.muted}>
-            {`${nameOf(e.payerId)} ödedi · ${METHOD_LABEL[e.method]} · ${new Date(e.date).toLocaleDateString('tr-TR')}${e.receiptUri ? ' · 🧾' : ''}`}
-          </Text>
-        </Pressable>
-      ))}
+        );
+      })}
     </ScrollView>
   );
 }
+
+const st = StyleSheet.create({
+  day: { fontSize: 13, fontWeight: '700', color: '#374151', marginTop: 4 },
+});

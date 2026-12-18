@@ -3,7 +3,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { deletePerson } from '../../src/api';
 import { useData } from '../../src/useData';
 import { formatCents, ledger, summarize, type LedgerRow } from '../../src/domain/settle';
-import { Button, balanceColor, notify, s, signed } from '../../src/ui';
+import { Button, balanceColor, dayLabel, notify, paidBy, s, signed } from '../../src/ui';
 
 export default function PersonDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -50,6 +50,7 @@ export default function PersonDetail() {
             <Text style={[s.amount, { color: balanceColor(r.delta) }]}>{signed(r.delta)}</Text>
           </View>
           <Text style={s.muted}>{describe(r)}</Text>
+          <Text style={s.muted}>{`${dayLabel(r.expense.date)} · ${paidBy(nameOf(r.expense.payerId), r.expense.method)}`}</Text>
         </View>
       ))}
 

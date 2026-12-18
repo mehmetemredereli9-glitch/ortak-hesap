@@ -35,6 +35,23 @@ export const colors = { primary: '#0f766e', plus: '#15803d', minus: '#b91c1c', m
 
 export const METHOD_LABEL: Record<PaymentMethod, string> = { card: '💳 Kart', cash: '💵 Nakit', transfer: '🏦 Havale' };
 
+// Satır cümle gibi okunsun: "Bora 💵 nakit ödedi".
+const METHOD_HOW: Record<PaymentMethod, string> = { card: '💳 kartla', cash: '💵 nakit', transfer: '🏦 havaleyle' };
+export const paidBy = (name: string, method: PaymentMethod) => `${name} ${METHOD_HOW[method]} ödedi`;
+
+export const fullDate = (iso: string) =>
+  new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', hour: '2-digit', minute: '2-digit' });
+
+// Liste gün başlığı: "Bugün", "Dün", "16 Aralık Çarşamba" (başka yılsa yıl da yazılır).
+export function dayLabel(iso: string) {
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return 'Bugün';
+  if (d.toDateString() === yesterday.toDateString()) return 'Dün';
+  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+}
+
 export const balanceColor = (cents: number) => (cents > 0 ? colors.plus : cents < 0 ? colors.minus : colors.muted);
 
 export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
