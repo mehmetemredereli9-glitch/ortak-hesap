@@ -1,9 +1,9 @@
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { deletePerson } from '../../src/api';
 import { useData } from '../../src/useData';
 import { formatCents, ledger, summarize, type LedgerRow } from '../../src/domain/settle';
-import { Button, balanceColor, dayLabel, notify, paidBy, s, signed, timeOf } from '../../src/ui';
+import { Avatar, Button, CategoryIcon, METHOD_LABEL, balanceColor, dayLabel, notify, s, signed, timeOf } from '../../src/ui';
 
 export default function PersonDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -34,25 +34,49 @@ export default function PersonDetail() {
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content}>
       <Stack.Screen options={{ title: person.name }} />
-      <View style={s.card}>
-        <View style={s.row}>
-          <Text style={s.title}>Bakiye</Text>
-          <Text style={[s.amount, { color: balanceColor(x.balance) }]}>{signed(x.balance)}</Text>
+      <View style={s.hero}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Avatar name={person.name} index={people.indexOf(person)} size={44} />
+          <Text style={[s.heroValue, { fontSize: 22 }]} numberOfLines={1}>{person.name}</Text>
         </View>
-        <Text style={s.muted}>{`Toplam ödedi ${formatCents(x.paid)} · Toplam payı ${formatCents(x.share)}`}</Text>
+        <Text style={[s.heroLabel, { marginTop: 12 }]}>{x.balance > 0 ? 'Alacaklı' : x.balance < 0 ? 'Borçlu' : 'Ödeşik'}</Text>
+        <Text style={s.heroValue}>{formatCents(Math.abs(x.balance))}</Text>
+        <View style={s.heroStats}>
+          <View style={s.heroStat}>
+            <Text style={s.heroStatLabel}>Toplam ödedi</Text>
+            <Text style={s.heroStatValue}>{formatCents(x.paid)}</Text>
+          </View>
+          <View style={s.heroDivider} />
+          <View style={s.heroStat}>
+            <Text style={s.heroStatLabel}>Toplam payı</Text>
+            <Text style={s.heroStatValue}>{formatCents(x.share)}</Text>
+          </View>
+        </View>
       </View>
 
-      {rows.length > 0 && <Text style={s.section}>Döküm</Text>}
-      {rows.map((r) => (
-        <View key={r.expense.id} style={s.card}>
-          <View style={s.row}>
-            <Text style={s.title}>{r.expense.kind === 'settlement' ? 'Ödeme' : r.expense.title}</Text>
-            <Text style={[s.amount, { color: balanceColor(r.delta) }]}>{signed(r.delta)}</Text>
-          </View>
-          <Text style={s.muted}>{describe(r)}</Text>
-          <Text style={s.muted}>{`${dayLabel(r.expense.date)} ${timeOf(r.expense.date)} · ${paidBy(nameOf(r.expense.payerId), r.expense.method)}`}</Text>
+      {rows.length > 0 && <Text style={s.section}>{`Döküm · ${rows.length} kayıt`}</Text>}
+      {rows.length > 0 && (
+        <View style={[s.card, s.table]}>
+          {rows.map((r, i) => (
+            <Pressable key={r.expense.id} style={({ pressed }) => [s.tr, i > 0 && s.trBorder, pressed && s.pressed]}
+              onPress={() => router.push(`/expense/${r.expense.id}`)} accessibilityRole="button">
+              <CategoryIcon category={r.expense.category} settlement={r.expense.kind === 'settlement'} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.trTitle} numberOfLines={1}>{r.expense.kind === 'settlement' ? 'Ödeme' : r.expense.title}</Text>
+                <Text style={s.trSub} numberOfLines={2}>{describe(r)}</Text>
+                <Text style={s.trSub} numberOfLines={1}>{`🕒 ${dayLabel(r.expense.date)} ${timeOf(r.expense.date)} · ${METHOD_LABEL[r.expense.method]}`}</Text>
+              </View>
+              <Text style={[s.trAmount, { color: balanceColor(r.delta) }]}>{signed(r.delta)}</Text>
+            </Pressable>
+          ))}
         </View>
-      ))}
+      )}
+      {rows.length === 0 && (
+        <View style={[s.card, { alignItems: 'center', paddingVertical: 24, gap: 6 }]}>
+          <Text style={{ fontSize: 28 }}>📭</Text>
+          <Text style={s.muted}>Bu kişinin henüz harcaması yok.</Text>
+        </View>
+      )}
 
       {rows.length === 0 && !person.userId && <Button title="Kişiyi sil" danger onPress={onDelete} />}
     </ScrollView>

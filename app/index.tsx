@@ -85,23 +85,23 @@ function GroupHome() {
       refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
       <Stack.Screen options={{ title: groupName || 'Ortak Hesap' }} />
 
-      <View style={st.hero}>
-        <Text style={st.heroLabel}>{myBalance === null ? 'Grup toplamı' : myBalance > 0 ? 'Alacağın' : myBalance < 0 ? 'Borcun' : 'Bakiyen'}</Text>
-        <Text style={st.heroValue}>{myBalance === null ? formatCents(spent.reduce((t, e) => t + e.amountCents, 0)) : myBalance === 0 ? 'Ödeşiksin' : formatCents(Math.abs(myBalance))}</Text>
-        <View style={st.heroStats}>
-          <View style={st.heroStat}>
-            <Text style={st.heroStatLabel}>Bu ay</Text>
-            <Text style={st.heroStatValue}>{formatCents(monthTotal)}</Text>
+      <View style={s.hero}>
+        <Text style={s.heroLabel}>{myBalance === null ? 'Grup toplamı' : myBalance > 0 ? 'Alacağın' : myBalance < 0 ? 'Borcun' : 'Bakiyen'}</Text>
+        <Text style={s.heroValue}>{myBalance === null ? formatCents(spent.reduce((t, e) => t + e.amountCents, 0)) : myBalance === 0 ? 'Ödeşiksin' : formatCents(Math.abs(myBalance))}</Text>
+        <View style={s.heroStats}>
+          <View style={s.heroStat}>
+            <Text style={s.heroStatLabel}>Bu ay</Text>
+            <Text style={s.heroStatValue}>{formatCents(monthTotal)}</Text>
           </View>
-          <View style={st.heroDivider} />
-          <View style={st.heroStat}>
-            <Text style={st.heroStatLabel}>Harcama</Text>
-            <Text style={st.heroStatValue}>{`${spent.length} adet`}</Text>
+          <View style={s.heroDivider} />
+          <View style={s.heroStat}>
+            <Text style={s.heroStatLabel}>Harcama</Text>
+            <Text style={s.heroStatValue}>{`${spent.length} adet`}</Text>
           </View>
-          <View style={st.heroDivider} />
-          <View style={st.heroStat}>
-            <Text style={st.heroStatLabel}>Kişi</Text>
-            <Text style={st.heroStatValue}>{`${people.length} kişi`}</Text>
+          <View style={s.heroDivider} />
+          <View style={s.heroStat}>
+            <Text style={s.heroStatLabel}>Kişi</Text>
+            <Text style={s.heroStatValue}>{`${people.length} kişi`}</Text>
           </View>
         </View>
       </View>
@@ -126,13 +126,13 @@ function GroupHome() {
       {transfers.length > 0 && (
         <>
           <Text style={s.section}>Hesaplaşma</Text>
-          <View style={[s.card, st.table]}>
+          <View style={[s.card, s.table]}>
             {transfers.map((t, i) => (
-              <View key={t.from + t.to} style={[st.tr, i > 0 && st.trBorder]}>
+              <View key={t.from + t.to} style={[s.tr, i > 0 && s.trBorder]}>
                 <Avatar name={nameOf(t.from)} index={indexOf(t.from)} />
                 <View style={{ flex: 1 }}>
-                  <Text style={st.trTitle} numberOfLines={1}>{`${nameOf(t.from)} → ${nameOf(t.to)}`}</Text>
-                  <Text style={[st.trSub, { color: colors.minus, fontWeight: '600' }]}>{formatCents(t.amount)}</Text>
+                  <Text style={s.trTitle} numberOfLines={1}>{`${nameOf(t.from)} → ${nameOf(t.to)}`}</Text>
+                  <Text style={[s.trSub, { color: colors.minus, fontWeight: '600' }]}>{formatCents(t.amount)}</Text>
                 </View>
                 <Button small title="Ödendi" onPress={() => onPaid(t)} />
               </View>
@@ -142,22 +142,22 @@ function GroupHome() {
       )}
 
       <Text style={s.section}>Kişiler</Text>
-      <View style={[s.card, st.table]}>
+      <View style={[s.card, s.table]}>
         {people.map((p, i) => {
           const x = summary.get(p.id)!;
           return (
-            <Pressable key={p.id} style={({ pressed }) => [st.tr, i > 0 && st.trBorder, pressed && st.pressed]}
+            <Pressable key={p.id} style={({ pressed }) => [s.tr, i > 0 && s.trBorder, pressed && s.pressed]}
               onPress={() => router.push(`/person/${p.id}`)} accessibilityRole="button">
               <Avatar name={p.name} index={i} />
               <View style={{ flex: 1 }}>
-                <Text style={st.trTitle} numberOfLines={1}>{p.name}</Text>
-                <Text style={st.trSub}>{`Ödedi ${formatCents(x.paid)} · Payı ${formatCents(x.share)}`}</Text>
+                <Text style={s.trTitle} numberOfLines={1}>{p.name}</Text>
+                <Text style={s.trSub}>{`Ödedi ${formatCents(x.paid)} · Payı ${formatCents(x.share)}`}</Text>
               </View>
-              <Text style={[st.trAmount, { color: balanceColor(x.balance) }]}>{signed(x.balance)}</Text>
+              <Text style={[s.trAmount, { color: balanceColor(x.balance) }]}>{signed(x.balance)}</Text>
             </Pressable>
           );
         })}
-        <View style={[st.tr, people.length > 0 && st.trBorder]}>
+        <View style={[s.tr, people.length > 0 && s.trBorder]}>
           <TextInput style={[s.input, { flex: 1, paddingVertical: 8 }]} placeholder="Kişi ekle" value={name} onChangeText={setName}
             onSubmitEditing={onAddPerson} returnKeyType="done" />
           <Button small title="Ekle" onPress={onAddPerson} disabled={!name.trim()} />
@@ -171,23 +171,23 @@ function GroupHome() {
             <Text style={st.day}>{d.label}</Text>
             {d.total > 0 && <Text style={st.dayTotal}>{formatCents(d.total)}</Text>}
           </View>
-          <View style={[s.card, st.table]}>
+          <View style={[s.card, s.table]}>
             {d.items.map((e, i) => {
               const mine = myRows.get(e.id) ?? 0;
               const settlement = e.kind === 'settlement';
               return (
-                <Pressable key={e.id} style={({ pressed }) => [st.tr, i > 0 && st.trBorder, pressed && st.pressed]}
+                <Pressable key={e.id} style={({ pressed }) => [s.tr, i > 0 && s.trBorder, pressed && s.pressed]}
                   onPress={() => router.push(`/expense/${e.id}`)} accessibilityRole="button">
                   <CategoryIcon category={e.category} settlement={settlement} />
                   <View style={{ flex: 1 }}>
-                    <Text style={st.trTitle} numberOfLines={1}>{settlement ? `${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])} ödeme` : e.title}</Text>
-                    <Text style={st.trSub} numberOfLines={1}>{paidBy(nameOf(e.payerId), e.method)}</Text>
-                    <Text style={st.trSub}>{`🕒 ${timeOf(e.date)}${e.receiptUri ? ' · 🧾 fiş var' : ''}`}</Text>
+                    <Text style={s.trTitle} numberOfLines={1}>{settlement ? `${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])} ödeme` : e.title}</Text>
+                    <Text style={s.trSub} numberOfLines={1}>{paidBy(nameOf(e.payerId), e.method)}</Text>
+                    <Text style={s.trSub}>{`🕒 ${timeOf(e.date)}${e.receiptUri ? ' · 🧾 fiş var' : ''}`}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={st.trAmount}>{formatCents(e.amountCents)}</Text>
+                    <Text style={s.trAmount}>{formatCents(e.amountCents)}</Text>
                     {me && !settlement && (
-                      <Text style={[st.trSub, { color: myRows.has(e.id) ? balanceColor(mine) : colors.muted, fontWeight: '600' }]}>
+                      <Text style={[s.trSub, { color: myRows.has(e.id) ? balanceColor(mine) : colors.muted, fontWeight: '600' }]}>
                         {!myRows.has(e.id) ? 'Dahil değilsin' : mine > 0 ? `Alacağın ${formatCents(mine)}` : mine < 0 ? `Borcun ${formatCents(-mine)}` : 'Ödeşik'}
                       </Text>
                     )}
@@ -210,22 +210,7 @@ function GroupHome() {
 }
 
 const st = StyleSheet.create({
-  hero: { backgroundColor: colors.primary, borderRadius: 20, padding: 20, gap: 4 },
-  heroLabel: { color: '#ccfbf1', fontSize: 14, fontWeight: '600' },
-  heroValue: { color: '#fff', fontSize: 34, fontWeight: '800', letterSpacing: -0.5 },
-  heroStats: { flexDirection: 'row', marginTop: 14, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 12, paddingVertical: 10 },
-  heroStat: { flex: 1, alignItems: 'center', gap: 2 },
-  heroStatLabel: { color: '#ccfbf1', fontSize: 12 },
-  heroStatValue: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  heroDivider: { width: 1, backgroundColor: 'rgba(255,255,255,0.2)' },
   code: { fontSize: 26, fontWeight: '800', letterSpacing: 3, color: '#111827' },
-  table: { padding: 0, gap: 0, overflow: 'hidden' },
-  tr: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
-  trBorder: { borderTopWidth: 1, borderTopColor: '#f1f5f9' },
-  pressed: { backgroundColor: '#f8fafc' },
-  trTitle: { fontSize: 15, fontWeight: '600', color: '#111827' },
-  trSub: { fontSize: 12.5, color: colors.muted, marginTop: 2 },
-  trAmount: { fontSize: 15, fontWeight: '700', color: '#111827' },
   day: { fontSize: 13, fontWeight: '700', color: '#374151', marginTop: 4 },
   dayTotal: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 4 },
 });

@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { createGroup, groups as fetchGroups, joinGroup, logout, me, session, setGroup, type GroupInfo } from '../src/api';
-import { Button, notify, s } from '../src/ui';
+import { Avatar, Button, colors, notify, s } from '../src/ui';
 
 export default function Groups() {
   const [list, setList] = useState<GroupInfo[]>([]);
@@ -34,27 +34,55 @@ export default function Groups() {
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-      {list.length > 0 && <Text style={s.section}>Gruplarım</Text>}
-      {list.map((g) => (
-        <Pressable key={g.id} style={s.card} onPress={() => open(g)} accessibilityRole="button">
-          <Text style={s.title}>{g.id === session.groupId ? `✓ ${g.name}` : g.name}</Text>
+      {list.length > 0 && <Text style={s.section}>{`Gruplarım · ${list.length}`}</Text>}
+      {list.length > 0 && (
+        <View style={[s.card, s.table]}>
+          {list.map((g, i) => {
+            const current = g.id === session.groupId;
+            return (
+              <Pressable key={g.id} style={({ pressed }) => [s.tr, i > 0 && s.trBorder, pressed && s.pressed]} onPress={() => open(g)} accessibilityRole="button">
+                <Avatar name={g.name} index={i} />
+                <Text style={[s.trTitle, { flex: 1 }]} numberOfLines={1}>{g.name}</Text>
+                {current ? <Text style={st.badge}>Açık</Text> : <Text style={st.chevron}>›</Text>}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      <View style={[s.card, { gap: 8 }]}>
+        <Text style={s.trTitle}>➕ Yeni grup kur</Text>
+        <Text style={s.trSub}>Ev, tatil, iş yemeği… Kurduktan sonra davet kodunu arkadaşlarına gönder.</Text>
+        <View style={s.row}>
+          <TextInput style={[s.input, { flex: 1 }]} placeholder="Grup adı (ör. Ev)" value={name} onChangeText={setName} />
+          <Button title="Oluştur" onPress={() => run(() => createGroup(name), 'Grup oluşturulamadı')} disabled={!name.trim()} />
+        </View>
+      </View>
+
+      <View style={[s.card, { gap: 8 }]}>
+        <Text style={s.trTitle}>🔑 Davet koduyla katıl</Text>
+        <Text style={s.trSub}>Arkadaşının gönderdiği 10 haneli kodu yaz.</Text>
+        <View style={s.row}>
+          <TextInput style={[s.input, { flex: 1, letterSpacing: 2 }]} placeholder="ABCD123456" value={code} onChangeText={setCode} autoCapitalize="characters" />
+          <Button title="Katıl" onPress={() => run(() => joinGroup(code), 'Katılınamadı')} disabled={!code.trim()} />
+        </View>
+      </View>
+
+      <Text style={s.section}>Hesap</Text>
+      <View style={[s.card, s.table]}>
+        <View style={s.tr}>
+          <Text style={[s.muted, { flex: 1 }]}>Giriş yapılan</Text>
+          <Text style={s.trTitle} numberOfLines={1}>{email}</Text>
+        </View>
+        <Pressable style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={logout} accessibilityRole="button">
+          <Text style={[s.trTitle, { color: colors.minus }]}>Çıkış yap</Text>
         </Pressable>
-      ))}
-
-      <Text style={s.section}>Yeni grup</Text>
-      <View style={s.row}>
-        <TextInput style={[s.input, { flex: 1 }]} placeholder="Grup adı (ör. Ev)" value={name} onChangeText={setName} />
-        <Button title="Oluştur" onPress={() => run(() => createGroup(name), 'Grup oluşturulamadı')} disabled={!name.trim()} />
       </View>
-
-      <Text style={s.section}>Davet koduyla katıl</Text>
-      <View style={s.row}>
-        <TextInput style={[s.input, { flex: 1 }]} placeholder="Davet kodu" value={code} onChangeText={setCode} autoCapitalize="characters" />
-        <Button title="Katıl" onPress={() => run(() => joinGroup(code), 'Katılınamadı')} disabled={!code.trim()} />
-      </View>
-
-      <Text style={s.muted}>{email ? `Giriş: ${email}` : ''}</Text>
-      <Button title="Çıkış yap" danger onPress={logout} />
     </ScrollView>
   );
 }
+
+const st = StyleSheet.create({
+  badge: { fontSize: 12, fontWeight: '700', color: colors.primary, backgroundColor: '#e6f2f1', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
+  chevron: { fontSize: 22, color: '#9ca3af' },
+});

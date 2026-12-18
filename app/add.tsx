@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Image, ScrollView, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { addExpense } from '../src/api';
 import { useData } from '../src/useData';
-import { parseAmount, type Category, type PaymentMethod } from '../src/domain/settle';
-import { Button, CATEGORY, Chip, METHOD_LABEL, notify, s } from '../src/ui';
+import { formatCents, parseAmount, type Category, type PaymentMethod } from '../src/domain/settle';
+import { Avatar, Button, CATEGORY, Chip, METHOD_LABEL, colors, notify, s } from '../src/ui';
 
 export default function AddExpense() {
   const [{ people }] = useData();
@@ -17,6 +17,13 @@ export default function AddExpense() {
   const [participants, setParticipants] = useState<string[]>(people.map((p) => p.id));
   const [receipt, setReceipt] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Sayfa doğrudan açılınca (yenileme) kişiler sonradan gelir: varsayılan ödeyen ve katılımcıları o zaman seç.
+  const [ready, setReady] = useState(people.length > 0);
+  if (!ready && people.length > 0) {
+    setReady(true);
+    setPayerId(people[0].id);
+    setParticipants(people.map((p) => p.id));
+  }
 
   const toggle = (id: string) =>
     setParticipants((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
@@ -36,7 +43,6 @@ export default function AddExpense() {
   };
 
   const save = async () => {
-    const cents = parseAmount(amount);
     if (!title.trim()) return notify('Açıklama girin');
     if (cents === null) return notify('Geçerli bir tutar girin', 'Örnek: 300 veya 1.250,75');
     if (participants.length === 0) return notify('En az bir kişi seçin');
@@ -53,44 +59,83 @@ export default function AddExpense() {
     }
   };
 
+  const cents = parseAmount(amount);
+  // Önizleme: sunucudaki bölüşümle aynı (splitCents); kalan kuruş ilk kişilere düşer.
+  const perHead = cents !== null && participants.length > 0 ? Math.ceil(cents / participants.length) : null;
+
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-      <TextInput style={s.input} placeholder="Açıklama (ör. Market)" value={title} onChangeText={setTitle} />
-      <TextInput style={s.input} placeholder="Tutar (₺)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
-
-      <Text style={s.section}>Kategori</Text>
-      <View style={s.wrap}>
-        {(Object.keys(CATEGORY) as Category[]).map((c) => (
-          <Chip key={c} label={`${CATEGORY[c].icon} ${CATEGORY[c].label}`} selected={category === c} onPress={() => setCategory(c)} />
-        ))}
+      <View style={[s.card, { gap: 10, paddingVertical: 18 }]}>
+        <Text style={s.label}>Tutar</Text>
+        <View style={st.amountRow}>
+          <Text style={st.currency}>₺</Text>
+          <TextInput style={st.amount} placeholder="0,00" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholderTextColor="#cbd5e1" />
+        </View>
+        <Text style={s.label}>Açıklama</Text>
+        <TextInput style={s.input} placeholder="ör. Market alışverişi" value={title} onChangeText={setTitle} />
       </View>
 
-      <Text style={s.section}>Ödeyen</Text>
-      <View style={s.wrap}>
-        {people.map((p) => <Chip key={p.id} label={p.name} selected={payerId === p.id} onPress={() => setPayerId(p.id)} />)}
+      <View style={[s.card, st.group]}>
+        <Text style={s.label}>Kategori</Text>
+        <View style={s.wrap}>
+          {(Object.keys(CATEGORY) as Category[]).map((c) => (
+            <Chip key={c} label={`${CATEGORY[c].icon} ${CATEGORY[c].label}`} selected={category === c} onPress={() => setCategory(c)} />
+          ))}
+        </View>
       </View>
 
-      <Text style={s.section}>Ödeme yöntemi</Text>
-      <View style={s.wrap}>
-        {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => (
-          <Chip key={m} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />
-        ))}
+      <View style={[s.card, st.group]}>
+        <Text style={s.label}>Kim ödedi?</Text>
+        <View style={s.wrap}>
+          {people.map((p) => <Chip key={p.id} label={p.name} selected={payerId === p.id} onPress={() => setPayerId(p.id)} />)}
+        </View>
+        <Text style={[s.label, { marginTop: 6 }]}>Nasıl ödedi?</Text>
+        <View style={s.wrap}>
+          {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => (
+            <Chip key={m} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />
+          ))}
+        </View>
       </View>
 
-      <Text style={s.section}>Kimler arasında (eşit)</Text>
-      <View style={s.wrap}>
-        {people.map((p) => <Chip key={p.id} label={p.name} selected={participants.includes(p.id)} onPress={() => toggle(p.id)} />)}
+      <View style={[s.card, s.table]}>
+        <View style={[s.tr, { paddingBottom: 4 }]}>
+          <Text style={[s.label, { flex: 1 }]}>Kimler arasında? (eşit)</Text>
+          <Text style={s.trSub}>{perHead === null ? '' : `Kişi başı ≈ ${formatCents(perHead)}`}</Text>
+        </View>
+        {people.map((p, i) => {
+          const on = participants.includes(p.id);
+          return (
+            <Pressable key={p.id} style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={() => toggle(p.id)}
+              accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+              <Avatar name={p.name} index={i} size={32} />
+              <Text style={[s.trTitle, { flex: 1 }, !on && { color: '#9ca3af' }]}>{p.name}</Text>
+              <View style={[st.check, on && st.checkOn]}><Text style={st.checkMark}>{on ? '✓' : ''}</Text></View>
+            </Pressable>
+          );
+        })}
       </View>
 
-      <Text style={s.section}>Fiş</Text>
-      {receipt && <Image source={{ uri: receipt }} style={s.receipt} accessibilityLabel="Fiş fotoğrafı" />}
-      <View style={s.row}>
-        <View style={{ flex: 1 }}><Button title="📷 Çek" onPress={() => pick(true)} /></View>
-        <View style={{ flex: 1 }}><Button title="🖼 Galeri" onPress={() => pick(false)} /></View>
-        {receipt && <Button title="Kaldır" danger onPress={() => setReceipt(null)} />}
+      <View style={[s.card, st.group]}>
+        <Text style={s.label}>Fiş (isteğe bağlı)</Text>
+        {receipt && <Image source={{ uri: receipt }} style={s.receipt} accessibilityLabel="Fiş fotoğrafı" />}
+        <View style={s.row}>
+          <View style={{ flex: 1 }}><Button small secondary title="📷 Çek" onPress={() => pick(true)} /></View>
+          <View style={{ flex: 1 }}><Button small secondary title="🖼 Galeri" onPress={() => pick(false)} /></View>
+          {receipt && <Button small title="Kaldır" danger onPress={() => setReceipt(null)} />}
+        </View>
       </View>
 
-      <Button title={saving ? 'Kaydediliyor…' : 'Kaydet'} onPress={save} disabled={saving} />
+      <Button title={saving ? 'Kaydediliyor…' : 'Harcamayı kaydet'} onPress={save} disabled={saving} />
     </ScrollView>
   );
 }
+
+const st = StyleSheet.create({
+  group: { gap: 8 },
+  amountRow: { flexDirection: 'row', alignItems: 'center', gap: 6, borderBottomWidth: 2, borderBottomColor: colors.primary, paddingBottom: 4 },
+  currency: { fontSize: 30, fontWeight: '700', color: colors.primary },
+  amount: { flex: 1, fontSize: 34, fontWeight: '800', color: '#111827', paddingVertical: 4 },
+  check: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  checkOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  checkMark: { color: '#fff', fontWeight: '800', fontSize: 14 },
+});

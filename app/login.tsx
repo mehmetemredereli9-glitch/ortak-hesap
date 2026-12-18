@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ScrollView, Text, TextInput } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { demoLogin, groups, login, register, setGroup } from '../src/api';
-import { Button, notify, s } from '../src/ui';
+import { Button, colors, notify, s } from '../src/ui';
 
 export default function Login() {
   const [isRegister, setIsRegister] = useState(false);
@@ -39,21 +39,47 @@ export default function Login() {
   };
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={s.screen} contentContainerStyle={[s.content, { paddingTop: 32 }]} keyboardShouldPersistTaps="handled">
+      <View style={st.brand}>
+        <View style={st.logo}><Text style={st.logoText}>₺</Text></View>
+        <Text style={st.appName}>Ortak Hesap</Text>
+        <Text style={[s.muted, { textAlign: 'center' }]}>Ev arkadaşları ve gruplar için ortak harcama takibi</Text>
+      </View>
+
       {__DEV__ && (
-        <>
+        <View style={[s.card, { gap: 8 }]}>
           <Button title={busy ? 'Bekleyin…' : '▶ Demo olarak dene'} onPress={demo} disabled={busy} />
-          <Text style={s.muted}>Ortak deneme hesabı, örnek harcamalarla. Gerçek veri girmeyin.</Text>
-        </>
+          <Text style={[s.trSub, { textAlign: 'center' }]}>Ortak deneme hesabı, örnek harcamalarla. Gerçek veri girmeyin.</Text>
+        </View>
       )}
-      <Text style={s.section}>{isRegister ? 'Kayıt ol' : 'Giriş yap'}</Text>
-      {isRegister && <TextInput style={s.input} placeholder="Adınız (grupta görünür)" value={name} onChangeText={setName} autoComplete="name" />}
-      <TextInput style={s.input} placeholder="E-posta" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
-      <TextInput style={s.input} placeholder="Şifre (en az 8 karakter)" value={password} onChangeText={setPassword} secureTextEntry
-        autoComplete={isRegister ? 'new-password' : 'current-password'} onSubmitEditing={submit} />
-      <Button title={busy ? 'Bekleyin…' : isRegister ? 'Kayıt ol' : 'Giriş yap'} onPress={submit}
-        disabled={busy || !email.trim() || !password || (isRegister && !name.trim())} />
-      <Button title={isRegister ? 'Hesabım var, giriş yap' : 'Hesabım yok, kayıt ol'} onPress={() => setIsRegister(!isRegister)} />
+
+      <View style={[s.card, { gap: 10, padding: 18 }]}>
+        <Text style={st.formTitle}>{isRegister ? 'Hesap oluştur' : 'Giriş yap'}</Text>
+        {isRegister && (
+          <>
+            <Text style={s.label}>Adınız</Text>
+            <TextInput style={s.input} placeholder="Grupta görünür" value={name} onChangeText={setName} autoComplete="name" />
+          </>
+        )}
+        <Text style={s.label}>E-posta</Text>
+        <TextInput style={s.input} placeholder="ornek@eposta.com" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
+        <Text style={s.label}>Şifre</Text>
+        <TextInput style={s.input} placeholder="En az 8 karakter" value={password} onChangeText={setPassword} secureTextEntry
+          autoComplete={isRegister ? 'new-password' : 'current-password'} onSubmitEditing={submit} />
+        <View style={{ marginTop: 6 }}>
+          <Button title={busy ? 'Bekleyin…' : isRegister ? 'Kayıt ol' : 'Giriş yap'} onPress={submit}
+            disabled={busy || !email.trim() || !password || (isRegister && !name.trim())} />
+        </View>
+      </View>
+      <Button secondary title={isRegister ? 'Hesabım var, giriş yap' : 'Hesabım yok, kayıt ol'} onPress={() => setIsRegister(!isRegister)} />
     </ScrollView>
   );
 }
+
+const st = StyleSheet.create({
+  brand: { alignItems: 'center', gap: 6, marginBottom: 8 },
+  logo: { width: 64, height: 64, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  logoText: { color: '#fff', fontSize: 32, fontWeight: '800' },
+  appName: { fontSize: 26, fontWeight: '800', color: '#111827', marginTop: 4 },
+  formTitle: { fontSize: 20, fontWeight: '700', color: '#111827' },
+});

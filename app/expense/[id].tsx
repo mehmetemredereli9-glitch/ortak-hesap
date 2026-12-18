@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Image, ScrollView, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { deleteExpense, receiptDataUrl } from '../../src/api';
 import { useData } from '../../src/useData';
 import { formatCents, splitCents } from '../../src/domain/settle';
-import { Button, CATEGORY, confirm, fullDate, notify, paidBy, s } from '../../src/ui';
+import { Avatar, Button, CATEGORY, CategoryIcon, METHOD_LABEL, confirm, notify, paidBy, s, timeOf } from '../../src/ui';
 
 export default function ExpenseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,36 +31,68 @@ export default function ExpenseDetail() {
       }
     }, true);
 
+  const settlement = e.kind === 'settlement';
+  const indexOf = (pid: string) => people.findIndex((p) => p.id === pid);
+  const info: [string, string][] = [
+    ['Ödeyen', nameOf(e.payerId)],
+    ['Ödeme yöntemi', METHOD_LABEL[e.method]],
+    ['Tarih', new Date(e.date).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' })],
+    ['Saat', timeOf(e.date)],
+    ...(settlement ? [] : [['Kategori', `${CATEGORY[e.category].icon} ${CATEGORY[e.category].label}`] as [string, string]]),
+  ];
+
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content}>
-      <Stack.Screen options={{ title: e.kind === 'settlement' ? 'Ödeme' : e.title }} />
-      <View style={s.card}>
-        <View style={s.row}>
-          <Text style={s.title}>{paidBy(nameOf(e.payerId), e.method)}</Text>
-          <Text style={s.amount}>{formatCents(e.amountCents)}</Text>
-        </View>
-        <Text style={s.muted}>{`${CATEGORY[e.category].icon} ${CATEGORY[e.category].label} · ${fullDate(e.date)}`}</Text>
+      <Stack.Screen options={{ title: settlement ? 'Ödeme' : e.title }} />
+      <View style={[s.card, st.top]}>
+        <CategoryIcon category={e.category} settlement={settlement} />
+        <Text style={st.topTitle}>{settlement ? `${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])}` : e.title}</Text>
+        <Text style={st.topAmount}>{formatCents(e.amountCents)}</Text>
+        <Text style={s.muted}>{paidBy(nameOf(e.payerId), e.method)}</Text>
       </View>
 
-      <Text style={s.section}>{e.kind === 'settlement' ? 'Alan' : 'Paylar'}</Text>
-      <View style={s.card}>
-        {[...shares].map(([pid, cents]) => (
-          <View key={pid} style={s.row}>
-            <Text style={s.title}>{nameOf(pid)}</Text>
-            <Text style={s.amount}>{formatCents(cents)}</Text>
+      <Text style={s.section}>Ayrıntılar</Text>
+      <View style={[s.card, s.table]}>
+        {info.map(([k, v], i) => (
+          <View key={k} style={[s.tr, i > 0 && s.trBorder]}>
+            <Text style={[s.muted, { flex: 1 }]}>{k}</Text>
+            <Text style={s.trTitle}>{v}</Text>
           </View>
         ))}
-        {excluded.length > 0 && <Text style={s.muted}>{`Dahil değil: ${excluded.map((p) => p.name).join(', ')}`}</Text>}
+      </View>
+
+      <Text style={s.section}>{settlement ? 'Alan' : `Paylar · ${shares.size} kişi eşit`}</Text>
+      <View style={[s.card, s.table]}>
+        {[...shares].map(([pid, cents], i) => (
+          <View key={pid} style={[s.tr, i > 0 && s.trBorder]}>
+            <Avatar name={nameOf(pid)} index={indexOf(pid)} size={32} />
+            <Text style={[s.trTitle, { flex: 1 }]}>{nameOf(pid)}</Text>
+            <Text style={s.trAmount}>{formatCents(cents)}</Text>
+          </View>
+        ))}
+        {excluded.length > 0 && (
+          <View style={[s.tr, s.trBorder]}>
+            <Text style={s.trSub}>{`Dahil değil: ${excluded.map((p) => p.name).join(', ')}`}</Text>
+          </View>
+        )}
       </View>
 
       {path && (
         <>
           <Text style={s.section}>Fiş</Text>
-          <Image source={receipt ? { uri: receipt } : undefined} style={s.receipt} resizeMode="contain" accessibilityLabel="Fiş fotoğrafı" />
+          <View style={[s.card, { padding: 8 }]}>
+            <Image source={receipt ? { uri: receipt } : undefined} style={s.receipt} resizeMode="contain" accessibilityLabel="Fiş fotoğrafı" />
+          </View>
         </>
       )}
 
-      <Button title="Sil" danger onPress={onDelete} />
+      <Button title="Kaydı sil" danger onPress={onDelete} />
     </ScrollView>
   );
 }
+
+const st = StyleSheet.create({
+  top: { alignItems: 'center', paddingVertical: 22, gap: 6 },
+  topTitle: { fontSize: 18, fontWeight: '700', color: '#111827', marginTop: 4 },
+  topAmount: { fontSize: 34, fontWeight: '800', color: '#111827', letterSpacing: -0.5 },
+});
