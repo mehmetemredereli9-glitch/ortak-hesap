@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { addExpense, addPerson, useData } from '../src/db';
+import { addExpense, addPerson } from '../src/db';
+import { useData } from '../src/useData';
 import { formatCents, settle, summarize, type Transfer } from '../src/domain/settle';
-import { Button, METHOD_LABEL, balanceColor, s } from '../src/ui';
+import { Button, METHOD_LABEL, balanceColor, confirm, notify, s } from '../src/ui';
 
 // shortcut: ScrollView tüm listeyi çizer; yüzlerce harcamada FlatList'e geçilecek.
 export default function Home() {
@@ -17,7 +18,7 @@ export default function Home() {
     const n = name.trim();
     if (!n) return;
     if (people.some((p) => p.name.toLocaleLowerCase('tr') === n.toLocaleLowerCase('tr'))) {
-      Alert.alert('Bu isim zaten var');
+      notify('Bu isim zaten var');
       return;
     }
     addPerson(n);
@@ -26,16 +27,10 @@ export default function Home() {
   };
 
   const onPaid = (t: Transfer) =>
-    Alert.alert('Ödendi olarak işaretle', `${nameOf(t.from)} → ${nameOf(t.to)} ${formatCents(t.amount)}`, [
-      { text: 'Vazgeç', style: 'cancel' },
-      {
-        text: 'Ödendi',
-        onPress: async () => {
-          await addExpense({ title: 'Ödeme', amountCents: t.amount, payerId: t.from, participantIds: [t.to], kind: 'settlement', method: 'transfer' }, null);
-          reload();
-        },
-      },
-    ]);
+    confirm('Ödendi olarak işaretle', `${nameOf(t.from)} → ${nameOf(t.to)} ${formatCents(t.amount)}`, 'Ödendi', async () => {
+      await addExpense({ title: 'Ödeme', amountCents: t.amount, payerId: t.from, participantIds: [t.to], kind: 'settlement', method: 'transfer' }, null);
+      reload();
+    });
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">

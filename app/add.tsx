@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Alert, Image, ScrollView, Text, TextInput, View } from 'react-native';
+import { Image, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { addExpense, useData } from '../src/db';
+import { addExpense } from '../src/db';
+import { useData } from '../src/useData';
 import { parseAmount, type PaymentMethod } from '../src/domain/settle';
-import { Button, Chip, METHOD_LABEL, s } from '../src/ui';
+import { Button, Chip, METHOD_LABEL, notify, s } from '../src/ui';
 
 export default function AddExpense() {
   const [{ people }] = useData();
@@ -22,7 +23,7 @@ export default function AddExpense() {
   const pick = async (camera: boolean) => {
     const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('İzin gerekli', camera ? 'Fiş çekmek için kamera izni verin.' : 'Fiş seçmek için galeri izni verin.');
+      notify('İzin gerekli', camera ? 'Fiş çekmek için kamera izni verin.' : 'Fiş seçmek için galeri izni verin.');
       return;
     }
     const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6 };
@@ -32,9 +33,9 @@ export default function AddExpense() {
 
   const save = async () => {
     const cents = parseAmount(amount);
-    if (!title.trim()) return Alert.alert('Açıklama girin');
-    if (cents === null) return Alert.alert('Geçerli bir tutar girin', 'Örnek: 300 veya 1.250,75');
-    if (participants.length === 0) return Alert.alert('En az bir kişi seçin');
+    if (!title.trim()) return notify('Açıklama girin');
+    if (cents === null) return notify('Geçerli bir tutar girin', 'Örnek: 300 veya 1.250,75');
+    if (participants.length === 0) return notify('En az bir kişi seçin');
     setSaving(true);
     try {
       // Sıra kişi listesindeki sırayla aynı tutulur; kalan kuruşun kime düşeceği böylece sabit kalır.
@@ -43,7 +44,7 @@ export default function AddExpense() {
       router.back();
     } catch (err) {
       setSaving(false);
-      Alert.alert('Kaydedilemedi', String(err));
+      notify('Kaydedilemedi', String(err));
     }
   };
 

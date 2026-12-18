@@ -22,6 +22,10 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
    ```
 3. Çıkan QR kodu okutun: Android'de Expo Go ile, iPhone'da Kamera uygulamasıyla. Telefon ve bilgisayar aynı Wi-Fi ağında olmalı. Bağlanmazsa `npx expo start --tunnel` deneyin.
 
+### Web (tarayıcıda)
+
+`npx expo start` çalışırken bilgisayarda `http://localhost:8081` adresinden açılır. Aynı Wi-Fi'daki bir telefonda bilgisayarın yerel IP adresiyle açılır (ör. `http://192.168.1.x:8081`). Web sürümünde veri tarayıcının `localStorage`'ında durur.
+
 ## Test
 
 ```powershell
@@ -38,7 +42,9 @@ app/                 ekranlar (expo-router, dosya tabanlı)
   person/[id].tsx    kişi detayı
   expense/[id].tsx   harcama detayı
 src/domain/settle.ts saf hesap mantığı: bölüşüm, bakiye, hesaplaşma (UI/DB'den bağımsız)
-src/db.ts            SQLite şeması ve sorgular, fişlerin kalıcı klasöre kopyalanması
+src/db.ts            SQLite şeması ve sorgular, fişlerin kalıcı klasöre kopyalanması (telefon)
+src/db.web.ts        aynı fonksiyonlar, localStorage ile (web)
+src/useData.ts       ekran öne gelince veriyi yeniden okuyan hook
 src/ui.tsx           ortak bileşenler ve stiller
 ```
 

@@ -1,5 +1,3 @@
-import { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
 import { openDatabaseSync } from 'expo-sqlite';
 import * as FileSystem from 'expo-file-system/legacy';
 import type { Expense, PaymentMethod, Person } from './domain/settle';
@@ -43,13 +41,6 @@ export function load(): Data {
     method: r.method, date: r.date, receiptUri: r.receipt_uri, participantIds: byExpense.get(r.id) ?? [],
   }));
   return { people, expenses };
-}
-
-// Ekran her öne geldiğinde veriyi yeniden okur; ikinci değer elle yenilemek için.
-export function useData() {
-  const [data, setData] = useState(load);
-  useFocusEffect(useCallback(() => setData(load()), []));
-  return [data, () => setData(load())] as const;
 }
 
 export function addPerson(name: string) {

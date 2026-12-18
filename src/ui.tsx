@@ -1,5 +1,22 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text } from 'react-native';
 import type { PaymentMethod } from './domain/settle';
+
+// react-native-web'de Alert.alert hiçbir şey göstermez; web'de tarayıcının kendi penceresi kullanılır.
+export function notify(title: string, message?: string) {
+  if (Platform.OS === 'web') globalThis.alert(message ? `${title}\n${message}` : title);
+  else Alert.alert(title, message);
+}
+
+export function confirm(title: string, message: string, okText: string, onOk: () => void, destructive = false) {
+  if (Platform.OS === 'web') {
+    if (globalThis.confirm(`${title}\n${message}`)) onOk();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: 'Vazgeç', style: 'cancel' },
+    { text: okText, style: destructive ? 'destructive' : 'default', onPress: onOk },
+  ]);
+}
 
 export const colors = { primary: '#0f766e', plus: '#15803d', minus: '#b91c1c', muted: '#6b7280', border: '#e5e7eb', bg: '#f9fafb' };
 

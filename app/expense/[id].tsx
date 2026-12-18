@@ -1,8 +1,9 @@
-import { Alert, Image, ScrollView, Text, View } from 'react-native';
+import { Image, ScrollView, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { deleteExpense, useData } from '../../src/db';
+import { deleteExpense } from '../../src/db';
+import { useData } from '../../src/useData';
 import { formatCents, splitCents } from '../../src/domain/settle';
-import { Button, METHOD_LABEL, s } from '../../src/ui';
+import { Button, METHOD_LABEL, confirm, s } from '../../src/ui';
 
 export default function ExpenseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -15,10 +16,10 @@ export default function ExpenseDetail() {
   const excluded = people.filter((p) => !shares.has(p.id));
 
   const onDelete = () =>
-    Alert.alert('Silinsin mi?', 'Bu kayıt ve fişi kalıcı olarak silinir.', [
-      { text: 'Vazgeç', style: 'cancel' },
-      { text: 'Sil', style: 'destructive', onPress: async () => { await deleteExpense(e); router.back(); } },
-    ]);
+    confirm('Silinsin mi?', 'Bu kayıt ve fişi kalıcı olarak silinir.', 'Sil', async () => {
+      await deleteExpense(e);
+      router.back();
+    }, true);
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content}>

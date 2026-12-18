@@ -1,8 +1,9 @@
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { deletePerson, useData } from '../../src/db';
+import { deletePerson } from '../../src/db';
+import { useData } from '../../src/useData';
 import { formatCents, ledger, summarize, type LedgerRow } from '../../src/domain/settle';
-import { Button, balanceColor, s } from '../../src/ui';
+import { Button, balanceColor, notify, s } from '../../src/ui';
 
 export default function PersonDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -26,7 +27,7 @@ export default function PersonDetail() {
       deletePerson(person.id);
       router.back();
     } catch {
-      Alert.alert('Silinemez', 'Bu kişinin harcaması var.');
+      notify('Silinemez', 'Bu kişinin harcaması var.');
     }
   };
 
