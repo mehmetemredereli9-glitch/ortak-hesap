@@ -21,7 +21,15 @@ const string Issuer = "ortakhesap-api", Audience = "ortakhesap-app";
 const int MaxFailedLogins = 5;
 var lockout = TimeSpan.FromMinutes(15);
 
-builder.Services.AddDbContext<AppDb>(o => o.UseSqlite(builder.Configuration.GetConnectionString("Db") ?? "Data Source=ortakhesap.db"));
+// Yayında ConnectionStrings__Postgres verilir (PostgreSQL); verilmezse geliştirmedeki gibi SQLite dosyası.
+var pg = builder.Configuration.GetConnectionString("Postgres");
+// Yayında konteyner dosyaları silinir; SQLite'a sessizce düşüp veriyi kaybetme.
+if (string.IsNullOrEmpty(pg) && builder.Environment.IsProduction())
+    throw new InvalidOperationException("Yayında ConnectionStrings__Postgres ortam değişkeni gerekli (README, Yayına alma).");
+if (!string.IsNullOrEmpty(pg))
+    builder.Services.AddDbContext<AppDb, PgDb>(o => o.UseNpgsql(Db.NpgsqlConnectionString(pg)));
+else
+    builder.Services.AddDbContext<AppDb>(o => o.UseSqlite(builder.Configuration.GetConnectionString("Db") ?? "Data Source=ortakhesap.db"));
 builder.Services.AddAuthentication().AddJwtBearer(o =>
 {
     o.MapInboundClaims = false; // "sub" adıyla kalsın
@@ -40,7 +48,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     (origins.Length > 0 ? p.WithOrigins(origins) : p.AllowAnyOrigin()).AllowAnyHeader().AllowAnyMethod()));
 
 // Deneme yanılmaya karşı: giriş/kayıt IP başına, davet koduyla katılma kullanıcı başına dakikada sınırlı.
-// shortcut: ters proxy arkasında RemoteIpAddress proxy'nin adresi olur; yayında UseForwardedHeaders eklenecek.
+// Ters proxy arkasında gerçek IP'yi X-Forwarded-For'dan okumak için Dockerfile ASPNETCORE_FORWARDEDHEADERS_ENABLED=true verir.
 var authPerMinute = builder.Configuration.GetValue("RateLimit:AuthPerMinute", 10);
 var joinPerMinute = builder.Configuration.GetValue("RateLimit:JoinPerMinute", 10);
 builder.Services.AddRateLimiter(o =>
@@ -57,8 +65,7 @@ builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 6 * 1024 * 1
 
 var app = builder.Build();
 
-// Şema EF migrations ile kurulur ve güncellenir (api/OrtakHesap.Api/Migrations).
-// shortcut: migration'lar SQLite için üretildi; PostgreSQL'e geçişte boş veritabanıyla yeniden üretilecek (README).
+// Şema EF migrations ile kurulur ve güncellenir: SQLite için Migrations/, PostgreSQL için Migrations/Postgres.
 using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<AppDb>().Database.Migrate();
 
@@ -76,6 +83,22 @@ app.Use((ctx, next) =>
     h.CacheControl = "no-store"; // kişisel veri ara belleklerde kalmasın
     return next();
 });
+// Yayında tek servis: API /api altında, geri kalan her adres web uygulaması (wwwroot, Dockerfile koyar).
+// Geliştirmede wwwroot yok; API kök adreste de cevap verir (telefon uygulaması ve testler böyle çağırır).
+app.UsePathBase("/api");
+var web = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+if (File.Exists(Path.Combine(web, "index.html")))
+    app.MapWhen(c => !c.Request.PathBase.HasValue, w =>
+    {
+        w.UseDefaultFiles();
+        w.UseStaticFiles();
+        w.Run(c => // /groups gibi uygulama adresleri
+        {
+            c.Response.ContentType = "text/html; charset=utf-8";
+            return c.Response.SendFileAsync(Path.Combine(web, "index.html"));
+        });
+    });
+app.UseRouting(); // UsePathBase'den sonra: yollar /api öneki olmadan eşleşsin
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();

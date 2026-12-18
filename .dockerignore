@@ -1,0 +1,11 @@
+node_modules
+.expo
+dist
+.git
+.env*.local
+**/bin
+**/obj
+**/*.db
+**/*.db-shm
+**/*.db-wal
+api/OrtakHesap.Api.Tests

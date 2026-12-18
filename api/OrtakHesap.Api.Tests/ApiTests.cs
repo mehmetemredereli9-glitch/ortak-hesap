@@ -246,6 +246,26 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Api_answers_under_api_prefix_too()
+    {
+        var a = await User();
+        Assert.Equal(HttpStatusCode.OK, (await a.GetAsync("/api/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.CreateClient().GetAsync("/api/me")).StatusCode);
+    }
+
+    [Fact]
+    public void Hosted_postgres_url_becomes_npgsql_string()
+    {
+        var s = new Npgsql.NpgsqlConnectionStringBuilder(OrtakHesap.Api.Db.NpgsqlConnectionString(
+            "postgresql://ali:p%40ss@ep-x.eu.neon.tech/ortak?sslmode=require&channel_binding=require"));
+        Assert.Equal(("ep-x.eu.neon.tech", 5432, "ortak", "ali", "p@ss"), (s.Host, s.Port, s.Database, s.Username, s.Password));
+        Assert.Equal(Npgsql.SslMode.Require, s.SslMode);
+        // sslmode=disable verilse bile şifreli bağlantıdan vazgeçilmez
+        Assert.Equal(Npgsql.SslMode.Require, new Npgsql.NpgsqlConnectionStringBuilder(OrtakHesap.Api.Db.NpgsqlConnectionString("postgres://a:b@h:6543/d?sslmode=disable")).SslMode);
+        Assert.Equal("Host=h;Database=d", OrtakHesap.Api.Db.NpgsqlConnectionString("Host=h;Database=d"));
+    }
+
+    [Fact]
     public async Task Dispute_can_be_opened_and_resolved()
     {
         var a = await User("Ayşe");

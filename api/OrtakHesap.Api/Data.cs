@@ -84,7 +84,8 @@ public class Activity
     public long? AmountCents { get; set; }
 }
 
-public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
+// options tipi açık: PgDb aynı modeli PostgreSQL ve kendi migration'larıyla kullanır.
+public class AppDb(DbContextOptions options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<Group> Groups => Set<Group>();
@@ -112,5 +113,43 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
         b.Entity<Activity>().HasOne<Group>().WithMany().HasForeignKey(a => a.GroupId);
         b.Entity<Activity>().HasOne<User>().WithMany().HasForeignKey(a => a.UserId);
         b.Entity<Activity>().HasIndex(a => new { a.GroupId, a.At });
+    }
+}
+
+// Yayın veritabanı. Model AppDb ile aynı; migration'lar Migrations/Postgres altında ayrı tutulur
+// (SQLite ve PostgreSQL'in SQL'i farklı). Yeni migration: README, "Veritabanı şeması".
+public class PgDb(DbContextOptions<PgDb> options) : AppDb(options);
+
+// dotnet ef için: migration üretmek canlı veritabanı istemez, bağlantı dizesi yalnız sağlayıcıyı seçer.
+public class PgDbDesignFactory : Microsoft.EntityFrameworkCore.Design.IDesignTimeDbContextFactory<PgDb>
+{
+    public PgDb CreateDbContext(string[] args) =>
+        new(new DbContextOptionsBuilder<PgDb>().UseNpgsql("Host=localhost;Database=design").Options);
+}
+
+public static class Db
+{
+    // Barındırma servisleri (Neon, Render, Railway) bağlantıyı postgresql://kullanıcı:şifre@host/db?sslmode=require
+    // biçiminde verir; Npgsql anahtar=değer biçimi ister. Zaten anahtar=değer ise olduğu gibi döner.
+    public static string NpgsqlConnectionString(string s)
+    {
+        if (!s.StartsWith("postgres://") && !s.StartsWith("postgresql://")) return s;
+        var u = new Uri(s);
+        var userInfo = u.UserInfo.Split(':', 2);
+        var b = new Npgsql.NpgsqlConnectionStringBuilder
+        {
+            Host = u.Host,
+            Port = u.Port > 0 ? u.Port : 5432,
+            Database = Uri.UnescapeDataString(u.AbsolutePath.TrimStart('/')),
+            Username = Uri.UnescapeDataString(userInfo[0]),
+            Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : null,
+            SslMode = Npgsql.SslMode.Require, // veritabanı internette; şifresiz bağlantıya izin verme
+        };
+        foreach (var kv in u.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var (k, v) = (kv.Split('=', 2)[0], Uri.UnescapeDataString(kv.Split('=', 2).ElementAtOrDefault(1) ?? ""));
+            if (k == "sslmode" && Enum.TryParse<Npgsql.SslMode>(v.Replace("-", ""), true, out var m) && m >= Npgsql.SslMode.Require) b.SslMode = m;
+        }
+        return b.ConnectionString;
     }
 }

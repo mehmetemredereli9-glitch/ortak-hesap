@@ -94,7 +94,7 @@ src/domain/settle.ts saf hesap mantığı: bölüşüm, bakiye, hesaplaşma (UI/
 src/api.ts           API istemcisi, token ve seçili grup
 src/storage(.web).ts token deposu: telefonda expo-secure-store, web'de localStorage
 src/receipt(.web).ts fişi yüklemeye hazırlar (web'de 1280 px JPEG'e küçültür)
-api/OrtakHesap.Api   ASP.NET Core minimal API, EF Core (geliştirmede SQLite), JWT
+api/OrtakHesap.Api   ASP.NET Core minimal API, EF Core (geliştirmede SQLite, yayında PostgreSQL), JWT
 api/OrtakHesap.Api.Tests  entegrasyon testleri
 src/useData.ts       ekran öne gelince seçili grubun verisini sunucudan çeken hook
 src/ui.tsx           ortak bileşenler ve stiller
@@ -120,9 +120,32 @@ Tasarım kararları:
 - **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; dosyanın ilk baytları bildirilen türle uyuşmalı. İstek gövdesi 6 MB ile sınırlı.
 - **Başlıklar:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. Geliştirme dışında HSTS ve https yönlendirmesi açık.
 - **CORS:** `Cors:Origins` verilirse yalnız o adresler, verilmezse (geliştirme) hepsi. Token çerezde değil başlıkta gittiği için başka bir site kullanıcı adına istek atamaz.
-- **Veritabanı şeması:** EF Core migrations (`api/OrtakHesap.Api/Migrations`), açılışta uygulanır.
+- **Veritabanı:** geliştirmede SQLite, yayında PostgreSQL (şifreli bağlantı zorunlu). Şema EF Core migrations ile açılışta uygulanır.
+- **Ters proxy:** Docker imajında `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`; deneme sınırı gerçek kullanıcı IP'sine göre işler.
 
-Yayından önce yapılacaklar: ters proxy arkasında gerçek istemci IP'si için `UseForwardedHeaders`; web'de token'ı `localStorage` yerine httpOnly çereze taşımak; e-posta doğrulama ve şifre sıfırlama; PostgreSQL için migration'ları boş veritabanıyla yeniden üretmek (`dotnet ef migrations add Initial`).
+Yapılacaklar: web'de token'ı `localStorage` yerine httpOnly çereze taşımak; e-posta doğrulama ve şifre sıfırlama.
+
+## Yayına alma
+
+Uygulama tek bir Docker servisi olarak çalışır: web uygulaması kök adreste, API `/api` altında, aynı adreste (CORS gerekmez). Kökteki `Dockerfile` web paketini (`npx expo export -p web`) ve API'yi derler; Docker'ı destekleyen her barındırma servisinde çalışır.
+
+Ortam değişkenleri:
+
+| Değişken | Değer |
+|---|---|
+| `ConnectionStrings__Postgres` | PostgreSQL bağlantısı. `postgresql://kullanıcı:şifre@host/db?sslmode=require` biçimi de olur. Yayında zorunlu; yoksa API açılmaz. Bağlantı her zaman şifreli (`SslMode=Require` ve üstü). |
+| `Jwt__Key` | En az 32 baytlık rastgele anahtar (`openssl rand -base64 48`). Değişirse herkes yeniden giriş yapar. |
+| `Cors__Origins__0` | İsteğe bağlı: API'yi başka bir adresten çağıracak web sitesi. Tek serviste gerekmez. |
+| `Demo__Enabled` | Verilmez (kapalı). `true` olursa linki bilen herkes ortak demo hesabına girer. |
+
+Şema açılışta kendiliğinden kurulur ve güncellenir. Telefon uygulaması yayındaki API'ye `EXPO_PUBLIC_API_URL=https://<adres>/api` ile bağlanır.
+
+Veritabanı şeması iki ayrı migration dizisiyle tutulur: geliştirme (SQLite) `Migrations/`, yayın (PostgreSQL) `Migrations/Postgres/`. Model değişince ikisi de üretilir (`api/OrtakHesap.Api` içinde, API kapalıyken):
+
+```powershell
+dotnet ef migrations add <Ad> --context AppDb
+dotnet ef migrations add <Ad> --context PgDb --output-dir Migrations/Postgres
+```
 
 ## Yol haritası
 
