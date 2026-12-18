@@ -42,6 +42,10 @@ Telefona kurulan uygulama (Expo Go) için proje kökünde `.env.local` dosyası 
 EXPO_PUBLIC_API_URL=http://192.168.1.x:5200
 ```
 
+### Demo girişi
+
+Geliştirmede giriş ekranında **"Demo olarak dene"** düğmesi var: form doldurmadan ortak bir deneme hesabıyla, örnek harcamaları olan "Demo Ev" grubuna girer. API tarafında `Demo:Enabled` yalnız `appsettings.Development.json` içinde açık; yayında `/auth/demo` uç noktası hiç yoktur. Demo hesabını herkes paylaşır, gerçek veri girmeyin.
+
 ### Uygulama
 
 1. Telefona **Expo Go** uygulamasını kurun (Play Store / App Store).

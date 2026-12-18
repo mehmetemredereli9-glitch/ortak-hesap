@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, Text, TextInput } from 'react-native';
 import { router } from 'expo-router';
-import { login, register } from '../src/api';
+import { demoLogin, groups, login, register, setGroup } from '../src/api';
 import { Button, notify, s } from '../src/ui';
 
 export default function Login() {
@@ -24,8 +24,28 @@ export default function Login() {
     }
   };
 
+  // Form doldurmadan dene: ortak demo hesabıyla girip doğrudan örnek verili gruba açılır.
+  const demo = async () => {
+    setBusy(true);
+    try {
+      await demoLogin();
+      const [first] = await groups();
+      if (first) setGroup(first.id);
+      router.replace(first ? '/' : '/groups');
+    } catch (e) {
+      notify('Demo açılamadı', (e as Error).message);
+      setBusy(false);
+    }
+  };
+
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      {__DEV__ && (
+        <>
+          <Button title={busy ? 'Bekleyin…' : '▶ Demo olarak dene'} onPress={demo} disabled={busy} />
+          <Text style={s.muted}>Ortak deneme hesabı, örnek harcamalarla. Gerçek veri girmeyin.</Text>
+        </>
+      )}
       <Text style={s.section}>{isRegister ? 'Kayıt ol' : 'Giriş yap'}</Text>
       {isRegister && <TextInput style={s.input} placeholder="Adınız (grupta görünür)" value={name} onChangeText={setName} autoComplete="name" />}
       <TextInput style={s.input} placeholder="E-posta" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />

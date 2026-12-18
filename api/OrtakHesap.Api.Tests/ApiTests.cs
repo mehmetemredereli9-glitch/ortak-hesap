@@ -18,9 +18,11 @@ public class Factory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Db", $"Data Source={dbPath};Pooling=False");
         builder.UseSetting("RateLimit:AuthPerMinute", AuthPerMinute.ToString());
         builder.UseSetting("RateLimit:JoinPerMinute", "1000");
+        builder.UseSetting("Demo:Enabled", DemoEnabled.ToString());
     }
 
     protected virtual int AuthPerMinute => 1000; // testler aynı "IP"den çok kayıt açar
+    protected virtual bool DemoEnabled => false; // yayındaki gibi kapalı
 
     protected override void Dispose(bool disposing)
     {
@@ -32,6 +34,42 @@ public class Factory : WebApplicationFactory<Program>
 public class LowLimitFactory : Factory
 {
     protected override int AuthPerMinute => 3;
+}
+
+public class DemoFactory : Factory
+{
+    protected override bool DemoEnabled => true;
+}
+
+public class DemoTests(DemoFactory f) : IClassFixture<DemoFactory>
+{
+    [Fact]
+    public async Task Demo_login_opens_sample_group_once()
+    {
+        async Task<HttpClient> Demo()
+        {
+            var c = f.CreateClient();
+            var r = await c.PostAsync("/auth/demo", null);
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            var token = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
+            c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            return c;
+        }
+
+        var a = await Demo();
+        var groups = (await a.GetFromJsonAsync<JsonElement>("/groups")).EnumerateArray().ToList();
+        Assert.Equal("Demo Ev", Assert.Single(groups).GetProperty("name").GetString());
+        var g = groups[0].GetProperty("id").GetString();
+        var data = await a.GetFromJsonAsync<JsonElement>($"/groups/{g}");
+        Assert.Equal(3, data.GetProperty("people").GetArrayLength());
+        Assert.Equal(4, data.GetProperty("expenses").GetArrayLength());
+
+        // İkinci demo girişi aynı hesaba girer, veriyi çoğaltmaz.
+        var b = await Demo();
+        Assert.Single((await b.GetFromJsonAsync<JsonElement>("/groups")).EnumerateArray());
+        // Demo hesabına şifreyle girilemez.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.CreateClient().PostAsJsonAsync("/auth/login", new { email = "demo", password = "" })).StatusCode);
+    }
 }
 
 public class RateLimitTests(LowLimitFactory f) : IClassFixture<LowLimitFactory>
@@ -260,6 +298,10 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
                 .ExecuteUpdateAsync(s => s.SetProperty(i => i.ExpiresAt, DateTime.UtcNow.AddSeconds(-1)));
         Assert.Equal(HttpStatusCode.NotFound, (await b.PostAsJsonAsync("/groups/join", new { code = renewed })).StatusCode);
     }
+
+    [Fact]
+    public async Task Demo_login_is_off_unless_enabled() =>
+        Assert.Equal(HttpStatusCode.NotFound, (await f.CreateClient().PostAsync("/auth/demo", null)).StatusCode);
 
     [Fact]
     public async Task Tampered_or_foreign_token_is_rejected()

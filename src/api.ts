@@ -68,6 +68,11 @@ export async function login(email: string, password: string) {
   setToken((await request<{ token: string }>('/auth/login', 'POST', { email, password })).token);
 }
 
+// Yalnız geliştirmede: sunucu ortak demo hesabının token'ını verir.
+export async function demoLogin() {
+  setToken((await request<{ token: string }>('/auth/demo', 'POST')).token);
+}
+
 export const me = () => request<{ email: string; name: string }>('/me');
 export const groups = () => request<GroupInfo[]>('/groups');
 export const createGroup = (name: string) => request<GroupInfo>('/groups', 'POST', { name });

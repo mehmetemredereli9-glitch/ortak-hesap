@@ -166,6 +166,53 @@ app.MapPost("/auth/login", async (LoginReq r, AppDb db, ILogger<Program> log, Ht
     return Results.Ok(new { token = Token(user) });
 }).RequireRateLimiting("auth");
 
+// Tek dokunuşla deneme hesabı: ortak "Demo" kullanıcısı ve örnek verili "Demo Ev" grubu. Yalnız Demo:Enabled açıkken
+// (appsettings.Development.json) vardır; yayında kapalıdır. Herkes aynı demo hesabını paylaşır, gerçek veri girilmemeli.
+if (app.Configuration.GetValue("Demo:Enabled", false))
+{
+    app.MapPost("/auth/demo", async (AppDb db) =>
+    {
+        // E-posta alanı geçersiz bir değer: kayıt formuyla bu hesap hiç açılamaz, şifreyle de girilemez.
+        const string DemoEmail = "demo";
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == DemoEmail);
+        if (user is null)
+        {
+            user = new User { Email = DemoEmail, Name = "Demo" };
+            user.PasswordHash = hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+            var group = new Group { Name = "Demo Ev" };
+            group.Members.Add(new GroupMember { UserId = user.Id });
+            Person me = new() { GroupId = group.Id, UserId = user.Id, Name = "Demo" },
+                ayse = new() { GroupId = group.Id, Name = "Ayşe", CreatedAt = me.CreatedAt.AddSeconds(1) },
+                bora = new() { GroupId = group.Id, Name = "Bora", CreatedAt = me.CreatedAt.AddSeconds(2) };
+            Expense Sample(string title, long cents, Person payer, string method, string category, int daysAgo, params Person[] who) => new()
+            {
+                GroupId = group.Id, Title = title, AmountCents = cents, PayerId = payer.Id, Kind = "expense",
+                Method = method, Category = category, Date = DateTime.UtcNow.AddDays(-daysAgo),
+                Participants = who.Select((p, pos) => new ExpenseParticipant { PersonId = p.Id, Pos = pos }).ToList(),
+            };
+            db.Users.Add(user);
+            db.Groups.Add(group);
+            db.People.AddRange(me, ayse, bora);
+            db.Expenses.AddRange(
+                Sample("Market", 45_000, me, "card", "market", 1, me, ayse, bora),
+                Sample("Elektrik faturası", 30_000, ayse, "transfer", "bills", 4, me, ayse, bora),
+                Sample("Pizza", 18_000, bora, "cash", "food", 2, me, bora),
+                Sample("Taksi", 12_000, me, "card", "transport", 9, me, ayse));
+            try
+            {
+                await db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // Aynı anda gelen başka bir ilk demo isteği hesabı açtı (e-posta benzersiz): onunkini kullan.
+                db.ChangeTracker.Clear();
+                user = await db.Users.FirstAsync(u => u.Email == DemoEmail);
+            }
+        }
+        return Results.Ok(new { token = Token(user) });
+    }).RequireRateLimiting("auth");
+}
+
 app.MapGet("/me", async (ClaimsPrincipal u, AppDb db) =>
 {
     var uid = UserId(u);
