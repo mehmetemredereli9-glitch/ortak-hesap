@@ -71,7 +71,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     const err = await res.json().catch(() => null);
     throw new ApiError(err?.error ?? `Sunucu hatası (${res.status})`, res.status);
   }
-  return (res.status === 204 ? undefined : path.endsWith('/receipt') ? res.blob() : path.endsWith('.csv') ? res.text() : res.json()) as T;
+  return (res.status === 204 ? undefined : path.endsWith('/receipt') ? res.blob() : (res.headers.get('content-type') ?? '').startsWith('text/csv') ? res.text() : res.json()) as T;
 }
 
 const g = () => `/groups/${session.groupId}`;
@@ -233,11 +233,13 @@ export async function leaveGroup() {
 // Web'de dosya olarak iner; telefonda paylaşım penceresiyle (mesaj, e-posta, Drive) gönderilir.
 // shortcut: telefonda dosya değil metin paylaşılır; dosya eki gerekirse expo-sharing + expo-file-system.
 export async function exportCsv(groupName: string) {
-  const text = await request<string>(`${g()}/export.csv`);
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const text = await request<string>(`${g()}/export.csv?tz=${encodeURIComponent(tz)}`);
   const file = `${groupName || 'ortak-hesap'}-${new Date().toISOString().slice(0, 10)}.csv`;
   if (WEB) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    // BOM: res.text() onu siler; olmadan Excel Türkçe karakterleri bozuk gösterir.
+    a.href = URL.createObjectURL(new Blob(['\uFEFF' + text], { type: 'text/csv;charset=utf-8' }));
     a.download = file;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000); // hemen silinirse bazı tarayıcılar indirmeyi iptal eder

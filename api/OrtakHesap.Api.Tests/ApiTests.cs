@@ -256,6 +256,14 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Health_is_public_and_checks_database()
+    {
+        var r = await f.CreateClient().GetAsync("/api/health");
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Contains("ok", await r.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Activity_is_paged_without_overlap()
     {
         var a = await User();
@@ -304,9 +312,13 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         var bytes = await r.Content.ReadAsByteArrayAsync();
         Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]); // Excel Türkçe karakterleri doğru okusun
         var lines = Encoding.UTF8.GetString(bytes[3..]).Split("\r\n");
-        Assert.StartsWith("Tarih;Tür;Açıklama", lines[0]);
+        Assert.StartsWith("Tarih (UTC);Tür;Açıklama", lines[0]);
         Assert.Contains("\"'=HYPERLINK(\"\"x\"\");kötü\"", lines[1]); // formül çalışmaz, ';' hücreyi bölmez
         Assert.Contains(";1234,56;Ayşe;", lines[1]);
+        Assert.Contains(";Kart;Market;", lines[1]); // kodlar değil Türkçe etiketler
+        var ist = Encoding.UTF8.GetString((await (await a.GetAsync($"/groups/{g}/export.csv?tz=Europe/Istanbul")).Content.ReadAsByteArrayAsync())[3..]).Split("\r\n");
+        Assert.StartsWith("Tarih (Europe/Istanbul);", ist[0]);
+        Assert.NotEqual(lines[1][..16], ist[1][..16]); // saat UTC+3
         Assert.Equal(HttpStatusCode.Forbidden, (await (await User()).GetAsync($"/groups/{g}/export.csv")).StatusCode);
     }
 

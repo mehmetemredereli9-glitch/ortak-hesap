@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router } from 'expo-router';
 import { addExpense, addPerson, inviteCode, myUserId, session } from '../src/api';
 import { useData } from '../src/useData';
 import { GroupSettings } from '../src/GroupSettings';
 import { formatCents, ledger, settle, summarize, type Transfer } from '../src/domain/settle';
-import { Avatar, Button, CategoryIcon, balanceColor, colors, confirm, dayLabel, notify, paidBy, s, signed, timeOf } from '../src/ui';
+import { Avatar, Button, CategoryIcon, balanceColor, colors, confirm, dayLabel, notify, paidBy, s, shareText, signed, timeOf } from '../src/ui';
 
 export default function Home() {
   if (!session.token) return <Redirect href="/login" />;
@@ -20,6 +20,7 @@ function GroupHome() {
   const [name, setName] = useState('');
   const [code, setCode] = useState<string | null>(null);
   const [raw, setRaw] = useState('');
+  const [query, setQuery] = useState('');
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '?';
   const summary = summarize(people, expenses);
   const transfers = settle(summary);
@@ -65,7 +66,7 @@ function GroupHome() {
   const onRenew = () => confirm('Kod yenilensin mi?', 'Eski kod hemen geçersiz olur.', 'Yenile', () => getCode(true));
 
   // Web'de Share çoğu masaüstü tarayıcıda yok; kod ekranda seçilebilir duruyor.
-  const onShare = () => Share.share({ message: `Ortak Hesap'ta "${groupName}" grubuna katıl. Davet kodu: ${raw}` }).catch(() => {});
+  const onShare = () => shareText(`Ortak Hesap'ta "${groupName}" grubuna katıl. Davet kodu: ${raw}`);
 
   const indexOf = (id: string) => people.findIndex((p) => p.id === id);
   const spent = expenses.filter((e) => e.kind === 'expense');
@@ -74,8 +75,11 @@ function GroupHome() {
     .reduce((t, e) => t + e.amountCents, 0);
   const myBalance = me ? summary.get(me.id)?.balance ?? 0 : null;
   // Liste gün gün gruplanır (harcamalar sunucudan yeniden eskiye gelir); başlıkta o günün harcama toplamı durur.
+  // Arama: açıklama, ödeyen ya da katılan kişi adında geçenler (Türkçe büyük-küçük harf duyarsız).
+  const q = query.trim().toLocaleLowerCase('tr');
+  const shown = q ? expenses.filter((e) => [e.title, nameOf(e.payerId), ...e.participantIds.map(nameOf)].some((t) => t.toLocaleLowerCase('tr').includes(q))) : expenses;
   const days: { label: string; total: number; items: typeof expenses }[] = [];
-  for (const e of expenses) {
+  for (const e of shown) {
     const label = dayLabel(e.date);
     if (days.at(-1)?.label !== label) days.push({ label, total: 0, items: [] });
     days.at(-1)!.items.push(e);
@@ -136,7 +140,10 @@ function GroupHome() {
 
       {transfers.length > 0 && (
         <>
-          <Text style={s.section}>Hesaplaşma</Text>
+          <View style={s.row}>
+            <Text style={[s.section, { flex: 1 }]}>Hesaplaşma</Text>
+            <Button small secondary title="📤 Paylaş" onPress={() => shareText([`Ortak Hesap · ${groupName}`, 'Hesaplaşma:', ...transfers.map((t) => `• ${nameOf(t.from)} → ${nameOf(t.to)}: ${formatCents(t.amount)}`)].join('\n'))} />
+          </View>
           <View style={[s.card, s.table]}>
             {transfers.map((t, i) => (
               <View key={t.from + t.to} style={[s.tr, i > 0 && s.trBorder]}>
@@ -186,7 +193,11 @@ function GroupHome() {
         </View>
       </Pressable>
 
-      {days.length > 0 && <Text style={s.section}>Harcamalar</Text>}
+      {expenses.length > 0 && <Text style={s.section}>Harcamalar</Text>}
+      {expenses.length > 0 && (
+        <TextInput style={s.input} placeholder="🔍 Harcama ya da kişi ara" value={query} onChangeText={setQuery} accessibilityLabel="Harcama ara" clearButtonMode="while-editing" />
+      )}
+      {q !== '' && shown.length === 0 && <Text style={[s.muted, { textAlign: 'center' }]}>{`"${query.trim()}" ile eşleşen harcama yok.`}</Text>}
       {days.map((d) => (
         <View key={d.label} style={{ gap: 6 }}>
           <View style={s.row}>

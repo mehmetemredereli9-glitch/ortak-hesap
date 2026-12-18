@@ -1,4 +1,4 @@
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { formatCents, type Category, type PaymentMethod } from './domain/settle';
 
 export const CATEGORY: Record<Category, { label: string; icon: string; color: string }> = {
@@ -135,3 +135,10 @@ export const s = StyleSheet.create({
   trAmount: { fontSize: 15, fontWeight: '700', color: '#111827' },
   label: { fontSize: 13, fontWeight: '600', color: '#374151' },
 });
+
+// Metin paylaş: telefonda sistem paylaşım penceresi; web'de tarayıcı destekliyorsa o, yoksa WhatsApp Web.
+export function shareText(message: string) {
+  if (Platform.OS !== 'web') return Share.share({ message }).catch(() => {});
+  if (navigator.share) return navigator.share({ text: message }).catch(() => {});
+  window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
+}
