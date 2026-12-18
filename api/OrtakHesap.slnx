@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="OrtakHesap.Api.Tests/OrtakHesap.Api.Tests.csproj" />
+  <Project Path="OrtakHesap.Api/OrtakHesap.Api.csproj" />
+</Solution>
