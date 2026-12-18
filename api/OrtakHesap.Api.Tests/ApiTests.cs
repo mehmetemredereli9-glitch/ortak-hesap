@@ -255,6 +255,30 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Group_can_be_renamed_and_left()
+    {
+        var a = await User("Ayşe");
+        var g = await NewGroup(a);
+        var b = await User("Bora");
+        var code = (await Json(await a.PostAsync($"/groups/{g}/invite", null))).GetProperty("code").GetString();
+        await b.PostAsJsonAsync("/groups/join", new { code });
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await b.PutAsJsonAsync($"/groups/{g}", new { name = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await b.PutAsJsonAsync($"/groups/{g}", new { name = "Yazlık" })).StatusCode);
+        Assert.Equal("Yazlık", (await Group(a, g)).GetProperty("name").GetString());
+
+        var bora = (await Group(b, g)).GetProperty("people").EnumerateArray().Single(p => p.GetProperty("name").GetString() == "Bora").GetProperty("id").GetString()!;
+        await AddExpense(b, g, bora, [bora]);
+        Assert.Equal(HttpStatusCode.NoContent, (await b.PostAsync($"/groups/{g}/leave", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await b.GetAsync($"/groups/{g}")).StatusCode);
+        Assert.Equal(0, (await Json(await b.GetAsync("/groups"))).GetArrayLength());
+        Assert.Equal(1, (await Group(a, g)).GetProperty("expenses").GetArrayLength()); // defter bozulmadı
+
+        await b.PostAsJsonAsync("/groups/join", new { code }); // geri dönünce eski kişisine bağlanır
+        Assert.Equal(1, (await Group(b, g)).GetProperty("people").EnumerateArray().Count(p => p.GetProperty("name").GetString() == "Bora"));
+    }
+
+    [Fact]
     public async Task Password_change_closes_other_sessions()
     {
         var (a, email) = await UserWithEmail();

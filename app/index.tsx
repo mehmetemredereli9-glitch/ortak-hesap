@@ -3,6 +3,7 @@ import { Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Tex
 import { Redirect, Stack, router } from 'expo-router';
 import { addExpense, addPerson, inviteCode, myUserId, session } from '../src/api';
 import { useData } from '../src/useData';
+import { GroupSettings } from '../src/GroupSettings';
 import { formatCents, ledger, settle, summarize, type Transfer } from '../src/domain/settle';
 import { Avatar, Button, CategoryIcon, balanceColor, colors, confirm, dayLabel, notify, paidBy, s, signed, timeOf } from '../src/ui';
 
@@ -226,6 +227,8 @@ function GroupHome() {
           <Text style={[s.muted, { textAlign: 'center' }]}>İlk harcamayı ekleyin; kimin ne kadar ödeyeceği kendiliğinden hesaplanır.</Text>
         </View>
       )}
+
+      <GroupSettings name={groupName} myBalance={myBalance} onChanged={reload} />
     </ScrollView>
   );
 }

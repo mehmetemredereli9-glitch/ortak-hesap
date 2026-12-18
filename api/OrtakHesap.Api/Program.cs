@@ -464,6 +464,28 @@ grp.MapPost("/invite", async (Guid groupId, bool? renew, ClaimsPrincipal u, AppD
     return Results.Ok(new { code = invite.Code, expiresAt = DateTime.SpecifyKind(invite.ExpiresAt, DateTimeKind.Utc) });
 });
 
+grp.MapPut("", async (Guid groupId, NameReq r, ClaimsPrincipal u, AppDb db) =>
+{
+    var name = r.Name?.Trim() ?? "";
+    if (name.Length is 0 or > 50) return Error("Grup adı girin (en fazla 50 karakter)");
+    var g = await db.Groups.FirstAsync(x => x.Id == groupId);
+    g.Name = name;
+    Log(db, groupId, UserId(u), "group_renamed", name);
+    await db.SaveChangesAsync();
+    return Results.NoContent();
+});
+
+// Gruptan ayrıl: üyelik kalkar, grubu artık göremez. Kişi kaydı ve harcamaları defterde kalır;
+// aynı kullanıcı davet koduyla dönerse eski kişisine bağlanır (bakiyesi kaybolmaz).
+grp.MapPost("/leave", async (Guid groupId, ClaimsPrincipal u, AppDb db) =>
+{
+    var uid = UserId(u);
+    await db.Members.Where(m => m.GroupId == groupId && m.UserId == uid).ExecuteDeleteAsync();
+    Log(db, groupId, uid, "member_left_group");
+    await db.SaveChangesAsync();
+    return Results.NoContent();
+});
+
 // ---- Kişiler ----
 
 grp.MapPost("/people", async (Guid groupId, NameReq r, ClaimsPrincipal u, AppDb db) =>

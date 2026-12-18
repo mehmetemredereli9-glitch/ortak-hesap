@@ -220,3 +220,11 @@ export async function deleteAccount(password: string) {
   saveQueue(readQueue().filter((q) => !mine(q)));
   logout();
 }
+
+// ---- Grup ayarları ----
+export const renameGroup = (name: string) => request(g(), 'PUT', { name: name.trim() });
+export async function leaveGroup() {
+  await request(`${g()}/leave`, 'POST');
+  localStorage.removeItem(cacheKey(session.groupId!));
+  setGroup(null);
+}
