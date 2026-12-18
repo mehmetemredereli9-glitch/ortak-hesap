@@ -23,6 +23,7 @@ export default function Layout() {
         headerRight: () => <HeaderLink label="📊 İstatistik" to="/stats" />,
       }} />
       <Stack.Screen name="login" options={{ title: 'Ortak Hesap' }} />
+      <Stack.Screen name="reset" options={{ title: 'Şifre sıfırlama' }} />
       <Stack.Screen name="groups" options={{ title: 'Gruplar' }} />
       <Stack.Screen name="add" options={{ title: 'Yeni harcama', presentation: 'modal' }} />
       <Stack.Screen name="stats" options={{ title: 'İstatistik' }} />

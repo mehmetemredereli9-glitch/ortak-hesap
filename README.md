@@ -14,6 +14,7 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 - **Değişiklik geçmişi:** grupta kim neyi ne zaman ekledi veya sildi (grup, üye, kişi, harcama, ödeme, davet kodu). Silinen kaydın adı ve tutarı geçmişte kalır. Ana ekrandan "Değişiklik geçmişi".
 - **İnternetsiz çalışma:** son alınan grup verisi cihazda saklanır, internet yokken uygulama onunla açılır ve "📴 İnternet yok" der. İnternetsiz eklenen harcama ve ödeme cihazda kuyruğa girer, listede "⏳ gönderilmedi" görünür; bağlantı gelince sırayla gönderilir. Kimlik ve saat cihazda üretilir, sunucu aynı kaydı iki kez açmaz. İnternetsiz düzenleme ve silme de kuyruğa girer: liste hemen güncel hâli gösterir, bağlantı gelince sırayla gönderilir. Silinmiş bir kaydın silmesi sorun sayılmaz. İtiraz bağlantı ister. Çıkışta grup verisi cihazdan silinir; kuyruk kullanıcıya bağlıdır, aynı cihazda başka biri girerse öncekinin kayıtları onun adına gönderilmez.
 - **Grup ayarları:** ana ekranın altında grup adını değiştirme, dışa aktarma (Excel'de açılan CSV; web'de dosya iner, telefonda paylaşılır) ve gruptan ayrılma. Ayrılan kişinin harcamaları defterde kalır; davet koduyla dönerse eski kişisine bağlanır.
+- **Şifremi unuttum:** giriş ekranından e-posta yazılır, 30 dakika geçerli sıfırlama bağlantısı gider (`/reset?token=…`). Bağlantı tek kullanımlıktır, yeni şifre konunca açık oturumlar kapanır. E-postanın kayıtlı olup olmadığı yanıttan anlaşılmaz. Geliştirmede e-posta gönderilmez, bağlantı API çıktısına yazılır.
 - **Hesap güvenliği:** gruplar ekranında "Şifreyi değiştir" (mevcut şifre ister, diğer cihazlardaki oturumları kapatır) ve "Hesabı sil" (şifre ve onay ister; ad ve e-posta silinir, gruplardaki harcamalar diğer üyeler için kalır).
 - **Arama ve paylaşma:** ana ekranda harcama ya da kişi adıyla arama; hesaplaşma listesi "Paylaş" ile WhatsApp'a ya da telefonun paylaşım penceresine gider.
 - **Tutarla bölme:** harcama eklerken "Eşit" ya da "Tutarla" seçilir; tutarla bölmede her kişinin payı girilir, toplam tutmadan kaydedilmez.
@@ -146,7 +147,21 @@ Ortam değişkenleri:
 | `ConnectionStrings__Postgres` | PostgreSQL bağlantısı. `postgresql://kullanıcı:şifre@host/db?sslmode=require` biçimi de olur. Yayında zorunlu; yoksa API açılmaz. Bağlantı her zaman şifreli (`SslMode=Require` ve üstü). |
 | `Jwt__Key` | En az 32 baytlık rastgele anahtar (`openssl rand -base64 48`). Değişirse herkes yeniden giriş yapar. |
 | `Cors__Origins__0` | İsteğe bağlı: API'yi başka bir adresten çağıracak web sitesi. Tek serviste gerekmez. |
+| `Email__ResendApiKey` | Şifre sıfırlama e-postaları için [Resend](https://resend.com) API anahtarı. Yoksa e-posta gitmez (API uyarı yazar), geri kalan her şey çalışır. |
+| `Email__From` | Gönderen, örn. `Ortak Hesap <bildirim@alanadin.com>`. Resend'de doğrulanmış alan adı gerekir; verilmezse Resend'in deneme adresi kullanılır (yalnız kendi e-postana gönderir). |
+| `App__Url` | Sıfırlama bağlantısının başındaki site adresi. Render'da verilmez (`RENDER_EXTERNAL_URL` kullanılır). |
 | `Demo__Enabled` | Verilmez (kapalı). `true` olursa linki bilen herkes ortak demo hesabına girer. |
+
+### Telefon uygulaması (EAS)
+
+`eas.json` iki profil içerir; ikisi de yayındaki API'ye (`https://ortak-hesap.onrender.com/api`) bağlanır. Render adresi farklı çıkarsa `eas.json`daki `EXPO_PUBLIC_API_URL`'yi düzeltin. Paket kimliği `app.ortakhesap` (`app.json`); mağazaya ilk yüklemeden sonra değiştirilemez.
+
+```powershell
+npx eas-cli@latest login
+npx eas-cli@latest build --profile preview --platform android
+```
+
+`preview` doğrudan telefona kurulan bir APK verir. Mağaza için `--profile production`, ardından `npx eas-cli@latest submit` (Google Play ve Apple geliştirici hesabı gerekir).
 
 Şema açılışta kendiliğinden kurulur ve güncellenir. Telefon uygulaması yayındaki API'ye `EXPO_PUBLIC_API_URL=https://<adres>/api` ile bağlanır.
 
@@ -160,5 +175,5 @@ dotnet ef migrations add <Ad> --context PgDb --output-dir Migrations/Postgres
 ## Yol haritası
 
 - **Faz 2a (bitti):** ASP.NET Core API, giriş, birden çok grup, davet kodu.
-- **Faz 2 (kalan):** canlı yayın (hesaplar açılınca), e-posta doğrulama ve şifre sıfırlama (e-posta servisi gerekir), grup onayı. PostgreSQL, Docker, değişiklik geçmişi, itiraz, düzenleme, tutarla bölme, arama, dışa aktarma ve internetsiz ekleme/düzenleme/silme bitti.
+- **Faz 2 (kalan):** canlı yayın ve telefon uygulaması (hesaplar açılınca), e-posta doğrulama, bildirimler, grup onayı. Şifre sıfırlama, PostgreSQL, Docker, değişiklik geçmişi, itiraz, düzenleme, tutarla bölme, arama, dışa aktarma ve internetsiz ekleme/düzenleme/silme bitti.
 - **Faz 3:** fiş OCR (tutar karşılaştırma, kalem kalem bölme), realtime, bildirimler, karanlık mod, TR/EN, Play Store yayını.

@@ -12,3 +12,5 @@ services:
         generateValue: true # Render rastgele, güçlü bir anahtar üretir; kimse görmeden saklanır
       - key: ConnectionStrings__Postgres
         sync: false # Neon bağlantı adresi; kurulumda Render panelinde sorulur, depoya yazılmaz
+      - key: Email__ResendApiKey
+        sync: false # isteğe bağlı: şifre sıfırlama e-postaları (resend.com); boş bırakılırsa e-posta gitmez

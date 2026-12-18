@@ -84,6 +84,10 @@ export async function login(email: string, password: string) {
   setToken(await request<{ token: string; userId: string }>('/auth/login', 'POST', { email, password }));
 }
 
+// Şifre sıfırlama: e-postaya bağlantı gider; bağlantıdaki token ile yeni şifre konur.
+export const forgotPassword = (email: string) => request<void>('/auth/forgot', 'POST', { email });
+export const resetPassword = (token: string, password: string) => request<void>('/auth/reset', 'POST', { token, password });
+
 // Yalnız geliştirmede: sunucu ortak demo hesabının token'ını verir.
 export async function demoLogin() {
   setToken(await request<{ token: string; userId: string }>('/auth/demo', 'POST'));

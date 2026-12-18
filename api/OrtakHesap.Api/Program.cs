@@ -55,6 +55,7 @@ builder.Services.AddAuthentication().AddJwtBearer(o =>
     };
 });
 builder.Services.AddAuthorization();
+builder.Services.AddSingleton<Mailer>();
 
 // Origin listesi verilmezse (geliştirme) her kaynak açık: token çerezde değil Authorization başlığında,
 // bu yüzden başka site kullanıcının adına istek atamaz. Yayında Cors:Origins ile daraltılır.
@@ -225,6 +226,58 @@ app.MapPost("/auth/login", async (LoginReq r, AppDb db, ILogger<Program> log, Ht
     user.LockedUntil = null;
     await db.SaveChangesAsync();
     return SignIn(http, user);
+}).RequireRateLimiting("auth");
+
+// Şifre sıfırlama. Bağlantıdaki token 30 dakika geçerli, ayrı audience taşır (giriş token'ı yerine geçemez)
+// ve şifrenin hash'inden bir damga içerir: şifre değişince (sıfırlama dahil) eski bağlantılar kendiliğinden geçersiz olur.
+const string ResetAudience = "ortakhesap-reset";
+static string Stamp(User u) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(u.PasswordHash)))[..16];
+
+app.MapPost("/auth/forgot", async (EmailReq r, AppDb db, Mailer mailer, ILogger<Program> log) =>
+{
+    var email = r.Email?.Trim().ToLowerInvariant() ?? "";
+    var user = email.Contains('@') && email.Length <= 254 ? await db.Users.FirstOrDefaultAsync(u => u.Email == email) : null;
+    // Bağlantının adresi istekten (Host başlığı) alınmaz: saldırgan kendi sitesine giden bağlantı ürettiremesin.
+    var site = (app.Configuration["App:Url"] ?? app.Configuration["RENDER_EXTERNAL_URL"] ?? "http://localhost:8081").TrimEnd('/');
+    if (user is not null)
+    {
+        var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Claims = new Dictionary<string, object> { ["sub"] = user.Id.ToString(), ["stamp"] = Stamp(user) },
+            Issuer = Issuer, Audience = ResetAudience, Expires = DateTime.UtcNow.AddMinutes(30),
+            SigningCredentials = new(signingKey, SecurityAlgorithms.HmacSha256),
+        });
+        var text = $"Merhaba {user.Name},\n\nOrtak Hesap şifreni sıfırlamak için bu bağlantıyı aç (30 dakika geçerli):\n{site}/reset?token={token}\n\n"
+            + "Bu isteği sen yapmadıysan bu e-postayı yok say; şifren değişmez.";
+        // Arka planda: yanıt süresi e-postanın kayıtlı olup olmadığını ele vermesin.
+        _ = Task.Run(async () =>
+        {
+            try { await mailer.Send(user.Email, "Ortak Hesap şifre sıfırlama", text); }
+            catch (Exception e) { log.LogError(e, "Sıfırlama e-postası gönderilemedi"); }
+        });
+    }
+    // Kayıtlı olsun olmasın aynı yanıt: e-postanın kayıtlı olup olmadığı buradan öğrenilemez.
+    return Results.NoContent();
+}).RequireRateLimiting("auth");
+
+app.MapPost("/auth/reset", async (ResetReq r, AppDb db) =>
+{
+    var check = await new JsonWebTokenHandler().ValidateTokenAsync(r.Token ?? "", new TokenValidationParameters
+    {
+        IssuerSigningKey = signingKey, ValidIssuer = Issuer, ValidAudience = ResetAudience,
+        ValidAlgorithms = [SecurityAlgorithms.HmacSha256], ClockSkew = TimeSpan.FromMinutes(1),
+    });
+    const string expired = "Bağlantı geçersiz ya da süresi dolmuş. Yeniden şifre sıfırlama iste.";
+    if (!check.IsValid || !Guid.TryParse(check.ClaimsIdentity.FindFirst("sub")?.Value, out var uid)) return Error(expired);
+    var user = await db.Users.FindAsync(uid);
+    if (user is null || check.ClaimsIdentity.FindFirst("stamp")?.Value != Stamp(user)) return Error(expired);
+    if (PasswordProblem(r.Password, user.Email) is { } problem) return Error(problem);
+    user.PasswordHash = hasher.HashPassword(user, r.Password!);
+    user.TokensValidAfter = DateTime.UtcNow; // açık oturumlar kapanır: şifreyi ele geçiren biri içeride kalmasın
+    user.FailedLogins = 0;
+    user.LockedUntil = null;
+    await db.SaveChangesAsync();
+    return Results.NoContent();
 }).RequireRateLimiting("auth");
 
 // Tek dokunuşla deneme hesabı: ortak "Demo" kullanıcısı ve örnek verili "Demo Ev" grubu. Yalnız Demo:Enabled açıkken
@@ -718,6 +771,8 @@ record PasswordReq(string? Current, string? New);
 record PasswordOnlyReq(string? Password);
 record NameReq(string? Name);
 record CodeReq(string? Code);
+record EmailReq(string? Email);
+record ResetReq(string? Token, string? Password);
 record NoteReq(string? Note);
 record ExpenseReq(string? Title, long AmountCents, Guid PayerId, Guid[]? ParticipantIds, string? Kind, string? Method, string? Category, Guid? Id = null, DateTime? Date = null, long[]? Shares = null);
 

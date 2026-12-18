@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { demoLogin, groups, login, register, setGroup } from '../src/api';
+import { demoLogin, forgotPassword, groups, login, register, setGroup } from '../src/api';
 import { Button, colors, notify, s } from '../src/ui';
 
 export default function Login() {
@@ -10,6 +10,20 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
+
+  // Kayıtlı olsun olmasın aynı mesaj: sunucu da e-postanın kayıtlı olup olmadığını söylemez.
+  const sendReset = async () => {
+    setBusy(true);
+    try {
+      await forgotPassword(email);
+      notify('E-postanı kontrol et', 'Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Bağlantı 30 dakika geçerli.');
+      setForgot(false);
+    } catch (e) {
+      notify('Gönderilemedi', (e as Error).message);
+    }
+    setBusy(false);
+  };
 
   const submit = async () => {
     if (isRegister && password.length < 8) return notify('Şifre en az 8 karakter olmalı');
@@ -53,6 +67,19 @@ export default function Login() {
         </View>
       )}
 
+      {forgot ? (
+        <View style={[s.card, { gap: 10, padding: 18 }]}>
+          <Text style={st.formTitle}>Şifremi unuttum</Text>
+          <Text style={s.muted}>E-postanı yaz; şifreni yenilemen için bir bağlantı gönderelim.</Text>
+          <Text style={s.label}>E-posta</Text>
+          <TextInput style={s.input} placeholder="ornek@eposta.com" value={email} onChangeText={setEmail} autoCapitalize="none"
+            keyboardType="email-address" autoComplete="email" onSubmitEditing={sendReset} />
+          <View style={{ marginTop: 6 }}>
+            <Button title={busy ? 'Bekleyin…' : 'Sıfırlama bağlantısı gönder'} onPress={sendReset} disabled={busy || !email.trim()} />
+          </View>
+          <Button secondary title="Girişe dön" onPress={() => setForgot(false)} />
+        </View>
+      ) : (<>
       <View style={[s.card, { gap: 10, padding: 18 }]}>
         <Text style={st.formTitle}>{isRegister ? 'Hesap oluştur' : 'Giriş yap'}</Text>
         {isRegister && (
@@ -70,8 +97,10 @@ export default function Login() {
           <Button title={busy ? 'Bekleyin…' : isRegister ? 'Kayıt ol' : 'Giriş yap'} onPress={submit}
             disabled={busy || !email.trim() || !password || (isRegister && !name.trim())} />
         </View>
+        {!isRegister && <Button secondary title="Şifremi unuttum" onPress={() => setForgot(true)} />}
       </View>
       <Button secondary title={isRegister ? 'Hesabım var, giriş yap' : 'Hesabım yok, kayıt ol'} onPress={() => setIsRegister(!isRegister)} />
+      </>)}
     </ScrollView>
   );
 }

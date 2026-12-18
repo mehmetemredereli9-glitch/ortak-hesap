@@ -6,6 +6,10 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace OrtakHesap.Api.Tests;
 
@@ -20,6 +24,7 @@ public class Factory : WebApplicationFactory<Program>
         builder.UseSetting("RateLimit:AuthPerMinute", AuthPerMinute.ToString());
         builder.UseSetting("RateLimit:JoinPerMinute", "1000");
         builder.UseSetting("Demo:Enabled", DemoEnabled.ToString());
+        builder.ConfigureTestServices(s => s.AddSingleton<Mailer, TestMailer>());
     }
 
     protected virtual int AuthPerMinute => 1000; // testler aynı "IP"den çok kayıt açar
@@ -30,6 +35,14 @@ public class Factory : WebApplicationFactory<Program>
         base.Dispose(disposing);
         File.Delete(dbPath);
     }
+}
+
+
+// Gönderilen e-postaları tutar; alıcılar her testte benzersiz olduğu için ortak sözlük yeter.
+public class TestMailer(IConfiguration c, IHostEnvironment e, ILogger<Mailer> l) : Mailer(c, e, l)
+{
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Sent = new();
+    public override Task Send(string to, string subject, string text) { Sent[to] = text; return Task.CompletedTask; }
 }
 
 public class LowLimitFactory : Factory
@@ -362,6 +375,35 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         Assert.Equal(HttpStatusCode.OK, (await a.GetAsync("/me")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await f.CreateClient().PostAsJsonAsync("/auth/login", new { email, password = Pw })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await f.CreateClient().PostAsJsonAsync("/auth/login", new { email, password = "Yeni-Sifre-2026" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Forgot_password_sends_single_use_reset_link()
+    {
+        var (a, email) = await UserWithEmail();
+        var anon = f.CreateClient();
+        // Kayıtlı olmayan e-postada da aynı yanıt; e-posta gitmez.
+        var ghost = $"{Guid.NewGuid():N}@ornek.com";
+        Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/auth/forgot", new { email = ghost })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/auth/forgot", new { email = email.ToUpperInvariant() })).StatusCode);
+        string? text = null;
+        for (var i = 0; i < 50 && !TestMailer.Sent.TryGetValue(email, out text); i++) await Task.Delay(50);
+        Assert.NotNull(text);
+        Assert.False(TestMailer.Sent.ContainsKey(ghost));
+        var token = System.Text.RegularExpressions.Regex.Match(text!, @"/reset\?token=(\S+)").Groups[1].Value;
+
+        // Giriş token'ı yerine geçmez; sıfırlama token'ı da giriş token'ı olarak kabul edilmez.
+        anon.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/auth/reset", new { token = token + "x", password = "Sifirlandi-2026" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/auth/reset", new { token, password = "12345678" })).StatusCode);
+
+        await Task.Delay(1100); // eski oturum önceki saniyede verilmiş olsun
+        Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/auth/reset", new { token, password = "Sifirlandi-2026" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/auth/reset", new { token, password = "Ikinci-Deneme-2026" })).StatusCode); // tek kullanımlık
+        Assert.Equal(HttpStatusCode.Unauthorized, (await a.GetAsync("/me")).StatusCode); // açık oturum kapandı
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.CreateClient().PostAsJsonAsync("/auth/login", new { email, password = Pw })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await f.CreateClient().PostAsJsonAsync("/auth/login", new { email, password = "Sifirlandi-2026" })).StatusCode);
     }
 
     [Fact]
