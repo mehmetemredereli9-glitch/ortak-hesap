@@ -15,6 +15,7 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 - **İnternetsiz çalışma:** son alınan grup verisi cihazda saklanır, internet yokken uygulama onunla açılır ve "📴 İnternet yok" der. İnternetsiz eklenen harcama ve ödeme cihazda kuyruğa girer, listede "⏳ gönderilmedi" görünür; bağlantı gelince sırayla gönderilir. Kimlik ve saat cihazda üretilir, sunucu aynı kaydı iki kez açmaz. Silme, düzenleme ve itiraz bağlantı ister. Çıkışta grup verisi cihazdan silinir; kuyruk kullanıcıya bağlıdır, aynı cihazda başka biri girerse öncekinin kayıtları onun adına gönderilmez.
 - **Grup ayarları:** ana ekranın altında grup adını değiştirme, dışa aktarma (Excel'de açılan CSV; web'de dosya iner, telefonda paylaşılır) ve gruptan ayrılma. Ayrılan kişinin harcamaları defterde kalır; davet koduyla dönerse eski kişisine bağlanır.
 - **Hesap güvenliği:** gruplar ekranında "Şifreyi değiştir" (mevcut şifre ister, diğer cihazlardaki oturumları kapatır) ve "Hesabı sil" (şifre ve onay ister; ad ve e-posta silinir, gruplardaki harcamalar diğer üyeler için kalır).
+- **Tutarla bölme:** harcama eklerken "Eşit" ya da "Tutarla" seçilir; tutarla bölmede her kişinin payı girilir, toplam tutmadan kaydedilmez.
 - **Düzenleme:** harcama detayında "✏️ Düzenle" ile ad, tutar, ödeyen, yöntem, kategori ve kişiler değiştirilir; tarih ve fiş korunur, eski ad ve tutar geçmişe yazılır.
 - **İtiraz:** bir üye harcama detayından "İtiraz et" ile nedenini yazar; harcamada ve listede "⚠️ itiraz var" görünür. Herhangi bir üye itirazı kaldırabilir; iki işlem de geçmişe yazılır.
 

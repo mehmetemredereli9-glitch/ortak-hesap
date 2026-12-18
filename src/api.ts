@@ -106,7 +106,7 @@ type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
 // Sunucu aynı kimliği ikinci kez kaydetmez, bu yüzden yarıda kalan gönderim güvenle tekrarlanır.
 // shortcut: internetsizken yalnız ekleme kuyruğa girer; silme, düzenleme ve itiraz bağlantı ister.
 // shortcut: web'de seçilen fişin geçici adresi sayfa yenilenince kaybolur; o fiş gönderilemezse kullanıcıya söylenir.
-type NewExpense = { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category };
+type NewExpense = { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category; shares?: number[] | null };
 type Queued = { userId: string | null; groupId: string; body: NewExpense & { id: string; date: string }; receipt: string | null };
 const QUEUE = 'ortakhesap.queue';
 const cacheKey = (groupId: string) => `ortakhesap.cache.${groupId}`;
@@ -191,7 +191,7 @@ export async function deleteExpense(e: Expense) {
   if (e.pending) return saveQueue(readQueue().filter((q) => q.body.id !== e.id)); // henüz gönderilmemiş: kuyruktan çıkar
   await request(`${g()}/expenses/${e.id}`, 'DELETE');
 }
-export const updateExpense = (id: string, e: { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category }) =>
+export const updateExpense = (id: string, e: NewExpense) =>
   request(`${g()}/expenses/${id}`, 'PUT', { ...e, title: e.title.trim() });
 export const disputeExpense = (e: Expense, note: string) => request(`${g()}/expenses/${e.id}/dispute`, 'POST', { note: note.trim() });
 export const resolveDispute = (e: Expense) => request(`${g()}/expenses/${e.id}/dispute`, 'DELETE');

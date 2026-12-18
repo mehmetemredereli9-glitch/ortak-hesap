@@ -16,6 +16,7 @@ export type Expense = {
   receiptUri: string | null;
   dispute?: { userId: string; name: string; note: string; at: string } | null; // bir üye "bu kayıt yanlış" dedi
   pending?: boolean; // internetsiz eklendi, henüz sunucuya gönderilmedi
+  shares?: number[] | null; // tutarla bölmede kişi başı kuruş, participantIds ile aynı sırada; yoksa eşit
 };
 export type Summary = { paid: number; share: number; balance: number };
 export type Transfer = { from: string; to: string; amount: number };
@@ -27,6 +28,12 @@ export function splitCents(total: number, ids: string[]): Map<string, number> {
   return new Map(ids.map((id, i) => [id, base + (i < rest ? 1 : 0)]));
 }
 
+// Harcamanın kişi başı payı: tutar verilmişse o, yoksa eşit bölüşüm.
+export function sharesOf(e: Pick<Expense, 'amountCents' | 'participantIds' | 'shares'>): Map<string, number> {
+  if (e.shares && e.shares.length === e.participantIds.length) return new Map(e.participantIds.map((id, i) => [id, e.shares![i]]));
+  return splitCents(e.amountCents, e.participantIds);
+}
+
 export function summarize(people: Person[], expenses: Expense[]): Map<string, Summary> {
   const out = new Map(people.map((p) => [p.id, { paid: 0, share: 0, balance: 0 }]));
   for (const e of expenses) {
@@ -35,7 +42,7 @@ export function summarize(people: Person[], expenses: Expense[]): Map<string, Su
       payer.balance += e.amountCents;
       if (e.kind === 'expense') payer.paid += e.amountCents;
     }
-    for (const [id, cents] of splitCents(e.amountCents, e.participantIds)) {
+    for (const [id, cents] of sharesOf(e)) {
       const s = out.get(id);
       if (!s) continue;
       s.balance -= cents;
@@ -72,7 +79,7 @@ export function ledger(personId: string, expenses: Expense[]): LedgerRow[] {
   return expenses
     .map((e) => {
       const paid = e.payerId === personId ? e.amountCents : 0;
-      const share = e.participantIds.includes(personId) ? splitCents(e.amountCents, e.participantIds).get(personId)! : 0;
+      const share = e.participantIds.includes(personId) ? sharesOf(e).get(personId)! : 0;
       return { expense: e, paid, share, delta: paid - share };
     })
     .filter((r) => r.paid !== 0 || r.share !== 0);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { splitCents, summarize, settle, ledger, parseAmount, formatCents, type Expense } from './settle.ts';
+import { sharesOf, splitCents, summarize, settle, ledger, parseAmount, formatCents, type Expense } from './settle.ts';
 
 const people = [
   { id: 'ali', name: 'Ali' },
@@ -60,4 +60,14 @@ test('tutar okuma ve biçimleme', () => {
   assert.equal(parseAmount('1,234'), null);
   assert.equal(formatCents(125075), '1.250,75 ₺');
   assert.equal(formatCents(-4500), '−45,00 ₺');
+});
+
+test('tutarla bölme: verilen paylar kullanılır, bakiye doğru', () => {
+  const x: Expense = { ...e('kira', 30000, 'ali', ['ali', 'ayse']), shares: [20000, 10000] };
+  assert.deepEqual([...sharesOf(x)], [['ali', 20000], ['ayse', 10000]]);
+  const s = summarize(people, [x]);
+  assert.deepEqual(s.get('ali'), { paid: 30000, share: 20000, balance: 10000 });
+  assert.deepEqual(s.get('ayse'), { paid: 0, share: 10000, balance: -10000 });
+  // Pay sayısı kişi sayısıyla uyuşmazsa eşit bölünür (eski kayıtlar, bozuk veri).
+  assert.deepEqual([...sharesOf({ ...x, shares: [1] }).values()], [15000, 15000]);
 });

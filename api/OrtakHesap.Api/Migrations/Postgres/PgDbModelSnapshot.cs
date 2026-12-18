@@ -125,6 +125,9 @@ namespace OrtakHesap.Api.Migrations.Postgres
                     b.Property<int>("Pos")
                         .HasColumnType("integer");
 
+                    b.Property<long?>("ShareCents")
+                        .HasColumnType("bigint");
+
                     b.HasKey("ExpenseId", "PersonId");
 
                     b.HasIndex("PersonId");

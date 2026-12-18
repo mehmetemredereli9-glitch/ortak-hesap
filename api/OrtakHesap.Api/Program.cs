@@ -443,6 +443,7 @@ grp.MapGet("", async (Guid groupId, AppDb db) =>
                 At = DateTime.SpecifyKind(e.DisputedAt!.Value, DateTimeKind.Utc),
             },
             ParticipantIds = e.Participants.OrderBy(p => p.Pos).Select(p => p.PersonId).ToList(),
+            Shares = e.Participants.Any(p => p.ShareCents != null) ? e.Participants.OrderBy(p => p.Pos).Select(p => p.ShareCents ?? 0).ToList() : null,
         }).ToListAsync();
     return Results.Ok(new { group!.Id, group.Name, people, expenses });
 });
@@ -556,6 +557,8 @@ async Task<IResult?> Invalid(Guid groupId, ExpenseReq r, AppDb db)
     if (r.Kind == "settlement" && (ids.Length != 1 || ids[0] == r.PayerId)) return Error("Ödeme tek bir başka kişiye yapılır");
     var groupPeople = await db.People.Where(p => p.GroupId == groupId).Select(p => p.Id).ToListAsync();
     if (!groupPeople.Contains(r.PayerId) || ids.Any(id => !groupPeople.Contains(id))) return Error("Ödeyen ve katılımcılar bu grubun kişileri olmalı");
+    if (r.Shares is { } sh && (r.Kind != "expense" || sh.Length != ids.Length || sh.Any(x => x < 0) || sh.Sum() != r.AmountCents))
+        return Error("Kişi başı tutarların toplamı harcama tutarına eşit olmalı");
     return null;
 }
 
@@ -575,7 +578,7 @@ grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, ClaimsPrincipal u, A
         Date = r.Date is { } d && d.ToUniversalTime() is var du && du <= DateTime.UtcNow.AddMinutes(5) && du >= DateTime.UtcNow.AddDays(-30) ? du : DateTime.UtcNow,
         GroupId = groupId, Title = title, AmountCents = r.AmountCents, PayerId = r.PayerId,
         Kind = r.Kind!, Method = r.Method!, Category = r.Category!, // yukarıda listelerle doğrulandı
-        Participants = ids.Select((id, pos) => new ExpenseParticipant { PersonId = id, Pos = pos }).ToList(),
+        Participants = ids.Select((id, pos) => new ExpenseParticipant { PersonId = id, Pos = pos, ShareCents = r.Shares?[pos] }).ToList(),
     };
     db.Expenses.Add(e);
     Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_added" : "expense_added", e.Title, e.AmountCents);
@@ -598,8 +601,8 @@ grp.MapPut("/expenses/{id:guid}", async (Guid groupId, Guid id, ExpenseReq r, Cl
     for (var pos = 0; pos < ids.Length; pos++)
     {
         var p = e.Participants.FirstOrDefault(x => x.PersonId == ids[pos]);
-        if (p is null) e.Participants.Add(new ExpenseParticipant { PersonId = ids[pos], Pos = pos });
-        else p.Pos = pos;
+        if (p is null) e.Participants.Add(new ExpenseParticipant { PersonId = ids[pos], Pos = pos, ShareCents = r.Shares?[pos] });
+        else (p.Pos, p.ShareCents) = (pos, r.Shares?[pos]);
     }
     await db.SaveChangesAsync();
     return Results.NoContent();
@@ -701,6 +704,6 @@ record PasswordOnlyReq(string? Password);
 record NameReq(string? Name);
 record CodeReq(string? Code);
 record NoteReq(string? Note);
-record ExpenseReq(string? Title, long AmountCents, Guid PayerId, Guid[]? ParticipantIds, string? Kind, string? Method, string? Category, Guid? Id = null, DateTime? Date = null);
+record ExpenseReq(string? Title, long AmountCents, Guid PayerId, Guid[]? ParticipantIds, string? Kind, string? Method, string? Category, Guid? Id = null, DateTime? Date = null, long[]? Shares = null);
 
 public partial class Program;

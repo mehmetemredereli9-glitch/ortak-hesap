@@ -23,6 +23,8 @@ function AddExpenseScreen() {
   const [method, setMethod] = useState<PaymentMethod>('card');
   const [category, setCategory] = useState<Category>('market');
   const [participants, setParticipants] = useState<string[]>(people.map((p) => p.id));
+  const [byAmount, setByAmount] = useState(false); // false: eşit böl; true: kişi başı tutar gir
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [receipt, setReceipt] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Sayfa doğrudan açılınca (yenileme) veri sonradan gelir: alanları veri gelince bir kez doldur.
@@ -36,6 +38,10 @@ function AddExpenseScreen() {
       setMethod(editing.method);
       setCategory(editing.category);
       setParticipants(editing.participantIds);
+      if (editing.shares) {
+        setByAmount(true);
+        setAmounts(Object.fromEntries(editing.participantIds.map((pid, i) => [pid, (editing.shares![i] / 100).toFixed(2).replace('.', ',')])));
+      }
     } else {
       setPayerId(people[0].id);
       setParticipants(people.map((p) => p.id));
@@ -63,11 +69,12 @@ function AddExpenseScreen() {
     if (!title.trim()) return notify('Açıklama girin');
     if (cents === null) return notify('Geçerli bir tutar girin', 'Örnek: 300 veya 1.250,75');
     if (participants.length === 0) return notify('En az bir kişi seçin');
+    if (byAmount && (shares === null || remaining !== 0))
+      return notify('Kişi başı tutarlar toplamı tutmuyor', remaining ? `${remaining > 0 ? 'Dağıtılmamış' : 'Fazla'}: ${formatCents(Math.abs(remaining))}` : 'Her kişi için geçerli bir tutar girin');
     setSaving(true);
     try {
-      // Sıra kişi listesindeki sırayla aynı tutulur; kalan kuruşun kime düşeceği böylece sabit kalır.
-      const ordered = people.map((p) => p.id).filter((id) => participants.includes(id));
-      const e = { title, amountCents: cents, payerId, participantIds: ordered, method, category };
+      // ordered: kişi listesindeki sıra; kalan kuruşun kime düşeceği böylece sabit kalır.
+      const e = { title, amountCents: cents, payerId, participantIds: ordered, method, category, shares: byAmount ? shares : null };
       if (editing) await updateExpense(editing.id, { ...e, kind: editing.kind });
       else {
         const warning = await addExpense({ ...e, kind: 'expense' }, receipt);
@@ -84,6 +91,11 @@ function AddExpenseScreen() {
   const cents = parseAmount(amount);
   // Önizleme: sunucudaki bölüşümle aynı (splitCents); kalan kuruş ilk kişilere düşer.
   const perHead = cents !== null && participants.length > 0 ? Math.ceil(cents / participants.length) : null;
+  // Tutarla bölme: kişi listesindeki sırayla; boş ya da geçersiz alan varsa null.
+  const ordered = people.map((p) => p.id).filter((pid) => participants.includes(pid));
+  const parsed = ordered.map((pid) => (amounts[pid]?.trim() ? parseAmount(amounts[pid]) : 0));
+  const shares = parsed.every((x) => x !== null) ? (parsed as number[]) : null;
+  const remaining = cents !== null && shares ? cents - shares.reduce((t, x) => t + x, 0) : 0;
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
@@ -122,18 +134,32 @@ function AddExpenseScreen() {
 
       <View style={[s.card, s.table]}>
         <View style={[s.tr, { paddingBottom: 4 }]}>
-          <Text style={[s.label, { flex: 1 }]}>Kimler arasında? (eşit)</Text>
-          <Text style={s.trSub}>{perHead === null ? '' : `Kişi başı ≈ ${formatCents(perHead)}`}</Text>
+          <Text style={[s.label, { flex: 1 }]}>Kimler arasında?</Text>
+          <Chip label="Eşit" selected={!byAmount} onPress={() => setByAmount(false)} />
+          <Chip label="Tutarla" selected={byAmount} onPress={() => setByAmount(true)} />
+        </View>
+        <View style={[s.tr, { paddingTop: 0 }]}>
+          <Text style={[s.trSub, byAmount && remaining !== 0 && { color: colors.minus }]}>
+            {!byAmount ? (perHead === null ? '' : `Kişi başı ≈ ${formatCents(perHead)}`)
+              : shares === null ? 'Geçersiz tutar var' : remaining === 0 ? '✓ Tutarlar toplamı tutuyor' : `${remaining > 0 ? 'Dağıtılmamış' : 'Fazla'}: ${formatCents(Math.abs(remaining))}`}
+          </Text>
         </View>
         {people.map((p, i) => {
           const on = participants.includes(p.id);
           return (
-            <Pressable key={p.id} style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={() => toggle(p.id)}
-              accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-              <Avatar name={p.name} index={i} size={32} />
-              <Text style={[s.trTitle, { flex: 1 }, !on && { color: '#9ca3af' }]}>{p.name}</Text>
-              <View style={[st.check, on && st.checkOn]}><Text style={st.checkMark}>{on ? '✓' : ''}</Text></View>
-            </Pressable>
+            // Tutar alanı seçim düğmesinin dışında: içinde olsaydı alana dokunmak kişiyi seçimden çıkarırdı.
+            <View key={p.id} style={[s.tr, s.trBorder]}>
+              <Pressable style={({ pressed }) => [st.pick, pressed && s.pressed]} onPress={() => toggle(p.id)}
+                accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={p.name}>
+                <View style={[st.check, on && st.checkOn]}><Text style={st.checkMark}>{on ? '✓' : ''}</Text></View>
+                <Avatar name={p.name} index={i} size={32} />
+                <Text style={[s.trTitle, { flex: 1 }, !on && { color: '#9ca3af' }]}>{p.name}</Text>
+              </Pressable>
+              {byAmount && on && (
+                <TextInput style={[s.input, st.share]} placeholder="0,00" keyboardType="decimal-pad" value={amounts[p.id] ?? ''}
+                  onChangeText={(v) => setAmounts((cur) => ({ ...cur, [p.id]: v }))} accessibilityLabel={`${p.name} payı`} />
+              )}
+            </View>
           );
         })}
       </View>
@@ -161,4 +187,6 @@ const st = StyleSheet.create({
   check: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   checkOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   checkMark: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  share: { width: 110, textAlign: 'right', paddingVertical: 8 },
+  pick: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' },
 });

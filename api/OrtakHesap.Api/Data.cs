@@ -64,6 +64,7 @@ public class ExpenseParticipant
     public Guid ExpenseId { get; set; }
     public Guid PersonId { get; set; }
     public int Pos { get; set; }
+    public long? ShareCents { get; set; } // tutarla bölmede bu kişinin payı; null = eşit bölüşüm
 }
 
 public class InviteCode

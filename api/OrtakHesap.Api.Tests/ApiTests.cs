@@ -256,6 +256,26 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Expense_can_be_split_by_amounts()
+    {
+        var a = await User("Ayşe");
+        var g = await NewGroup(a);
+        var ayse = FirstPerson(await Group(a, g));
+        var bora = (await Json(await a.PostAsJsonAsync($"/groups/{g}/people", new { name = "Bora" }))).GetProperty("id").GetString();
+        object Req(long[]? shares) => new { title = "Kira", amountCents = 30000, payerId = ayse, participantIds = new[] { ayse, bora }, kind = "expense", method = "card", category = "bills", shares };
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync($"/groups/{g}/expenses", Req([20000, 5000]))).StatusCode); // toplam tutmuyor
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync($"/groups/{g}/expenses", Req([30000]))).StatusCode); // kişi sayısı tutmuyor
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync($"/groups/{g}/expenses", Req([40000, -10000]))).StatusCode); // eksi pay
+        var id = (await Json(await a.PostAsJsonAsync($"/groups/{g}/expenses", Req([20000, 10000])))).GetProperty("id").GetString();
+        var e = (await Group(a, g)).GetProperty("expenses")[0];
+        Assert.Equal("[20000,10000]", e.GetProperty("shares").GetRawText());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/groups/{g}/expenses/{id}", Req(null))).StatusCode); // eşit bölmeye dön
+        Assert.Equal(JsonValueKind.Null, (await Group(a, g)).GetProperty("expenses")[0].GetProperty("shares").ValueKind);
+    }
+
+    [Fact]
     public async Task Export_csv_is_excel_friendly_and_injection_safe()
     {
         var a = await User("Ayşe");

@@ -3,7 +3,7 @@ import { Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-nati
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { deleteExpense, disputeExpense, receiptDataUrl, resolveDispute } from '../../src/api';
 import { useData } from '../../src/useData';
-import { formatCents, splitCents } from '../../src/domain/settle';
+import { formatCents, sharesOf } from '../../src/domain/settle';
 import { Avatar, Button, CATEGORY, CategoryIcon, METHOD_LABEL, confirm, notify, paidBy, s, timeOf } from '../../src/ui';
 
 export default function ExpenseDetail() {
@@ -20,7 +20,7 @@ export default function ExpenseDetail() {
   if (!e) return <Text style={[s.content, s.muted]}>Harcama bulunamadı.</Text>;
 
   const nameOf = (pid: string) => people.find((p) => p.id === pid)?.name ?? '?';
-  const shares = splitCents(e.amountCents, e.participantIds);
+  const shares = sharesOf(e);
   const excluded = people.filter((p) => !shares.has(p.id));
 
   const onDelete = () =>
@@ -100,7 +100,7 @@ export default function ExpenseDetail() {
         ))}
       </View>
 
-      <Text style={s.section}>{settlement ? 'Alan' : `Paylar · ${shares.size} kişi eşit`}</Text>
+      <Text style={s.section}>{settlement ? 'Alan' : `Paylar · ${shares.size} kişi${e.shares ? ', tutarla' : ' eşit'}`}</Text>
       <View style={[s.card, s.table]}>
         {[...shares].map(([pid, cents], i) => (
           <View key={pid} style={[s.tr, i > 0 && s.trBorder]}>

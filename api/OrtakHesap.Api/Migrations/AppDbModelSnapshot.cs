@@ -120,6 +120,9 @@ namespace OrtakHesap.Api.Migrations
                     b.Property<int>("Pos")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("ShareCents")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("ExpenseId", "PersonId");
 
                     b.HasIndex("PersonId");
