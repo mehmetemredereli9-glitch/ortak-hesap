@@ -4,8 +4,8 @@ import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { addExpense } from '../src/db';
 import { useData } from '../src/useData';
-import { parseAmount, type PaymentMethod } from '../src/domain/settle';
-import { Button, Chip, METHOD_LABEL, notify, s } from '../src/ui';
+import { parseAmount, type Category, type PaymentMethod } from '../src/domain/settle';
+import { Button, CATEGORY, Chip, METHOD_LABEL, notify, s } from '../src/ui';
 
 export default function AddExpense() {
   const [{ people }] = useData();
@@ -13,6 +13,7 @@ export default function AddExpense() {
   const [amount, setAmount] = useState('');
   const [payerId, setPayerId] = useState(people[0]?.id ?? '');
   const [method, setMethod] = useState<PaymentMethod>('card');
+  const [category, setCategory] = useState<Category>('market');
   const [participants, setParticipants] = useState<string[]>(people.map((p) => p.id));
   const [receipt, setReceipt] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -40,7 +41,7 @@ export default function AddExpense() {
     try {
       // Sıra kişi listesindeki sırayla aynı tutulur; kalan kuruşun kime düşeceği böylece sabit kalır.
       const ordered = people.map((p) => p.id).filter((id) => participants.includes(id));
-      await addExpense({ title, amountCents: cents, payerId, participantIds: ordered, kind: 'expense', method }, receipt);
+      await addExpense({ title, amountCents: cents, payerId, participantIds: ordered, kind: 'expense', method, category }, receipt);
       router.back();
     } catch (err) {
       setSaving(false);
@@ -52,6 +53,13 @@ export default function AddExpense() {
     <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <TextInput style={s.input} placeholder="Açıklama (ör. Market)" value={title} onChangeText={setTitle} />
       <TextInput style={s.input} placeholder="Tutar (₺)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+
+      <Text style={s.section}>Kategori</Text>
+      <View style={s.wrap}>
+        {(Object.keys(CATEGORY) as Category[]).map((c) => (
+          <Chip key={c} label={`${CATEGORY[c].icon} ${CATEGORY[c].label}`} selected={category === c} onPress={() => setCategory(c)} />
+        ))}
+      </View>
 
       <Text style={s.section}>Ödeyen</Text>
       <View style={s.wrap}>

@@ -1,5 +1,15 @@
 import { Alert, Platform, Pressable, StyleSheet, Text } from 'react-native';
-import { formatCents, type PaymentMethod } from './domain/settle';
+import { formatCents, type Category, type PaymentMethod } from './domain/settle';
+
+export const CATEGORY: Record<Category, { label: string; icon: string; color: string }> = {
+  market: { label: 'Market', icon: '🛒', color: '#0f766e' },
+  food: { label: 'Yemek', icon: '🍽️', color: '#ea580c' },
+  bills: { label: 'Fatura', icon: '💡', color: '#2563eb' },
+  rent: { label: 'Kira', icon: '🏠', color: '#7c3aed' },
+  transport: { label: 'Ulaşım', icon: '🚕', color: '#ca8a04' },
+  fun: { label: 'Eğlence', icon: '🎉', color: '#db2777' },
+  other: { label: 'Diğer', icon: '📦', color: '#6b7280' },
+};
 
 // Her <Text> tek string alır: tarayıcı çevirisi metin düğümlerini değiştirince React çökmesin (insertBefore hatası).
 export const signed = (cents: number) => (cents > 0 ? '+' : '') + formatCents(cents);

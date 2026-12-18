@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { addExpense, addPerson } from '../src/db';
 import { useData } from '../src/useData';
 import { formatCents, settle, summarize, type Transfer } from '../src/domain/settle';
-import { Button, METHOD_LABEL, balanceColor, confirm, notify, s, signed } from '../src/ui';
+import { Button, CATEGORY, METHOD_LABEL, balanceColor, confirm, notify, s, signed } from '../src/ui';
 
 // shortcut: ScrollView tüm listeyi çizer; yüzlerce harcamada FlatList'e geçilecek.
 export default function Home() {
@@ -28,7 +28,7 @@ export default function Home() {
 
   const onPaid = (t: Transfer) =>
     confirm('Ödendi olarak işaretle', `${nameOf(t.from)} → ${nameOf(t.to)} ${formatCents(t.amount)}`, 'Ödendi', async () => {
-      await addExpense({ title: 'Ödeme', amountCents: t.amount, payerId: t.from, participantIds: [t.to], kind: 'settlement', method: 'transfer' }, null);
+      await addExpense({ title: 'Ödeme', amountCents: t.amount, payerId: t.from, participantIds: [t.to], kind: 'settlement', method: 'transfer', category: 'other' }, null);
       reload();
     });
 
@@ -68,7 +68,7 @@ export default function Home() {
       {expenses.map((e) => (
         <Pressable key={e.id} style={s.card} onPress={() => router.push(`/expense/${e.id}`)} accessibilityRole="button">
           <View style={s.row}>
-            <Text style={s.title}>{e.kind === 'settlement' ? `Ödeme: ${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])}` : e.title}</Text>
+            <Text style={s.title}>{e.kind === 'settlement' ? `Ödeme: ${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])}` : `${CATEGORY[e.category].icon} ${e.title}`}</Text>
             <Text style={s.amount}>{formatCents(e.amountCents)}</Text>
           </View>
           <Text style={s.muted}>

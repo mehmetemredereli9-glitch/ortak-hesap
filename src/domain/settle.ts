@@ -2,7 +2,9 @@
 
 export type Person = { id: string; name: string };
 export type PaymentMethod = 'card' | 'cash' | 'transfer';
+export type Category = 'market' | 'food' | 'bills' | 'rent' | 'transport' | 'fun' | 'other';
 export type Expense = {
+  category: Category;
   id: string;
   title: string;
   amountCents: number;

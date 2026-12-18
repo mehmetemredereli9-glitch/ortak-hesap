@@ -3,7 +3,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { deleteExpense } from '../../src/db';
 import { useData } from '../../src/useData';
 import { formatCents, splitCents } from '../../src/domain/settle';
-import { Button, METHOD_LABEL, confirm, s } from '../../src/ui';
+import { Button, CATEGORY, METHOD_LABEL, confirm, s } from '../../src/ui';
 
 export default function ExpenseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -29,7 +29,7 @@ export default function ExpenseDetail() {
           <Text style={s.title}>{`${nameOf(e.payerId)} ödedi`}</Text>
           <Text style={s.amount}>{formatCents(e.amountCents)}</Text>
         </View>
-        <Text style={s.muted}>{`${METHOD_LABEL[e.method]} · ${new Date(e.date).toLocaleString('tr-TR')}`}</Text>
+        <Text style={s.muted}>{`${CATEGORY[e.category].icon} ${CATEGORY[e.category].label} · ${METHOD_LABEL[e.method]} · ${new Date(e.date).toLocaleString('tr-TR')}`}</Text>
       </View>
 
       <Text style={s.section}>{e.kind === 'settlement' ? 'Alan' : 'Paylar'}</Text>

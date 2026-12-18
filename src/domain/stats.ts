@@ -1,0 +1,70 @@
+// Haftalık/aylık istatistik. Yalnız gerçek harcamalar sayılır; "Ödendi" kayıtları (settlement) harcama değildir.
+import type { Category, Expense, PaymentMethod } from './settle';
+
+export type Period = 'week' | 'month';
+
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const mon = (d: Date) => MONTHS[d.getMonth()].slice(0, 3);
+
+// Yerel saatle dönem başı; hafta pazartesi başlar.
+export function startOf(d: Date, p: Period): Date {
+  return p === 'month'
+    ? new Date(d.getFullYear(), d.getMonth(), 1)
+    : new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+}
+
+export function shift(d: Date, p: Period, n: number): Date {
+  return p === 'month'
+    ? new Date(d.getFullYear(), d.getMonth() + n, 1)
+    : new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * n);
+}
+
+const inPeriod = (e: Expense, p: Period, start: Date) =>
+  e.kind === 'expense' && startOf(new Date(e.date), p).getTime() === start.getTime();
+
+// Son `count` dönem, eskiden yeniye; sonuncusu içinde bulunulan dönem.
+export function periodTotals(expenses: Expense[], p: Period, count: number, now = new Date()) {
+  const current = startOf(now, p);
+  return Array.from({ length: count }, (_, i) => {
+    const start = shift(current, p, i - count + 1);
+    const total = expenses.filter((e) => inPeriod(e, p, start)).reduce((sum, e) => sum + e.amountCents, 0);
+    return { start, total };
+  });
+}
+
+const desc = <K>(m: Map<K, number>) => [...m].sort((a, b) => b[1] - a[1]);
+const add = <K>(m: Map<K, number>, k: K, v: number) => m.set(k, (m.get(k) ?? 0) + v);
+
+export function breakdown(expenses: Expense[], p: Period, start: Date) {
+  const list = expenses.filter((e) => inPeriod(e, p, start));
+  const byCategory = new Map<Category, number>();
+  const byPayer = new Map<string, number>();
+  const byMethod = new Map<PaymentMethod, number>();
+  let biggest: Expense | null = null;
+  for (const e of list) {
+    add(byCategory, e.category, e.amountCents);
+    add(byPayer, e.payerId, e.amountCents);
+    add(byMethod, e.method, e.amountCents);
+    if (!biggest || e.amountCents > biggest.amountCents) biggest = e;
+  }
+  return {
+    total: list.reduce((sum, e) => sum + e.amountCents, 0),
+    count: list.length,
+    biggest,
+    byCategory: desc(byCategory),
+    byPayer: desc(byPayer),
+    byMethod: desc(byMethod),
+  };
+}
+
+export function periodLabel(start: Date, p: Period, short = false): string {
+  if (p === 'month') return short ? mon(start) : `${MONTHS[start.getMonth()]} ${start.getFullYear()}`;
+  if (short) return `${start.getDate()} ${mon(start)}`;
+  const end = shift(start, 'week', 1);
+  end.setDate(end.getDate() - 1);
+  return `${start.getDate()} ${mon(start)} – ${end.getDate()} ${mon(end)}`;
+}
+
+// Yüzde değişim; önceki dönem 0 ise anlamsız olduğu için null.
+export const changePercent = (current: number, previous: number) =>
+  previous > 0 ? Math.round(((current - previous) / previous) * 100) : null;

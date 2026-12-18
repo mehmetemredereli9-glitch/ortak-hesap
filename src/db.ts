@@ -1,6 +1,6 @@
 import { openDatabaseSync } from 'expo-sqlite';
 import * as FileSystem from 'expo-file-system/legacy';
-import type { Expense, PaymentMethod, Person } from './domain/settle';
+import type { Category, Expense, PaymentMethod, Person } from './domain/settle';
 
 const db = openDatabaseSync('ortakhesap.db');
 db.execSync(`
@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS expenses (
   kind TEXT NOT NULL CHECK (kind IN ('expense', 'settlement')),
   method TEXT NOT NULL,
   date TEXT NOT NULL,
-  receipt_uri TEXT
+  receipt_uri TEXT,
+  category TEXT NOT NULL DEFAULT 'other'
 );
 CREATE TABLE IF NOT EXISTS expense_participants (
   expense_id TEXT NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
@@ -22,11 +23,15 @@ CREATE TABLE IF NOT EXISTS expense_participants (
   pos INTEGER NOT NULL,
   PRIMARY KEY (expense_id, person_id)
 );`);
+// Göç: kategori alanı sonradan eklendi; eski kurulumlardaki harcamalar "Diğer" olur.
+if (!db.getAllSync<{ name: string }>('PRAGMA table_info(expenses)').some((c) => c.name === 'category')) {
+  db.execSync("ALTER TABLE expenses ADD COLUMN category TEXT NOT NULL DEFAULT 'other'");
+}
 
 // shortcut: zaman+rastgele id tek cihazda yeterli; Faz 2 senkronunda UUID'ye geçilecek.
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
-type ExpenseRow = { id: string; title: string; amount_cents: number; payer_id: string; kind: Expense['kind']; method: PaymentMethod; date: string; receipt_uri: string | null };
+type ExpenseRow = { id: string; title: string; amount_cents: number; payer_id: string; kind: Expense['kind']; method: PaymentMethod; date: string; receipt_uri: string | null; category: Category };
 
 export type Data = { people: Person[]; expenses: Expense[] };
 
@@ -38,7 +43,7 @@ export function load(): Data {
   for (const p of parts) byExpense.set(p.expense_id, [...(byExpense.get(p.expense_id) ?? []), p.person_id]);
   const expenses = rows.map((r) => ({
     id: r.id, title: r.title, amountCents: r.amount_cents, payerId: r.payer_id, kind: r.kind,
-    method: r.method, date: r.date, receiptUri: r.receipt_uri, participantIds: byExpense.get(r.id) ?? [],
+    method: r.method, date: r.date, receiptUri: r.receipt_uri, category: r.category, participantIds: byExpense.get(r.id) ?? [],
   }));
   return { people, expenses };
 }
@@ -64,8 +69,8 @@ export async function addExpense(e: Omit<Expense, 'id' | 'date' | 'receiptUri'>,
   }
   db.withTransactionSync(() => {
     db.runSync(
-      'INSERT INTO expenses (id, title, amount_cents, payer_id, kind, method, date, receipt_uri) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      id, e.title.trim(), e.amountCents, e.payerId, e.kind, e.method, new Date().toISOString(), receiptUri,
+      'INSERT INTO expenses (id, title, amount_cents, payer_id, kind, method, date, receipt_uri, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      id, e.title.trim(), e.amountCents, e.payerId, e.kind, e.method, new Date().toISOString(), receiptUri, e.category,
     );
     e.participantIds.forEach((pid, pos) =>
       db.runSync('INSERT INTO expense_participants (expense_id, person_id, pos) VALUES (?, ?, ?)', id, pid, pos));

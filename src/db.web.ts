@@ -10,7 +10,12 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 export function load(): Data {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as Data;
+    if (raw) {
+      const d = JSON.parse(raw) as Data;
+      // Göç: kategori alanı sonradan eklendi.
+      d.expenses = d.expenses.map((e) => ({ ...e, category: e.category ?? 'other' }));
+      return d;
+    }
   } catch {
     // Bozuk veri: boş başla, eski kaydı ezmemek için yazma yapılmaz.
   }

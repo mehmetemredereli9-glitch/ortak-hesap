@@ -8,7 +8,7 @@ const people = [
   { id: 'can', name: 'Can' },
 ];
 const e = (id: string, amountCents: number, payerId: string, participantIds: string[], kind: Expense['kind'] = 'expense'): Expense => ({
-  id, title: id, amountCents, payerId, participantIds, kind, method: 'card', date: '2026-12-18', receiptUri: null,
+  id, title: id, amountCents, payerId, participantIds, kind, method: 'card', date: '2026-12-18', receiptUri: null, category: 'other',
 });
 const expenses = [
   e('market', 30000, 'ali', ['ali', 'ayse', 'can']),
