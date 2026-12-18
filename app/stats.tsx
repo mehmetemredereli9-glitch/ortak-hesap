@@ -4,10 +4,9 @@ import { router } from 'expo-router';
 import { useData } from '../src/useData';
 import { formatCents } from '../src/domain/settle';
 import { breakdown, changePercent, periodLabel, periodTotals, type Period } from '../src/domain/stats';
-import { CATEGORY, METHOD_LABEL, colors, dayLabel, paidBy, s, timeOf } from '../src/ui';
+import { Avatar, CATEGORY, CategoryIcon, METHOD_LABEL, avatarColor, colors, dayLabel, paidBy, s, timeOf } from '../src/ui';
 
 const COUNT: Record<Period, number> = { week: 8, month: 6 };
-const AVATAR = ['#0f766e', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#ca8a04'];
 const CHART_HEIGHT = 140;
 
 // Yüzde, toplam 0 iken bölme hatası vermesin.
@@ -32,7 +31,9 @@ export default function Stats() {
   const max = Math.max(...totals.map((t) => t.total), 1);
   const change = previous ? changePercent(current.total, previous.total) : null;
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '?';
-  const colorOf = (id: string) => AVATAR[Math.max(people.findIndex((p) => p.id === id), 0) % AVATAR.length];
+  const indexOf = (id: string) => people.findIndex((p) => p.id === id);
+  const avg = b.count > 0 ? Math.round(b.total / b.count) : 0;
+  const perHead = people.length > 0 ? Math.round(b.total / people.length) : 0;
   const unit = period === 'month' ? 'aya' : 'haftaya';
 
   const switchPeriod = (p: Period) => {
@@ -51,30 +52,50 @@ export default function Stats() {
         ))}
       </View>
 
-      <View style={[s.card, st.hero]}>
-        <Text style={st.heroLabel}>{periodLabel(current.start, period)}</Text>
-        <Text style={st.heroTotal}>{formatCents(current.total)}</Text>
+      <View style={s.hero}>
         <View style={s.row}>
-          <Text style={s.muted}>{`${b.count} harcama`}</Text>
+          <Text style={s.heroLabel}>{periodLabel(current.start, period)}</Text>
           {change !== null && (
             <View style={[st.badge, { backgroundColor: change > 0 ? '#fee2e2' : '#dcfce7' }]}>
               <Text style={[st.badgeText, { color: change > 0 ? colors.minus : colors.plus }]}>
-                {`${change > 0 ? '▲' : change < 0 ? '▼' : '•'} %${Math.abs(change)} önceki ${unit} göre`}
+                {`${change > 0 ? '▲' : change < 0 ? '▼' : '•'} %${Math.abs(change)}`}
               </Text>
             </View>
           )}
         </View>
+        <Text style={s.heroValue}>{formatCents(current.total)}</Text>
+        <Text style={[s.heroStatLabel, { fontSize: 13 }]}>{change === null ? 'Toplam harcama' : `Önceki ${unit} göre ${change > 0 ? 'fazla' : change < 0 ? 'az' : 'aynı'}`}</Text>
+        <View style={s.heroStats}>
+          <View style={s.heroStat}>
+            <Text style={s.heroStatLabel}>Harcama</Text>
+            <Text style={s.heroStatValue}>{`${b.count} adet`}</Text>
+          </View>
+          <View style={s.heroDivider} />
+          <View style={s.heroStat}>
+            <Text style={s.heroStatLabel}>Ortalama</Text>
+            <Text style={s.heroStatValue}>{formatCents(avg)}</Text>
+          </View>
+          <View style={s.heroDivider} />
+          <View style={s.heroStat}>
+            <Text style={s.heroStatLabel}>Kişi başı</Text>
+            <Text style={s.heroStatValue}>{formatCents(perHead)}</Text>
+          </View>
+        </View>
       </View>
 
       <View style={s.card}>
-        <Text style={st.cardTitle}>{period === 'month' ? 'Son 6 ay' : 'Son 8 hafta'}</Text>
+        <View style={[s.row, { marginBottom: 8 }]}>
+          <Text style={st.cardTitle}>{period === 'month' ? 'Son 6 ay' : 'Son 8 hafta'}</Text>
+          <Text style={s.trSub}>Bir döneme dokun</Text>
+        </View>
         <View style={st.chart}>
           {totals.map((t, i) => {
             const on = i === selected;
             return (
               <Pressable key={t.start.getTime()} style={st.column} onPress={() => setSelected(i)}
                 accessibilityRole="button" accessibilityLabel={`${periodLabel(t.start, period)}: ${formatCents(t.total)}`}>
-                <View style={[st.bar, { height: Math.max((t.total / max) * CHART_HEIGHT, 3), backgroundColor: on ? colors.primary : '#cbe5e1' }]} />
+                <Text style={[st.barValue, !on && { opacity: 0 }]} numberOfLines={1}>{formatCents(t.total).replace(/,\d+/, '')}</Text>
+                <View style={[st.bar, { height: Math.max((t.total / max) * CHART_HEIGHT, 4), backgroundColor: on ? colors.primary : '#d5ebe8' }]} />
                 <Text style={[st.barLabel, on && { color: colors.primary, fontWeight: '700' }]}>{periodLabel(t.start, period, true)}</Text>
               </Pressable>
             );
@@ -90,60 +111,71 @@ export default function Stats() {
         </View>
       ) : (
         <>
-          <View style={s.card}>
-            <Text style={st.cardTitle}>Kategoriler</Text>
-            {b.byCategory.map(([c, cents]) => (
-              <View key={c} style={st.item}>
-                <View style={s.row}>
-                  <View style={st.itemLeft}>
-                    <View style={[st.icon, { backgroundColor: CATEGORY[c].color + '1a' }]}><Text>{CATEGORY[c].icon}</Text></View>
-                    <Text style={st.itemName}>{CATEGORY[c].label}</Text>
+          <Text style={s.section}>Kategoriler</Text>
+          <View style={[s.card, s.table]}>
+            {b.byCategory.map(([c, cents], i) => (
+              <View key={c} style={[s.tr, i > 0 && s.trBorder]}>
+                <CategoryIcon category={c} />
+                <View style={{ flex: 1, gap: 6 }}>
+                  <View style={s.row}>
+                    <Text style={s.trTitle}>{CATEGORY[c].label}</Text>
+                    <Text style={s.trAmount}>{formatCents(cents)}</Text>
                   </View>
-                  <Text style={st.itemValue}>{formatCents(cents)}</Text>
-                  <Text style={st.itemPct}>{`%${pct(cents, b.total)}`}</Text>
+                  <View style={s.row}>
+                    <View style={{ flex: 1 }}><Bar ratio={cents / b.total} color={CATEGORY[c].color} /></View>
+                    <Text style={st.itemPct}>{`%${pct(cents, b.total)}`}</Text>
+                  </View>
                 </View>
-                <Bar ratio={cents / b.total} color={CATEGORY[c].color} />
               </View>
             ))}
           </View>
 
-          <View style={s.card}>
-            <Text style={st.cardTitle}>Kim ödedi</Text>
-            {b.byPayer.map(([id, cents]) => (
-              <View key={id} style={st.item}>
-                <View style={s.row}>
-                  <View style={st.itemLeft}>
-                    <View style={[st.avatar, { backgroundColor: colorOf(id) }]}>
-                      <Text style={st.avatarText}>{nameOf(id).charAt(0).toLocaleUpperCase('tr')}</Text>
-                    </View>
-                    <Text style={st.itemName}>{nameOf(id)}</Text>
+          <Text style={s.section}>Kim ödedi</Text>
+          <View style={[s.card, s.table]}>
+            {b.byPayer.map(([id, cents], i) => (
+              <View key={id} style={[s.tr, i > 0 && s.trBorder]}>
+                <Avatar name={nameOf(id)} index={indexOf(id)} />
+                <View style={{ flex: 1, gap: 6 }}>
+                  <View style={s.row}>
+                    <Text style={s.trTitle}>{nameOf(id)}</Text>
+                    <Text style={s.trAmount}>{formatCents(cents)}</Text>
                   </View>
-                  <Text style={st.itemValue}>{formatCents(cents)}</Text>
-                  <Text style={st.itemPct}>{`%${pct(cents, b.total)}`}</Text>
+                  <View style={s.row}>
+                    <View style={{ flex: 1 }}><Bar ratio={cents / b.total} color={avatarColor(indexOf(id))} /></View>
+                    <Text style={st.itemPct}>{`%${pct(cents, b.total)}`}</Text>
+                  </View>
                 </View>
-                <Bar ratio={cents / b.total} color={colorOf(id)} />
               </View>
             ))}
           </View>
 
+          <Text style={s.section}>Ödeme yöntemi</Text>
           <View style={st.tiles}>
             {b.byMethod.map(([m, cents]) => (
               <View key={m} style={[s.card, st.tile]}>
-                <Text style={s.muted}>{METHOD_LABEL[m]}</Text>
-                <Text style={s.amount}>{formatCents(cents)}</Text>
+                <Text style={st.tileIcon}>{METHOD_LABEL[m].split(' ')[0]}</Text>
+                <Text style={s.trSub}>{METHOD_LABEL[m].split(' ')[1]}</Text>
+                <Text style={s.trAmount}>{formatCents(cents)}</Text>
+                <Text style={[s.trSub, { color: colors.primary, fontWeight: '700' }]}>{`%${pct(cents, b.total)}`}</Text>
               </View>
             ))}
           </View>
 
           {b.biggest && (
-            <Pressable style={s.card} onPress={() => router.push(`/expense/${b.biggest!.id}`)} accessibilityRole="button">
-              <Text style={st.cardTitle}>En büyük harcama</Text>
-              <View style={s.row}>
-                <Text style={s.title}>{`${CATEGORY[b.biggest.category].icon} ${b.biggest.title}`}</Text>
-                <Text style={s.amount}>{formatCents(b.biggest.amountCents)}</Text>
-              </View>
-              <Text style={s.muted}>{`${paidBy(nameOf(b.biggest.payerId), b.biggest.method)} · ${dayLabel(b.biggest.date)} ${timeOf(b.biggest.date)}`}</Text>
-            </Pressable>
+            <>
+              <Text style={s.section}>En büyük harcama</Text>
+              <Pressable style={({ pressed }) => [s.card, s.table, pressed && s.pressed]} onPress={() => router.push(`/expense/${b.biggest!.id}`)} accessibilityRole="button">
+                <View style={s.tr}>
+                  <CategoryIcon category={b.biggest.category} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.trTitle} numberOfLines={1}>{b.biggest.title}</Text>
+                    <Text style={s.trSub} numberOfLines={1}>{paidBy(nameOf(b.biggest.payerId), b.biggest.method)}</Text>
+                    <Text style={s.trSub}>{`🕒 ${dayLabel(b.biggest.date)} ${timeOf(b.biggest.date)}`}</Text>
+                  </View>
+                  <Text style={s.trAmount}>{formatCents(b.biggest.amountCents)}</Text>
+                </View>
+              </Pressable>
+            </>
           )}
         </>
       )}
@@ -152,33 +184,25 @@ export default function Stats() {
 }
 
 const st = StyleSheet.create({
-  segment: { flexDirection: 'row', backgroundColor: colors.border, borderRadius: 10, padding: 3 },
-  segmentItem: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
+  segment: { flexDirection: 'row', backgroundColor: colors.border, borderRadius: 12, padding: 3 },
+  segmentItem: { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
   segmentOn: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   segmentText: { fontSize: 14, fontWeight: '600', color: colors.muted },
   segmentTextOn: { color: '#111827' },
-  hero: { gap: 6, paddingVertical: 18 },
-  heroLabel: { fontSize: 14, fontWeight: '600', color: colors.muted },
-  heroTotal: { fontSize: 34, fontWeight: '800', color: '#111827', letterSpacing: -0.5 },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { fontSize: 12, fontWeight: '700' },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: '#111827', marginBottom: 8 },
-  chart: { flexDirection: 'row', alignItems: 'flex-end', height: CHART_HEIGHT + 28, gap: 6 },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: '#111827' },
+  chart: { flexDirection: 'row', alignItems: 'flex-end', height: CHART_HEIGHT + 46, gap: 6 },
   column: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 6, height: '100%' },
-  bar: { width: '70%', borderRadius: 6 },
+  bar: { width: '72%', borderRadius: 8 },
+  barValue: { fontSize: 10.5, fontWeight: '700', color: colors.primary },
   barLabel: { fontSize: 11, color: colors.muted },
-  item: { gap: 6, paddingVertical: 6 },
-  itemLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-  icon: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#fff', fontWeight: '700' },
-  itemName: { fontSize: 15, fontWeight: '600', color: '#111827' },
-  itemValue: { fontSize: 15, fontWeight: '700', color: '#111827' },
-  itemPct: { fontSize: 13, color: colors.muted, width: 44, textAlign: 'right' },
-  track: { height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' },
+  itemPct: { fontSize: 12, color: colors.muted, width: 38, textAlign: 'right' },
+  track: { height: 6, borderRadius: 3, backgroundColor: '#f1f5f9', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3 },
-  tiles: { flexDirection: 'row', gap: 12 },
-  tile: { flex: 1 },
+  tiles: { flexDirection: 'row', gap: 10 },
+  tile: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 14 },
+  tileIcon: { fontSize: 22 },
   empty: { alignItems: 'center', paddingVertical: 28, gap: 6 },
   emptyIcon: { fontSize: 32 },
 });
