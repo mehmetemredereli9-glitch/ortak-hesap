@@ -229,7 +229,21 @@ static async Task AddDemoHistory(AppDb db, Guid userId)
 {
     var groupId = await db.Members.Where(m => m.UserId == userId).Select(m => m.GroupId).FirstAsync();
     var now = DateTime.UtcNow;
-    if (await db.Expenses.AnyAsync(e => e.GroupId == groupId && e.Date < now.AddDays(-40))) return;
+    if (!await db.Expenses.AnyAsync(e => e.GroupId == groupId && e.Date < now.AddDays(-40)))
+        await AddDemoPast(db, groupId, now);
+    // Değişiklik geçmişi boş görünmesin: demo harcamaları, demo kullanıcısı eklemiş gibi kaydedilir.
+    if (!await db.Activities.AnyAsync(a => a.GroupId == groupId))
+    {
+        var group = await db.Groups.FindAsync(groupId);
+        var list = await db.Expenses.Where(e => e.GroupId == groupId).Select(e => new { e.Kind, e.Title, e.AmountCents, e.Date }).ToListAsync();
+        db.Activities.Add(new Activity { GroupId = groupId, UserId = userId, Kind = "group_created", Title = group!.Name, At = list.Min(e => e.Date).AddDays(-1) });
+        db.Activities.AddRange(list.Select(e => new Activity { GroupId = groupId, UserId = userId, Kind = "expense_added", Title = e.Title, AmountCents = e.AmountCents, At = e.Date }));
+        await db.SaveChangesAsync();
+    }
+}
+
+static async Task AddDemoPast(AppDb db, Guid groupId, DateTime now)
+{
     var p = await db.People.Where(x => x.GroupId == groupId).OrderBy(x => x.CreatedAt).ToListAsync();
     if (p.Count < 3) return;
     var (me, ayse, bora) = (p[0], p[1], p[2]);
@@ -282,6 +296,7 @@ app.MapPost("/groups", async (NameReq r, ClaimsPrincipal u, AppDb db) =>
     group.Members.Add(new GroupMember { UserId = user.Id });
     db.Groups.Add(group);
     db.People.Add(new Person { GroupId = group.Id, UserId = user.Id, Name = user.Name });
+    Log(db, group.Id, user.Id, "group_created", group.Name);
     await db.SaveChangesAsync();
     return Results.Ok(new { group.Id, group.Name });
 }).RequireAuthorization();
@@ -295,7 +310,10 @@ app.MapPost("/groups/join", async (CodeReq r, ClaimsPrincipal u, AppDb db) =>
     var user = await db.Users.FindAsync(UserId(u));
     if (user is null) return Results.Unauthorized();
     if (!await db.Members.AnyAsync(m => m.GroupId == invite.GroupId && m.UserId == user.Id))
+    {
         db.Members.Add(new GroupMember { GroupId = invite.GroupId, UserId = user.Id });
+        Log(db, invite.GroupId, user.Id, "member_joined");
+    }
     if (!await db.People.AnyAsync(p => p.GroupId == invite.GroupId && p.UserId == user.Id))
         db.People.Add(new Person { GroupId = invite.GroupId, UserId = user.Id, Name = user.Name });
     await db.SaveChangesAsync();
@@ -331,7 +349,7 @@ grp.MapGet("", async (Guid groupId, AppDb db) =>
 });
 
 // Grubun bir geçerli kodu olur; tekrar istenince aynısı döner. renew=true eskisini iptal edip yenisini üretir (kod sızdıysa).
-grp.MapPost("/invite", async (Guid groupId, bool? renew, AppDb db) =>
+grp.MapPost("/invite", async (Guid groupId, bool? renew, ClaimsPrincipal u, AppDb db) =>
 {
     var now = DateTime.UtcNow;
     var invite = renew == true ? null : await db.Invites.FirstOrDefaultAsync(i => i.GroupId == groupId && i.ExpiresAt > now);
@@ -341,6 +359,7 @@ grp.MapPost("/invite", async (Guid groupId, bool? renew, AppDb db) =>
         // 31 harf/rakam, 10 hane ≈ 50 bit: tahmin edilemez. Karışan 0/O, 1/I/L yok. 7 gün geçerli.
         invite = new InviteCode { GroupId = groupId, Code = RandomNumberGenerator.GetString("ABCDEFGHJKMNPQRSTUVWXYZ23456789", 10), ExpiresAt = now.AddDays(7) };
         db.Invites.Add(invite);
+        if (renew == true) Log(db, groupId, UserId(u), "invite_renewed");
         await db.SaveChangesAsync();
     }
     return Results.Ok(new { code = invite.Code, expiresAt = DateTime.SpecifyKind(invite.ExpiresAt, DateTimeKind.Utc) });
@@ -348,7 +367,7 @@ grp.MapPost("/invite", async (Guid groupId, bool? renew, AppDb db) =>
 
 // ---- Kişiler ----
 
-grp.MapPost("/people", async (Guid groupId, NameReq r, AppDb db) =>
+grp.MapPost("/people", async (Guid groupId, NameReq r, ClaimsPrincipal u, AppDb db) =>
 {
     var name = r.Name?.Trim() ?? "";
     if (name.Length is 0 or > 50) return Error("İsim girin");
@@ -357,11 +376,12 @@ grp.MapPost("/people", async (Guid groupId, NameReq r, AppDb db) =>
     if (names.Any(n => string.Compare(n, name, tr, System.Globalization.CompareOptions.IgnoreCase) == 0)) return Error("Bu isim zaten var", 409);
     var person = new Person { GroupId = groupId, Name = name };
     db.People.Add(person);
+    Log(db, groupId, UserId(u), "person_added", person.Name);
     await db.SaveChangesAsync();
     return Results.Ok(new { person.Id, person.Name });
 });
 
-grp.MapDelete("/people/{id:guid}", async (Guid groupId, Guid id, AppDb db) =>
+grp.MapDelete("/people/{id:guid}", async (Guid groupId, Guid id, ClaimsPrincipal u, AppDb db) =>
 {
     var person = await db.People.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
     if (person is null) return Results.NotFound();
@@ -369,13 +389,14 @@ grp.MapDelete("/people/{id:guid}", async (Guid groupId, Guid id, AppDb db) =>
     if (await db.Expenses.AnyAsync(e => e.PayerId == id) || await db.Participants.AnyAsync(p => p.PersonId == id))
         return Error("Kişinin harcaması var", 409);
     db.People.Remove(person);
+    Log(db, groupId, UserId(u), "person_deleted", person.Name);
     await db.SaveChangesAsync();
     return Results.NoContent();
 });
 
 // ---- Harcamalar ----
 
-grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, AppDb db) =>
+grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, ClaimsPrincipal u, AppDb db) =>
 {
     var title = r.Title?.Trim() ?? "";
     var ids = r.ParticipantIds ?? [];
@@ -393,15 +414,30 @@ grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, AppDb db) =>
         Participants = ids.Select((id, pos) => new ExpenseParticipant { PersonId = id, Pos = pos }).ToList(),
     };
     db.Expenses.Add(e);
+    Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_added" : "expense_added", e.Title, e.AmountCents);
     await db.SaveChangesAsync();
     return Results.Ok(new { e.Id });
 });
 
-grp.MapDelete("/expenses/{id:guid}", async (Guid groupId, Guid id, AppDb db) =>
+grp.MapDelete("/expenses/{id:guid}", async (Guid groupId, Guid id, ClaimsPrincipal u, AppDb db) =>
 {
-    var n = await db.Expenses.Where(e => e.Id == id && e.GroupId == groupId).ExecuteDeleteAsync();
-    return n == 0 ? Results.NotFound() : Results.NoContent();
+    var e = await db.Expenses.Include(x => x.Participants).FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
+    if (e is null) return Results.NotFound();
+    db.Expenses.Remove(e);
+    Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_deleted" : "expense_deleted", e.Title, e.AmountCents);
+    await db.SaveChangesAsync();
+    return Results.NoContent();
 });
+
+// ---- Değişiklik geçmişi ----
+
+grp.MapGet("/activity", async (Guid groupId, AppDb db) =>
+    await (from a in db.Activities
+           where a.GroupId == groupId
+           orderby a.At descending
+           join usr in db.Users on a.UserId equals usr.Id
+           select new { a.Id, a.Kind, At = DateTime.SpecifyKind(a.At, DateTimeKind.Utc), a.UserId, Actor = usr.Name, a.Title, a.AmountCents })
+        .Take(200).ToListAsync()); // shortcut: son 200 kayıt, sayfalama yok; uzun geçmişte sayfalı uç noktaya geçilecek
 
 // ---- Fiş ----
 
@@ -432,6 +468,9 @@ grp.MapGet("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpResp
 });
 
 app.Run();
+
+static void Log(AppDb db, Guid groupId, Guid userId, string kind, string? title = null, long? cents = null) =>
+    db.Activities.Add(new Activity { GroupId = groupId, UserId = userId, Kind = kind, Title = title, AmountCents = cents });
 
 // Content-Type istemcinin beyanı; dosyanın ilk baytları gerçekten o resim türü mü?
 static bool MatchesType(byte[] b, string type) => type switch

@@ -68,6 +68,18 @@ public class InviteCode
     public DateTime ExpiresAt { get; set; }
 }
 
+// Değişiklik geçmişi: grupta kim neyi ne zaman ekledi/sildi. Title ve AmountCents o anki kopyadır; kayıt silinse de geçmişte kalır.
+public class Activity
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid GroupId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTime At { get; set; } = DateTime.UtcNow;
+    public required string Kind { get; set; }
+    public string? Title { get; set; }
+    public long? AmountCents { get; set; }
+}
+
 public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
@@ -77,6 +89,7 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<ExpenseParticipant> Participants => Set<ExpenseParticipant>();
     public DbSet<InviteCode> Invites => Set<InviteCode>();
+    public DbSet<Activity> Activities => Set<Activity>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -92,5 +105,8 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
         b.Entity<ExpenseParticipant>().HasOne<Person>().WithMany().HasForeignKey(p => p.PersonId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<InviteCode>().HasKey(i => i.Code);
         b.Entity<InviteCode>().HasOne<Group>().WithMany().HasForeignKey(i => i.GroupId);
+        b.Entity<Activity>().HasOne<Group>().WithMany().HasForeignKey(a => a.GroupId);
+        b.Entity<Activity>().HasOne<User>().WithMany().HasForeignKey(a => a.UserId);
+        b.Entity<Activity>().HasIndex(a => new { a.GroupId, a.At });
     }
 }

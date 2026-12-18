@@ -227,6 +227,25 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Activity_log_records_changes_and_is_members_only()
+    {
+        var a = await User("Ayşe");
+        var g = await NewGroup(a);
+        var me = FirstPerson(await Group(a, g));
+        var veli = await AddPerson(a, g, "Veli");
+        var e = (await Json(await AddExpense(a, g, me, [me, veli], 12345))).GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/groups/{g}/expenses/{e}")).StatusCode);
+
+        var log = (await Json(await a.GetAsync($"/groups/{g}/activity"))).EnumerateArray().ToList();
+        Assert.Equal(["expense_deleted", "expense_added", "person_added", "group_created"], log.Select(x => x.GetProperty("kind").GetString()));
+        Assert.Equal("Market", log[0].GetProperty("title").GetString()); // silinen kaydın adı ve tutarı geçmişte kalır
+        Assert.Equal(12345, log[0].GetProperty("amountCents").GetInt64());
+        Assert.Equal("Ayşe", log[0].GetProperty("actor").GetString());
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await User()).GetAsync($"/groups/{g}/activity")).StatusCode);
+    }
+
+    [Fact]
     public async Task Receipt_upload_and_get()
     {
         var a = await User();

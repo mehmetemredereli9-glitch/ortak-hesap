@@ -89,6 +89,9 @@ export const createGroup = (name: string) => request<GroupInfo>('/groups', 'POST
 export const joinGroup = (code: string) => request<GroupInfo>('/groups/join', 'POST', { code });
 export const inviteCode = (renew = false) => request<{ code: string; expiresAt: string }>(`${g()}/invite${renew ? '?renew=true' : ''}`, 'POST');
 
+export type Activity = { id: string; kind: string; at: string; userId: string; actor: string; title: string | null; amountCents: number | null };
+export const activity = () => request<Activity[]>(`${g()}/activity`);
+
 type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
 
 export async function load(groupId: string): Promise<Data> {

@@ -164,6 +164,17 @@ function GroupHome() {
         </View>
       </View>
 
+      <Pressable style={({ pressed }) => [s.card, s.table, pressed && s.pressed]} onPress={() => router.push('/activity')} accessibilityRole="button">
+        <View style={s.tr}>
+          <Text style={{ fontSize: 20 }}>🕘</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={s.trTitle}>Değişiklik geçmişi</Text>
+            <Text style={s.trSub}>Kim neyi ne zaman ekledi veya sildi</Text>
+          </View>
+          <Text style={{ fontSize: 22, color: '#9ca3af' }}>›</Text>
+        </View>
+      </Pressable>
+
       {days.length > 0 && <Text style={s.section}>Harcamalar</Text>}
       {days.map((d) => (
         <View key={d.label} style={{ gap: 6 }}>
