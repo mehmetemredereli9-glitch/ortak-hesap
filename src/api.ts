@@ -1,0 +1,114 @@
+import { router } from 'expo-router';
+import type { Category, Expense, PaymentMethod, Person } from './domain/settle';
+import { read, write } from './storage';
+import { receiptBlob } from './receipt';
+
+// Telefonda localhost telefonun kendisidir: .env.local içinde EXPO_PUBLIC_API_URL=http://<bilgisayar IP>:5200 verin.
+const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5200';
+const TOKEN = 'ortakhesap.token';
+const GROUP = 'ortakhesap.group';
+
+export type Member = Person & { userId: string | null };
+export type Data = { name: string; people: Member[]; expenses: Expense[] };
+export type GroupInfo = { id: string; name: string };
+
+export const session = { token: read(TOKEN), groupId: read(GROUP) };
+
+export function setGroup(id: string | null) {
+  session.groupId = id;
+  write(GROUP, id);
+}
+
+function setToken(token: string | null) {
+  session.token = token;
+  write(TOKEN, token);
+  if (!token) setGroup(null);
+}
+
+export function logout() {
+  setToken(null);
+  router.replace('/login');
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (session.token) headers.Authorization = `Bearer ${session.token}`;
+  if (body !== undefined && !(body instanceof Blob)) headers['Content-Type'] = 'application/json';
+  if (body instanceof Blob) headers['Content-Type'] = 'image/jpeg';
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, { method, headers, body: body instanceof Blob ? body : body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError('Sunucuya ulaşılamadı', 0);
+  }
+  // Süresi dolmuş veya geçersiz token: girişe dön.
+  if (res.status === 401 && session.token) logout();
+  if (!res.ok) {
+    const err = await res.json().catch(() => null);
+    throw new ApiError(err?.error ?? `Sunucu hatası (${res.status})`, res.status);
+  }
+  return (res.status === 204 ? undefined : path.endsWith('/receipt') ? res.blob() : res.json()) as T;
+}
+
+const g = () => `/groups/${session.groupId}`;
+
+export async function register(email: string, password: string, name: string) {
+  setToken((await request<{ token: string }>('/auth/register', 'POST', { email, password, name })).token);
+}
+
+export async function login(email: string, password: string) {
+  setToken((await request<{ token: string }>('/auth/login', 'POST', { email, password })).token);
+}
+
+export const me = () => request<{ email: string; name: string }>('/me');
+export const groups = () => request<GroupInfo[]>('/groups');
+export const createGroup = (name: string) => request<GroupInfo>('/groups', 'POST', { name });
+export const joinGroup = (code: string) => request<GroupInfo>('/groups/join', 'POST', { code });
+export const inviteCode = async () => (await request<{ code: string }>(`${g()}/invite`, 'POST')).code;
+
+type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
+
+export async function load(groupId: string): Promise<Data> {
+  const d = await request<{ name: string; people: Member[]; expenses: ExpenseDto[] }>(`/groups/${groupId}`);
+  // receiptUri: fişin API yolu; görüntü receiptDataUrl ile token'lı çekilir.
+  const expenses = d.expenses.map(({ hasReceipt, ...e }) => ({ ...e, receiptUri: hasReceipt ? `/groups/${groupId}/expenses/${e.id}/receipt` : null }));
+  return { name: d.name, people: d.people, expenses };
+}
+
+export const addPerson = (name: string) => request(`${g()}/people`, 'POST', { name: name.trim() });
+export const deletePerson = (id: string) => request(`${g()}/people/${id}`, 'DELETE');
+
+export async function addExpense(
+  e: { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category },
+  receiptTempUri: string | null,
+): Promise<string | null> {
+  const { id } = await request<{ id: string }>(`${g()}/expenses`, 'POST', { ...e, title: e.title.trim() });
+  if (receiptTempUri) {
+    try {
+      await request(`${g()}/expenses/${id}/receipt`, 'PUT', await receiptBlob(receiptTempUri));
+    } catch (err) {
+      // Harcama zaten kaydedildi; hata fırlatılırsa kullanıcı tekrar kaydedip çift kayıt açar.
+      return `Harcama kaydedildi ama fiş yüklenemedi: ${(err as Error).message}`;
+    }
+  }
+  return null;
+}
+
+export const deleteExpense = (e: Expense) => request(`${g()}/expenses/${e.id}`, 'DELETE');
+
+// <Image> Authorization başlığı gönderemez (web'de hiç); fiş token'la çekilip data URL'e çevrilir.
+export async function receiptDataUrl(path: string): Promise<string> {
+  const blob = await request<Blob>(path);
+  return new Promise((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result as string);
+    r.onerror = () => fail(r.error);
+    r.readAsDataURL(blob);
+  });
+}

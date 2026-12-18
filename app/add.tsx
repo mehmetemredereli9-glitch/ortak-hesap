@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { addExpense } from '../src/db';
+import { addExpense } from '../src/api';
 import { useData } from '../src/useData';
 import { parseAmount, type Category, type PaymentMethod } from '../src/domain/settle';
 import { Button, CATEGORY, Chip, METHOD_LABEL, notify, s } from '../src/ui';
@@ -44,11 +44,12 @@ export default function AddExpense() {
     try {
       // Sıra kişi listesindeki sırayla aynı tutulur; kalan kuruşun kime düşeceği böylece sabit kalır.
       const ordered = people.map((p) => p.id).filter((id) => participants.includes(id));
-      await addExpense({ title, amountCents: cents, payerId, participantIds: ordered, kind: 'expense', method, category }, receipt);
+      const warning = await addExpense({ title, amountCents: cents, payerId, participantIds: ordered, kind: 'expense', method, category }, receipt);
+      if (warning) notify(warning);
       router.back();
     } catch (err) {
       setSaving(false);
-      notify('Kaydedilemedi', String(err));
+      notify('Kaydedilemedi', (err as Error).message);
     }
   };
 

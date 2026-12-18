@@ -1,18 +1,35 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
-import { addExpense, addPerson } from '../src/db';
+import { Platform, Pressable, RefreshControl, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { Redirect, Stack, router } from 'expo-router';
+import { addExpense, addPerson, inviteCode, session } from '../src/api';
 import { useData } from '../src/useData';
 import { formatCents, settle, summarize, type Transfer } from '../src/domain/settle';
 import { Button, CATEGORY, METHOD_LABEL, balanceColor, confirm, notify, s, signed } from '../src/ui';
 
-// shortcut: ScrollView tüm listeyi çizer; yüzlerce harcamada FlatList'e geçilecek.
 export default function Home() {
-  const [{ people, expenses }, reload] = useData();
+  if (!session.token) return <Redirect href="/login" />;
+  if (!session.groupId) return <Redirect href="/groups" />;
+  return <GroupHome />;
+}
+
+// shortcut: ScrollView tüm listeyi çizer; yüzlerce harcamada FlatList'e geçilecek.
+function GroupHome() {
+  const [{ name: groupName, people, expenses }, reload] = useData();
   const [name, setName] = useState('');
+  const [code, setCode] = useState<string | null>(null);
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '?';
   const summary = summarize(people, expenses);
   const transfers = settle(summary);
+
+  // Hata gösterip yeniden yükler; sunucu reddederse (ör. isim var) ekran yine güncel kalır.
+  const act = async (fn: () => Promise<unknown>, fail: string) => {
+    try {
+      await fn();
+    } catch (e) {
+      notify(fail, (e as Error).message);
+    }
+    reload();
+  };
 
   const onAddPerson = () => {
     const n = name.trim();
@@ -21,19 +38,38 @@ export default function Home() {
       notify('Bu isim zaten var');
       return;
     }
-    addPerson(n);
     setName('');
-    reload();
+    act(() => addPerson(n), 'Kişi eklenemedi');
   };
 
   const onPaid = (t: Transfer) =>
-    confirm('Ödendi olarak işaretle', `${nameOf(t.from)} → ${nameOf(t.to)} ${formatCents(t.amount)}`, 'Ödendi', async () => {
-      await addExpense({ title: 'Ödeme', amountCents: t.amount, payerId: t.from, participantIds: [t.to], kind: 'settlement', method: 'transfer', category: 'other' }, null);
-      reload();
-    });
+    confirm('Ödendi olarak işaretle', `${nameOf(t.from)} → ${nameOf(t.to)} ${formatCents(t.amount)}`, 'Ödendi', () =>
+      act(() => addExpense({ title: 'Ödeme', amountCents: t.amount, payerId: t.from, participantIds: [t.to], kind: 'settlement', method: 'transfer', category: 'other' }, null), 'Kaydedilemedi'));
+
+  const onInvite = async () => {
+    try {
+      setCode(await inviteCode());
+    } catch (e) {
+      notify('Davet kodu alınamadı', (e as Error).message);
+    }
+  };
+
+  // Web'de Share çoğu masaüstü tarayıcıda yok; kod ekranda seçilebilir duruyor.
+  const onShare = () => Share.share({ message: `Ortak Hesap'ta "${groupName}" grubuna katıl. Davet kodu: ${code}` }).catch(() => {});
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
+      <Stack.Screen options={{ title: groupName || 'Ortak Hesap' }} />
+      {code ? (
+        <View style={[s.card, s.row]}>
+          <Text style={[s.title, { flex: 1 }]} selectable>{`Davet kodu: ${code}`}</Text>
+          {Platform.OS !== 'web' && <Button title="Paylaş" onPress={onShare} />}
+        </View>
+      ) : (
+        <Button title="Arkadaş davet et" onPress={onInvite} />
+      )}
+
       <Text style={s.section}>Kişiler</Text>
       <View style={s.row}>
         <TextInput style={[s.input, { flex: 1 }]} placeholder="İsim ekle" value={name} onChangeText={setName} onSubmitEditing={onAddPerson} returnKeyType="done" />

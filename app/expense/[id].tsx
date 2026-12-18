@@ -1,14 +1,20 @@
+import { useEffect, useState } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { deleteExpense } from '../../src/db';
+import { deleteExpense, receiptDataUrl } from '../../src/api';
 import { useData } from '../../src/useData';
 import { formatCents, splitCents } from '../../src/domain/settle';
-import { Button, CATEGORY, METHOD_LABEL, confirm, s } from '../../src/ui';
+import { Button, CATEGORY, METHOD_LABEL, confirm, notify, s } from '../../src/ui';
 
 export default function ExpenseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [{ people, expenses }] = useData();
   const e = expenses.find((x) => x.id === id);
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const path = e?.receiptUri;
+  useEffect(() => {
+    if (path) receiptDataUrl(path).then(setReceipt).catch(() => {});
+  }, [path]);
   if (!e) return <Text style={[s.content, s.muted]}>Harcama bulunamadı.</Text>;
 
   const nameOf = (pid: string) => people.find((p) => p.id === pid)?.name ?? '?';
@@ -17,8 +23,12 @@ export default function ExpenseDetail() {
 
   const onDelete = () =>
     confirm('Silinsin mi?', 'Bu kayıt ve fişi kalıcı olarak silinir.', 'Sil', async () => {
-      await deleteExpense(e);
-      router.back();
+      try {
+        await deleteExpense(e);
+        router.back();
+      } catch (err) {
+        notify('Silinemedi', (err as Error).message);
+      }
     }, true);
 
   return (
@@ -43,10 +53,10 @@ export default function ExpenseDetail() {
         {excluded.length > 0 && <Text style={s.muted}>{`Dahil değil: ${excluded.map((p) => p.name).join(', ')}`}</Text>}
       </View>
 
-      {e.receiptUri && (
+      {path && (
         <>
           <Text style={s.section}>Fiş</Text>
-          <Image source={{ uri: e.receiptUri }} style={s.receipt} resizeMode="contain" accessibilityLabel="Fiş fotoğrafı" />
+          <Image source={receipt ? { uri: receipt } : undefined} style={s.receipt} resizeMode="contain" accessibilityLabel="Fiş fotoğrafı" />
         </>
       )}
 

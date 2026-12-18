@@ -5,16 +5,22 @@ import { colors } from '../src/ui';
 // Bir ekran çökerse beyaz sayfa yerine hata ve "yeniden dene" gösterilir.
 export { ErrorBoundary } from 'expo-router';
 
-const StatsButton = () => (
-  <Pressable onPress={() => router.push('/stats')} accessibilityRole="button" accessibilityLabel="İstatistik" hitSlop={10} style={{ paddingHorizontal: 12 }}>
-    <Text style={{ color: colors.primary, fontSize: 16, fontWeight: '600' }}>📊 İstatistik</Text>
+const HeaderLink = ({ label, to }: { label: string; to: '/stats' | '/groups' }) => (
+  <Pressable onPress={() => router.push(to)} accessibilityRole="button" accessibilityLabel={label} hitSlop={10} style={{ paddingHorizontal: 12 }}>
+    <Text style={{ color: colors.primary, fontSize: 16, fontWeight: '600' }}>{label}</Text>
   </Pressable>
 );
 
 export default function Layout() {
   return (
     <Stack screenOptions={{ headerTintColor: colors.primary }}>
-      <Stack.Screen name="index" options={{ title: 'Ortak Hesap', headerRight: StatsButton }} />
+      <Stack.Screen name="index" options={{
+        title: 'Ortak Hesap',
+        headerLeft: () => <HeaderLink label="👥 Gruplar" to="/groups" />,
+        headerRight: () => <HeaderLink label="📊 İstatistik" to="/stats" />,
+      }} />
+      <Stack.Screen name="login" options={{ title: 'Ortak Hesap' }} />
+      <Stack.Screen name="groups" options={{ title: 'Gruplar' }} />
       <Stack.Screen name="add" options={{ title: 'Yeni harcama', presentation: 'modal' }} />
       <Stack.Screen name="stats" options={{ title: 'İstatistik' }} />
       <Stack.Screen name="person/[id]" options={{ title: 'Kişi' }} />

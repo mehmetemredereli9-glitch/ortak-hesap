@@ -22,14 +22,14 @@
     },
     "plugins": [
       "expo-router",
-      "expo-sqlite",
       [
         "expo-image-picker",
         {
           "cameraPermission": "Fiş fotoğrafı çekmek için kamera izni gerekir.",
           "photosPermission": "Fiş fotoğrafı seçmek için galeri izni gerekir."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "scheme": "ortakhesap"
   }

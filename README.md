@@ -2,7 +2,7 @@
 
 Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması. Harcamaları girin; uygulama kimin ne ödediğini, payına ne düştüğünü ve kimin kime ne kadar ödemesi gerektiğini gösterir. Android ve iOS (Expo / React Native, TypeScript).
 
-## Özellikler (Faz 1)
+## Özellikler
 
 - Kişi ekleme; harcamada geçen kişi silinemez.
 - Harcama: açıklama, tutar, ödeyen, ödeme yöntemi (Kart / Nakit / Havale), kimler arasında eşit bölüneceği, fiş fotoğrafı (kamera veya galeri).
@@ -10,9 +10,37 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 - **Kişi detayı:** bakiyenin harcama harcama dökümü.
 - **Harcama detayı:** kim ne kadar pay aldı, dahil olmayanlar, fiş.
 - **Hesaplaşma:** en az transferle kim kime ne ödeyecek; "Ödendi" ile kapatılır.
-- Veriler telefonda SQLite'ta durur, internet gerekmez.
+- **Hesap ve gruplar (Faz 2a):** e-posta + şifreyle giriş, birden çok grup, davet koduyla katılma. Veriler kendi API'mizde (`api/`) durur; uygulama internet ister.
 
 ## Çalıştırma
+
+Önce API, sonra uygulama çalışmalı.
+
+### API (bilgisayarda)
+
+.NET 10 SDK gerekir. İlk seferde JWT imza anahtarını user-secrets'a yazın (kodda ve repoda yok):
+
+```powershell
+cd api/OrtakHesap.Api
+dotnet user-secrets set "Jwt:Key" ([Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48)))
+```
+
+Sonra:
+
+```powershell
+cd api/OrtakHesap.Api
+dotnet run
+```
+
+API `http://localhost:5200` adresinde açılır (aynı ağdaki telefonlar için `0.0.0.0:5200`). Veritabanı `api/OrtakHesap.Api/ortakhesap.db` (SQLite), ilk açılışta kendiliğinden oluşur. Windows Güvenlik Duvarı izin sorarsa telefondan erişim için özel ağa izin verin.
+
+Uygulama varsayılan olarak `http://localhost:5200`'e bağlanır; bu yalnız aynı bilgisayardaki tarayıcıda çalışır. Telefonda (Expo Go veya telefon tarayıcısı) proje kökünde `.env.local` dosyası açıp bilgisayarın yerel IP'sini yazın, sonra `npx expo start`'ı yeniden başlatın:
+
+```
+EXPO_PUBLIC_API_URL=http://192.168.1.x:5200
+```
+
+### Uygulama
 
 1. Telefona **Expo Go** uygulamasını kurun (Play Store / App Store).
 2. Proje klasöründe:
@@ -24,7 +52,7 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 
 ### Web (tarayıcıda)
 
-`npx expo start` çalışırken bilgisayarda `http://localhost:8081` adresinden açılır. Aynı Wi-Fi'daki bir telefonda bilgisayarın yerel IP adresiyle açılır (ör. `http://192.168.1.x:8081`). Web sürümünde veri tarayıcının `localStorage`'ında durur.
+`npx expo start` çalışırken bilgisayarda `http://localhost:8081` adresinden açılır. Aynı Wi-Fi'daki bir telefonda bilgisayarın yerel IP adresiyle açılır (ör. `http://192.168.1.x:8081`). Web sürümünde giriş token'ı tarayıcının `localStorage`'ında, telefonda `expo-secure-store`'da durur.
 
 iPhone'da tarayıcıdan kamera (fiş çekme) yalnız `https` ile açılır; `http://192.168...` adresinde siyah ekran gelir. Geçici bir https linki için:
 
@@ -34,11 +62,14 @@ npx expo start --tunnel ngrok
 
 Çıkan `https://...exp.direct` adresini telefonda açın. Link, komut çalıştığı sürece açıktır ve linki bilen herkes erişebilir; işiniz bitince kapatın.
 
+Not: https sayfası `http://` API'ye istek atamaz (karışık içerik); tünelle kamerayı denemek için API'nin de https adresi olmalı. Bu henüz kurulmadı.
+
 ## Test
 
 ```powershell
 npm test          # hesap mantığı (node:test)
 npm run typecheck # TypeScript
+cd api; dotnet test # API entegrasyon testleri (xUnit + WebApplicationFactory)
 ```
 
 ## Mimari
@@ -50,9 +81,14 @@ app/                 ekranlar (expo-router, dosya tabanlı)
   person/[id].tsx    kişi detayı
   expense/[id].tsx   harcama detayı
 src/domain/settle.ts saf hesap mantığı: bölüşüm, bakiye, hesaplaşma (UI/DB'den bağımsız)
-src/db.ts            SQLite şeması ve sorgular, fişlerin kalıcı klasöre kopyalanması (telefon)
-src/db.web.ts        aynı fonksiyonlar, localStorage ile (web)
-src/useData.ts       ekran öne gelince veriyi yeniden okuyan hook
+  login.tsx          giriş / kayıt
+  groups.tsx         grup listesi, grup oluşturma, davet koduyla katılma
+src/api.ts           API istemcisi, token ve seçili grup
+src/storage(.web).ts token deposu: telefonda expo-secure-store, web'de localStorage
+src/receipt(.web).ts fişi yüklemeye hazırlar (web'de 1280 px JPEG'e küçültür)
+api/OrtakHesap.Api   ASP.NET Core minimal API, EF Core (geliştirmede SQLite), JWT
+api/OrtakHesap.Api.Tests  entegrasyon testleri
+src/useData.ts       ekran öne gelince seçili grubun verisini sunucudan çeken hook
 src/ui.tsx           ortak bileşenler ve stiller
 ```
 
@@ -62,8 +98,12 @@ Tasarım kararları:
 - **Bakiye saklanmaz, her seferinde harcamalardan hesaplanır.** Bu yüzden ekranlar arasında tutarsızlık çıkmaz.
 - **"Ödendi" bir ödeme kaydıdır** (`kind = 'settlement'`). Borçlu ödeyen, alacaklı tek katılımcı olur; bakiyeyi kapatır ama "ödedi / payı" toplamlarını şişirmez.
 - **Hesaplaşma açgözlü eşleştirmeyle yapılır:** en çok borçlu en çok alacaklıya öder, en fazla n−1 transfer çıkar. Her zaman en az transfer sayısını garanti etmez, ama küçük gruplarda pratikte yeterlidir.
+- **Yetki sunucuda:** `/groups/{id}` altındaki her uç nokta kullanıcının o grubun üyesi olduğunu kontrol eder, değilse 403. Ödeyen ve katılımcıların aynı grubun kişileri olduğu da sunucuda doğrulanır.
+- **Kişi ≠ kullanıcı:** grupta kayıtlı olmayan arkadaşlar isim olarak eklenebilir; gruba katılan kullanıcı için kendiliğinden bir kişi açılır. Grup üyesinin kişisi ve harcamada geçen kişi silinemez.
+- **Davet kodu** 10 haneli, rastgele (`RandomNumberGenerator`); gruba bir kod düşer ve süresiz geçerlidir.
 
 ## Yol haritası
 
-- **Faz 2:** ASP.NET Core API + PostgreSQL, giriş, birden çok grup, davet linki, offline-first senkron, grup onayı ve itiraz, değişiklik geçmişi.
+- **Faz 2a (bitti):** ASP.NET Core API, giriş, birden çok grup, davet kodu.
+- **Faz 2 (kalan):** PostgreSQL ve yayın, offline-first senkron, grup onayı ve itiraz, değişiklik geçmişi.
 - **Faz 3:** fiş OCR (tutar karşılaştırma, kalem kalem bölme), realtime, bildirimler, karanlık mod, TR/EN, Play Store yayını.

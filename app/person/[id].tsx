@@ -1,6 +1,6 @@
 import { ScrollView, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { deletePerson } from '../../src/db';
+import { deletePerson } from '../../src/api';
 import { useData } from '../../src/useData';
 import { formatCents, ledger, summarize, type LedgerRow } from '../../src/domain/settle';
 import { Button, balanceColor, notify, s, signed } from '../../src/ui';
@@ -22,12 +22,12 @@ export default function PersonDetail() {
     return `payı ${formatCents(share)} (ödeyen ${nameOf(e.payerId)})`;
   };
 
-  const onDelete = () => {
+  const onDelete = async () => {
     try {
-      deletePerson(person.id);
+      await deletePerson(person.id);
       router.back();
-    } catch {
-      notify('Silinemez', 'Bu kişinin harcaması var.');
+    } catch (e) {
+      notify('Silinemez', (e as Error).message);
     }
   };
 
@@ -53,7 +53,7 @@ export default function PersonDetail() {
         </View>
       ))}
 
-      {rows.length === 0 && <Button title="Kişiyi sil" danger onPress={onDelete} />}
+      {rows.length === 0 && !person.userId && <Button title="Kişiyi sil" danger onPress={onDelete} />}
     </ScrollView>
   );
 }
