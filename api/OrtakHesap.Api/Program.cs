@@ -174,14 +174,22 @@ if (app.Configuration.GetValue("Demo:Enabled", false))
     {
         // E-posta alanı geçersiz bir değer: kayıt formuyla bu hesap hiç açılamaz, şifreyle de girilemez.
         const string DemoEmail = "demo";
+        const string DemoName = "Deniz (sen)"; // ekranda "Deniz (sen) ödedi" okunur
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == DemoEmail);
+        if (user is not null && user.Name != DemoName)
+        {
+            // Eski adla açılmış demo hesabını yeni ada taşı.
+            user.Name = DemoName;
+            await db.People.Where(p => p.UserId == user.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Name, DemoName));
+            await db.SaveChangesAsync();
+        }
         if (user is null)
         {
-            user = new User { Email = DemoEmail, Name = "Demo" };
+            user = new User { Email = DemoEmail, Name = DemoName };
             user.PasswordHash = hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
             var group = new Group { Name = "Demo Ev" };
             group.Members.Add(new GroupMember { UserId = user.Id });
-            Person me = new() { GroupId = group.Id, UserId = user.Id, Name = "Demo" },
+            Person me = new() { GroupId = group.Id, UserId = user.Id, Name = DemoName },
                 ayse = new() { GroupId = group.Id, Name = "Ayşe", CreatedAt = me.CreatedAt.AddSeconds(1) },
                 bora = new() { GroupId = group.Id, Name = "Bora", CreatedAt = me.CreatedAt.AddSeconds(2) };
             Expense Sample(string title, long cents, Person payer, string method, string category, int daysAgo, params Person[] who) => new()
