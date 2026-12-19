@@ -43,7 +43,7 @@ function AddExpenseScreen() {
       setPayerId(editing.payerId);
       setMethod(editing.method);
       setCategory(editing.category);
-      setParticipants(editing.participantIds);
+      setParticipants(editing.participantIds.filter((pid) => people.some((p) => p.id === pid))); // gönderilemeyen kayıttaki kişi silinmiş olabilir
       if (editing.shares) {
         setByAmount(true);
         setAmounts(Object.fromEntries(editing.participantIds.map((pid, i) => [pid, (editing.shares![i] / 100).toFixed(2).replace('.', ',')])));
@@ -68,6 +68,7 @@ function AddExpenseScreen() {
     if (id && !editing) return notify('Bu kayıt bulunamadı', 'Başka bir üye silmiş olabilir.');
     if (!title.trim()) return notify('Açıklama girin');
     if (cents === null) return notify('Geçerli bir tutar girin', 'Örnek: 300 veya 1.250,75');
+    if (!people.some((p) => p.id === payerId)) return notify('Kimin ödediğini seçin');
     if (participants.length === 0) return notify('En az bir kişi seçin');
     if (byAmount && (shares === null || remaining !== 0))
       return notify('Kişi başı tutarlar toplamı tutmuyor', remaining ? `${remaining > 0 ? 'Dağıtılmamış' : 'Fazla'}: ${formatCents(Math.abs(remaining))}` : 'Her kişi için geçerli bir tutar girin');
@@ -115,7 +116,7 @@ function AddExpenseScreen() {
           <TextInput style={st.amount} placeholder="0,00" accessibilityLabel="Tutar (TL)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholderTextColor="#868e9b" />
         </View>
         <Text style={s.label}>Açıklama</Text>
-        <TextInput style={s.input} placeholder="ör. Market alışverişi" accessibilityLabel="Açıklama" value={title} onChangeText={setTitle} />
+        <TextInput style={s.input} placeholder="ör. Market alışverişi" accessibilityLabel="Açıklama" maxLength={100} value={title} onChangeText={setTitle} />
         <Text style={s.label}>Tarih</Text>
         <DateField day={day} onChange={setDay} />
       </View>

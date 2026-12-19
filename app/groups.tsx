@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { changePassword, createGroup, deleteAccount, groups as fetchGroups, isDemo, joinGroup, joinPeople, logout, me, pendingCount, saveInvite, savedInvite, session, setGroup, type GroupInfo } from '../src/api';
+import { changeEmail, changePassword, createGroup, deleteAccount, groups as fetchGroups, isDemo, joinGroup, joinPeople, logout, me, pendingCount, saveInvite, savedInvite, session, setGroup, type GroupInfo } from '../src/api';
 import type { Person } from '../src/domain/settle';
 import { Avatar, Button, colors, confirm, notify, s } from '../src/ui';
 
@@ -11,6 +11,7 @@ export default function Groups() {
   const [name, setName] = useState('');
   const { code: linkCode } = useLocalSearchParams<{ code?: string }>(); // davet bağlantısı
   const [code, setCode] = useState(() => linkCode ?? savedInvite() ?? '');
+  const [busy, setBusy] = useState(false); // iki kez basınca iki grup açılmasın
   const [candidates, setCandidates] = useState<Person[]>([]); // "Hangisi sensin?"
   useEffect(() => {
     if (session.token) saveInvite(null); // alana yazıldı, bir daha gerekmez
@@ -33,12 +34,15 @@ export default function Groups() {
 
   // Boş dönerse grup henüz açılmaz (önce kişi seçilecek).
   const run = async (action: () => Promise<GroupInfo | void>, fail: string) => {
+    setBusy(true);
     try {
       const g = await action();
       if (g) open(g);
     } catch (e) {
       setCandidates([]);
       notify(fail, (e as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
   const join = async () => {
@@ -49,7 +53,7 @@ export default function Groups() {
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-      {list.length > 0 && <Text style={s.section}>{`Gruplarım · ${list.length}`}</Text>}
+      {list.length > 0 && <Text style={s.section} accessibilityRole="header">{`Gruplarım · ${list.length}`}</Text>}
       {list.length > 0 && (
         <View style={[s.card, s.table]}>
           {list.map((g, i) => {
@@ -69,8 +73,8 @@ export default function Groups() {
         <Text style={s.trTitle}>➕ Yeni grup kur</Text>
         <Text style={s.trSub}>Ev, tatil, iş yemeği… Kurduktan sonra davet kodunu arkadaşlarına gönder.</Text>
         <View style={s.row}>
-          <TextInput style={[s.input, { flex: 1 }]} placeholder="Grup adı (ör. Ev)" accessibilityLabel="Yeni grubun adı" value={name} onChangeText={setName} />
-          <Button title="Oluştur" onPress={() => run(() => createGroup(name), 'Grup oluşturulamadı')} disabled={!name.trim()} />
+          <TextInput style={[s.input, { flex: 1 }]} placeholder="Grup adı (ör. Ev)" accessibilityLabel="Yeni grubun adı" maxLength={50} value={name} onChangeText={setName} />
+          <Button title="Oluştur" onPress={() => run(() => createGroup(name), 'Grup oluşturulamadı')} disabled={busy || !name.trim()} />
         </View>
       </View>
 
@@ -79,19 +83,20 @@ export default function Groups() {
         <Text style={s.trSub}>Arkadaşının gönderdiği 10 haneli kodu yaz.</Text>
         <View style={s.row}>
           <TextInput style={[s.input, { flex: 1, letterSpacing: 2 }]} placeholder="ABCD123456" accessibilityLabel="Davet kodu" value={code} onChangeText={(v) => { setCode(v); setCandidates([]); }} autoCapitalize="characters" />
-          <Button title="Katıl" onPress={() => run(join, 'Katılınamadı')} disabled={!code.trim()} />
+          <Button title="Katıl" onPress={() => run(join, 'Katılınamadı')} disabled={busy || !code.trim()} />
         </View>
         {candidates.length > 0 && (
           <View style={{ gap: 8 }}>
             <Text style={s.label}>Grupta hangisi sensin?</Text>
             <Text style={s.trSub}>Adın zaten eklendiyse seç; önceki harcamaların sana bağlanır.</Text>
-            {candidates.map((p) => <Button key={p.id} small secondary title={p.name} onPress={() => run(() => joinGroup(code, p.id), 'Katılınamadı')} />)}
-            <Button small title="Hiçbiri, yeni kişi olarak katıl" onPress={() => run(() => joinGroup(code), 'Katılınamadı')} />
+            {candidates.map((p) => <Button key={p.id} small secondary title={p.name} disabled={busy}
+              onPress={() => confirm(`${p.name} sen misin?`, `${p.name} adına yazılmış harcamalar ve borçlar senin olur.`, 'Evet, benim', () => run(() => joinGroup(code, p.id), 'Katılınamadı'))} />)}
+            <Button small title="Hiçbiri, yeni kişi olarak katıl" disabled={busy} onPress={() => run(() => joinGroup(code), 'Katılınamadı')} />
           </View>
         )}
       </View>
 
-      <Text style={s.section}>Hesap</Text>
+      <Text style={s.section} accessibilityRole="header">Hesap</Text>
       <View style={[s.card, s.table]}>
         <View style={s.tr}>
           <Text style={[s.muted, { flex: 1 }]}>Giriş yapılan</Text>
@@ -103,18 +108,18 @@ export default function Groups() {
       </View>
 
       {/* Demo hesabının şifresi yok, 24 saat sonra kendiliğinden silinir. */}
-      {!isDemo() && <AccountSecurity />}
+      {!isDemo() && <AccountSecurity onEmail={setEmail} />}
     </ScrollView>
   );
 }
 
 // Şifre değiştirme ve hesap silme; ikisi de mevcut şifreyi ister.
-function AccountSecurity() {
-  const [mode, setMode] = useState<'password' | 'delete' | null>(null);
+function AccountSecurity({ onEmail }: { onEmail: (email: string) => void }) {
+  const [mode, setMode] = useState<'password' | 'email' | 'delete' | null>(null);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [busy, setBusy] = useState(false);
-  const toggle = (m: 'password' | 'delete') => {
+  const toggle = (m: 'password' | 'email' | 'delete') => {
     setMode(mode === m ? null : m);
     setCurrent('');
     setNext('');
@@ -133,6 +138,20 @@ function AccountSecurity() {
     }
   };
 
+  const saveEmail = async () => {
+    setBusy(true);
+    try {
+      await changeEmail(next, current);
+      onEmail(next.trim().toLowerCase());
+      toggle('email');
+      notify('E-posta değişti', 'Bundan sonra bu adresle giriş yap.');
+    } catch (e) {
+      notify('E-posta değiştirilemedi', (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const remove = () =>
     confirm('Hesap silinsin mi?', 'Hesabın ve e-postan silinir, geri getirilemez. Gruplardaki kişi adın ve harcamalar diğer üyeler için kalır.', 'Hesabı sil', async () => {
       setBusy(true);
@@ -146,7 +165,7 @@ function AccountSecurity() {
 
   return (
     <>
-      <Text style={s.section}>Güvenlik</Text>
+      <Text style={s.section} accessibilityRole="header">Güvenlik</Text>
       <View style={[s.card, s.table]}>
         <Pressable style={({ pressed }) => [s.tr, pressed && s.pressed]} onPress={() => toggle('password')} accessibilityRole="button">
           <Text style={[s.trTitle, { flex: 1 }]}>🔒 Şifreyi değiştir</Text>
@@ -157,6 +176,17 @@ function AccountSecurity() {
             <TextInput style={s.input} placeholder="Mevcut şifre" accessibilityLabel="Mevcut şifre" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
             <TextInput style={s.input} placeholder="Yeni şifre (en az 8 karakter)" accessibilityLabel="Yeni şifre" value={next} onChangeText={setNext} secureTextEntry autoComplete="new-password" />
             <Button title={busy ? 'Kaydediliyor…' : 'Şifreyi değiştir'} onPress={savePassword} disabled={busy || !current || !next} />
+          </View>
+        )}
+        <Pressable style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={() => toggle('email')} accessibilityRole="button">
+          <Text style={[s.trTitle, { flex: 1 }]}>✉️ E-postayı değiştir</Text>
+          <Text style={st.chevron}>{mode === 'email' ? '⌄' : '›'}</Text>
+        </Pressable>
+        {mode === 'email' && (
+          <View style={st.form}>
+            <TextInput style={s.input} placeholder="Yeni e-posta" accessibilityLabel="Yeni e-posta" value={next} onChangeText={setNext} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
+            <TextInput style={s.input} placeholder="Şifre" accessibilityLabel="Şifren" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
+            <Button title={busy ? 'Kaydediliyor…' : 'E-postayı değiştir'} onPress={saveEmail} disabled={busy || !current || !next.trim()} />
           </View>
         )}
         <Pressable style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={() => toggle('delete')} accessibilityRole="button">

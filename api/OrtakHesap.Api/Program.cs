@@ -123,10 +123,13 @@ var web = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
 if (File.Exists(Path.Combine(web, "index.html")))
     app.MapWhen(c => !c.Request.PathBase.HasValue, w =>
     {
+        // Adında içerik özeti olan dosyalar değişmez, bir kez iner. Diğerleri (index.html, sw.js) her açılışta sorulur.
+        static string Cache(string path) => path.StartsWith("/_expo/static/") || path.StartsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
         w.UseDefaultFiles();
-        w.UseStaticFiles();
+        w.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = Cache(c.Context.Request.Path) });
         w.Run(c => // /groups gibi uygulama adresleri
         {
+            c.Response.Headers.CacheControl = "no-cache";
             c.Response.ContentType = "text/html; charset=utf-8";
             return c.Response.SendFileAsync(Path.Combine(web, "index.html"));
         });
@@ -216,12 +219,13 @@ app.MapPost("/auth/logout", (HttpContext http) =>
 // version: yayındaki kodun commit'i (Render verir); yeni sürümün gerçekten açıldığı buradan anlaşılır.
 app.MapGet("/health", () => new { status = "ok", version = app.Configuration["RENDER_GIT_COMMIT"]?[..7] });
 
+static bool ValidEmail(string email) => email.Length <= 254 && MailAddress.TryCreate(email, out var addr) && addr.Address == email && email.Contains('.');
+
 app.MapPost("/auth/register", async (RegisterReq r, AppDb db, HttpContext http) =>
 {
     var email = r.Email?.Trim().ToLowerInvariant() ?? "";
     var name = r.Name?.Trim() ?? "";
-    if (email.Length > 254 || !MailAddress.TryCreate(email, out var addr) || addr.Address != email || !email.Contains('.'))
-        return Error("Geçerli bir e-posta girin");
+    if (!ValidEmail(email)) return Error("Geçerli bir e-posta girin");
     if (PasswordProblem(r.Password, email) is { } problem) return Error(problem);
     if (name.Length is 0 or > 50) return Error("İsim girin");
     if (await db.Users.AnyAsync(u => u.Email == email)) return Error("Bu e-posta zaten kayıtlı", 409);
@@ -267,17 +271,20 @@ app.MapPost("/auth/login", async (LoginReq r, AppDb db, ILogger<Program> log, Ht
 }).RequireRateLimiting("auth");
 
 // Şifre sıfırlama. Bağlantıdaki token 30 dakika geçerli, ayrı audience taşır (giriş token'ı yerine geçemez)
-// ve şifrenin hash'inden bir damga içerir: şifre değişince (sıfırlama dahil) eski bağlantılar kendiliğinden geçersiz olur.
+// ve şifre hash'i ile e-postadan bir damga içerir: biri değişince (sıfırlama dahil) eski bağlantılar kendiliğinden geçersiz olur.
 const string ResetAudience = "ortakhesap-reset";
-static string Stamp(User u) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(u.PasswordHash)))[..16];
+static string Stamp(User u) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(u.PasswordHash + u.Email)))[..16];
 
-// Kişi başına dakikada 1, günde 5 sıfırlama e-postası: başkasının kutusu doldurulamasın, ücretsiz gönderim hakkı bitmesin.
+// Sıfırlama e-postası: kişi başına dakikada 1, günde 5 (başkasının kutusu doldurulamasın); IP başına günde 20 ve toplam
+// günde 250 (çok hesap açan biri ücretsiz gönderim hakkını, günde 300, bitiremesin).
 // shortcut: sayaç bellekte, sunucu yeniden başlayınca sıfırlanır; yetmezse veritabanına taşınır.
+static PartitionedRateLimiter<(Guid User, string Ip)> MailLimit(Func<(Guid User, string Ip), string> key, int count, TimeSpan window) =>
+    PartitionedRateLimiter.Create<(Guid User, string Ip), string>(x => RateLimitPartition.GetFixedWindowLimiter(key(x), _ => new FixedWindowRateLimiterOptions { PermitLimit = count, Window = window }));
 var resetMails = PartitionedRateLimiter.CreateChained(
-    PartitionedRateLimiter.Create<Guid, Guid>(id => RateLimitPartition.GetFixedWindowLimiter(id, _ => new FixedWindowRateLimiterOptions { PermitLimit = 1, Window = TimeSpan.FromMinutes(1) })),
-    PartitionedRateLimiter.Create<Guid, Guid>(id => RateLimitPartition.GetFixedWindowLimiter(id, _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromDays(1) })));
+    MailLimit(x => x.User.ToString(), 1, TimeSpan.FromMinutes(1)), MailLimit(x => x.User.ToString(), 5, TimeSpan.FromDays(1)),
+    MailLimit(x => x.Ip, app.Configuration.GetValue("ResetMails:PerIpPerDay", 20), TimeSpan.FromDays(1)), MailLimit(_ => "", 250, TimeSpan.FromDays(1)));
 
-app.MapPost("/auth/forgot", async (EmailReq r, AppDb db, Mailer mailer, ILogger<Program> log) =>
+app.MapPost("/auth/forgot", async (EmailReq r, AppDb db, Mailer mailer, ILogger<Program> log, HttpContext http) =>
 {
     // Hesaptan bağımsız yanıt: gönderim kurulmadıysa "gönderildi" deyip kullanıcıyı boşuna bekletme.
     if (!mailer.Ready) return Error("Şifre sıfırlama e-postası şu an gönderilemiyor. Daha sonra tekrar dene.", 503);
@@ -285,7 +292,7 @@ app.MapPost("/auth/forgot", async (EmailReq r, AppDb db, Mailer mailer, ILogger<
     var user = email.Contains('@') && email.Length <= 254 ? await db.Users.FirstOrDefaultAsync(u => u.Email == email) : null;
     // Bağlantının adresi istekten (Host başlığı) alınmaz: saldırgan kendi sitesine giden bağlantı ürettiremesin.
     var site = (app.Configuration["App:Url"] ?? app.Configuration["RENDER_EXTERNAL_URL"] ?? "http://localhost:8081").TrimEnd('/');
-    if (user is not null && resetMails.AttemptAcquire(user.Id).IsAcquired) // sınır aşılınca da yanıt aynı
+    if (user is not null && resetMails.AttemptAcquire((user.Id, ClientIp.Key(http.Connection.RemoteIpAddress))).IsAcquired) // sınır aşılınca da yanıt aynı
     {
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
@@ -293,7 +300,9 @@ app.MapPost("/auth/forgot", async (EmailReq r, AppDb db, Mailer mailer, ILogger<
             Issuer = Issuer, Audience = ResetAudience, Expires = DateTime.UtcNow.AddMinutes(30),
             SigningCredentials = new(signingKey, SecurityAlgorithms.HmacSha256),
         });
-        var text = $"Merhaba {user.Name},\n\nOrtak Hesap şifreni sıfırlamak için bu bağlantıyı aç (30 dakika geçerli):\n{site}/reset?token={token}\n\n"
+        // Kullanıcının yazdığı hiçbir şey (adı dahil) e-postaya girmez: başkasının adresiyle kayıt olan biri, adına koyduğu
+        // bağlantıyı bizim adımızla gönderemesin.
+        var text = $"Merhaba,\n\nOrtak Hesap şifreni sıfırlamak için bu bağlantıyı aç (30 dakika geçerli):\n{site}/reset?token={token}\n\n"
             + "Bu isteği sen yapmadıysan bu e-postayı yok say; şifren değişmez.";
         // Arka planda: yanıt süresi e-postanın kayıtlı olup olmadığını ele vermesin.
         _ = Task.Run(async () =>
@@ -422,6 +431,22 @@ app.MapPost("/me/password", async (PasswordReq r, ClaimsPrincipal u, AppDb db, H
     return SignIn(http, user);
 }).RequireAuthorization().RequireRateLimiting("auth");
 
+// Kayıtta yanlış yazılan e-posta düzeltilebilsin; yoksa şifresini unutan kişi hesabına giremez. Şifre ister.
+app.MapPost("/me/email", async (LoginReq r, ClaimsPrincipal u, AppDb db) =>
+{
+    var uid = UserId(u);
+    if (await Demo.Users(db).AnyAsync(x => x.Id == uid)) return Error("Demo hesabının e-postası değiştirilemez", 403);
+    var user = await db.Users.FirstAsync(x => x.Id == uid);
+    if ((r.Password ?? "").Length > 128 || hasher.VerifyHashedPassword(user, user.PasswordHash, r.Password ?? "") == PasswordVerificationResult.Failed)
+        return Error("Şifre hatalı");
+    var email = r.Email?.Trim().ToLowerInvariant() ?? "";
+    if (!ValidEmail(email)) return Error("Geçerli bir e-posta girin");
+    if (await db.Users.AnyAsync(x => x.Email == email && x.Id != uid)) return Error("Bu e-posta zaten kayıtlı", 409);
+    user.Email = email;
+    await db.SaveChangesAsync();
+    return Results.NoContent();
+}).RequireAuthorization().RequireRateLimiting("auth");
+
 // Hesabı sil (KVKK / mağaza kuralı). Kişisel bilgiler silinir, hesap bir daha açılamaz; grubun hesabı bozulmasın diye
 // harcamalar ve gruptaki kişi adı kalır, kişi artık hiçbir hesaba bağlı değildir. Tüm oturumlar kapanır.
 // shortcut: üyesi kalmayan grup silinmez, kimse erişemez; gerekirse temizlik işi eklenir.
@@ -434,10 +459,12 @@ app.MapPost("/me/delete", async (PasswordOnlyReq r, ClaimsPrincipal u, AppDb db,
     var memberships = await db.Members.Where(m => m.UserId == uid).ToListAsync();
     foreach (var m in memberships) Log(db, m.GroupId, uid, "member_left");
     db.Members.RemoveRange(memberships);
+    await using var tx = await db.Database.BeginTransactionAsync();
     await db.People.Where(p => p.UserId == uid).ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)null));
     (user.Email, user.Name, user.PasswordHash) = ($"silindi-{uid:N}@silindi.invalid", "Silinmiş kullanıcı", "");
     user.TokensValidAfter = DateTime.UtcNow.AddYears(100);
     await db.SaveChangesAsync();
+    await tx.CommitAsync();
     http.Response.Cookies.Delete(AuthCookie, new CookieOptions { Path = "/api" });
     return Results.NoContent();
 }).RequireAuthorization().RequireRateLimiting("auth");
@@ -639,9 +666,11 @@ grp.MapPut("", async (Guid groupId, NameReq r, ClaimsPrincipal u, AppDb db) =>
 grp.MapPost("/leave", async (Guid groupId, ClaimsPrincipal u, AppDb db) =>
 {
     var uid = UserId(u);
+    await using var tx = await db.Database.BeginTransactionAsync();
     await db.Members.Where(m => m.GroupId == groupId && m.UserId == uid).ExecuteDeleteAsync();
     Log(db, groupId, uid, "member_left_group");
     await db.SaveChangesAsync();
+    await tx.CommitAsync();
     return Results.NoContent();
 });
 
@@ -718,6 +747,25 @@ grp.MapPost("/people/{id:guid}/remove", async (Guid groupId, Guid id, ClaimsPrin
     if (await db.Members.Where(m => m.GroupId == groupId && m.UserId == target).ExecuteDeleteAsync() == 0) return Results.NotFound();
     await db.Invites.Where(i => i.GroupId == groupId).ExecuteDeleteAsync();
     Log(db, groupId, uid, "member_removed", person.Name);
+    await db.SaveChangesAsync();
+    await tx.CommitAsync();
+    return Results.NoContent();
+});
+
+// Katılırken yanlış ada basan kişi düzeltsin: hesap o addan ayrılır, ad kayıtlarıyla birlikte sahipsiz kalır ve gerçek
+// sahibi seçebilir. Kendisi ya da grubu kuran yapabilir. Hâlâ üyeyse kendi adıyla yeni bir kişi açılır.
+grp.MapPost("/people/{id:guid}/unlink", async (Guid groupId, Guid id, ClaimsPrincipal u, AppDb db) =>
+{
+    var uid = UserId(u);
+    await using var tx = await db.Database.BeginTransactionAsync();
+    var person = await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
+    if (person?.UserId is not { } target) return Results.NotFound();
+    if (target != uid && await Owner(db, groupId) != uid) return Error("Bunu yalnız kişinin kendisi ya da grubu kuran yapabilir", 403);
+    // Aynı anda iki kez basılırsa iki yeni kişi açılmasın.
+    if (await db.People.Where(p => p.Id == id && p.UserId == target).ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)null)) == 0) return Results.NotFound();
+    if (await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId == target))
+        db.People.Add(new Person { GroupId = groupId, UserId = target, Name = (await db.Users.FindAsync(target))!.Name });
+    Log(db, groupId, uid, "person_unlinked", person.Name);
     await db.SaveChangesAsync();
     await tx.CommitAsync();
     return Results.NoContent();

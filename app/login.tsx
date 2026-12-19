@@ -69,7 +69,7 @@ export default function Login() {
 
       {forgot ? (
         <View style={[s.card, { gap: 10, padding: 18 }]}>
-          <Text style={st.formTitle}>Şifremi unuttum</Text>
+          <Text style={st.formTitle} accessibilityRole="header">Şifremi unuttum</Text>
           <Text style={s.muted}>E-postanı yaz; şifreni yenilemen için bir bağlantı gönderelim.</Text>
           <Text style={s.label}>E-posta</Text>
           <TextInput style={s.input} placeholder="ornek@eposta.com" accessibilityLabel="E-posta" value={email} onChangeText={setEmail} autoCapitalize="none"
@@ -81,11 +81,11 @@ export default function Login() {
         </View>
       ) : (<>
       <View style={[s.card, { gap: 10, padding: 18 }]}>
-        <Text style={st.formTitle}>{isRegister ? 'Hesap oluştur' : 'Giriş yap'}</Text>
+        <Text style={st.formTitle} accessibilityRole="header">{isRegister ? 'Hesap oluştur' : 'Giriş yap'}</Text>
         {isRegister && (
           <>
             <Text style={s.label}>Adınız</Text>
-            <TextInput style={s.input} placeholder="Grupta görünür" accessibilityLabel="Adınız" value={name} onChangeText={setName} autoComplete="name" />
+            <TextInput style={s.input} placeholder="Grupta görünür" accessibilityLabel="Adınız" maxLength={50} value={name} onChangeText={setName} autoComplete="name" />
           </>
         )}
         <Text style={s.label}>E-posta</Text>

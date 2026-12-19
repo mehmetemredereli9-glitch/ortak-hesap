@@ -380,6 +380,47 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Wrong_person_chosen_while_joining_can_be_undone()
+    {
+        var (a, cem, ayse, other) = (await User("Ali"), await User("Cem"), await User("Ayşe Y."), await User("Dora"));
+        var g = await NewGroup(a);
+        var ali = FirstPerson(await Group(a, g));
+        var old = await AddPerson(a, g, "Ayşe");
+        await Json(await AddExpense(a, g, ali, [ali, old]));
+        var code = await Invite(a, g);
+        await Json(await cem.PostAsJsonAsync("/groups/join", new { code, personId = old })); // yanlış ad
+        await Json(await other.PostAsJsonAsync("/groups/join", new { code }));
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsync($"/groups/{g}/people/{old}/unlink", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cem.PostAsync($"/groups/{g}/people/{ali}/unlink", null)).StatusCode);
+
+        var twice = await Task.WhenAll(cem.PostAsync($"/groups/{g}/people/{old}/unlink", null), cem.PostAsync($"/groups/{g}/people/{old}/unlink", null));
+        Assert.Single(twice, r => r.StatusCode == HttpStatusCode.NoContent);
+        var people = People(await Group(cem, g));
+        Assert.Equal(["Ali", "Ayşe", "Dora", "Cem"], people.Select(p => p.GetProperty("name").GetString()));
+        Assert.Equal(JsonValueKind.Null, people[1].GetProperty("userId").ValueKind); // Ayşe borcuyla birlikte yine sahipsiz
+
+        // Kuran da düzeltebilir; gerçek Ayşe artık adını alır.
+        Assert.Equal(HttpStatusCode.NoContent, (await cem.PostAsync($"/groups/{g}/people/{old}/claim", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsync($"/groups/{g}/people/{old}/unlink", null)).StatusCode);
+        await Json(await ayse.PostAsJsonAsync("/groups/join", new { code, personId = old }));
+        Assert.Equal(5 - 1, People(await Group(a, g)).Length);
+    }
+
+    [Fact]
+    public async Task Email_can_be_corrected_with_password()
+    {
+        var (a, email) = await UserWithEmail();
+        var (_, taken) = await UserWithEmail();
+        var next = $"{Guid.NewGuid():N}@ornek.com";
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/me/email", new { email = next, password = "yanlis-sifre-1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/me/email", new { email = "bozuk", password = Pw })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsJsonAsync("/me/email", new { email = taken, password = Pw })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync("/me/email", new { email = next.ToUpperInvariant(), password = Pw })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.CreateClient().PostAsJsonAsync("/auth/login", new { email, password = Pw })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await f.CreateClient().PostAsJsonAsync("/auth/login", new { email = next, password = Pw })).StatusCode);
+    }
+
+    [Fact]
     public async Task Claiming_merges_the_records_of_both_persons()
     {
         var (a, b) = (await User("Ali"), await User("Ayşe Y."));
@@ -684,6 +725,7 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         for (var i = 0; i < 50 && !TestMailer.Sent.TryGetValue(email, out text); i++) await Task.Delay(50);
         Assert.NotNull(text);
         Assert.False(TestMailer.Sent.ContainsKey(ghost));
+        Assert.DoesNotContain((await Json(await a.GetAsync("/me"))).GetProperty("name").GetString()!, text); // kullanıcının yazdığı metin gönderilmez
         // Hemen ardından yeniden istenirse yanıt aynı ama ikinci e-posta gitmez.
         TestMailer.Sent.TryRemove(email, out _);
         Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/auth/forgot", new { email })).StatusCode);

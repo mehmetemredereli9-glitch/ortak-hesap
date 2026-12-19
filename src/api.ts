@@ -4,7 +4,7 @@ import { Platform, Share } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import type { Category, Expense, PaymentMethod, Person } from './domain/settle';
-import { onSendError, queueDelete, queueEdit } from './domain/queue';
+import { onSendError, queueDelete, queueEdit, queueFix, queueReject } from './domain/queue';
 import { read, write } from './storage';
 import { receiptBlob } from './receipt';
 
@@ -171,7 +171,7 @@ type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
 // shortcut: web'de seçilen fişin geçici adresi sayfa yenilenince kaybolur; o fiş gönderilemezse kullanıcıya söylenir.
 type NewExpense = { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category; shares?: number[] | null; date?: string; version?: number };
 // op yoksa 'add' (eski sürümün kuyruğu).
-type Queued = { userId: string | null; groupId: string; op?: 'add' | 'edit' | 'delete'; body: NewExpense & { id: string; date: string }; receipt: string | null };
+type Queued = { userId: string | null; groupId: string; op?: 'add' | 'edit' | 'delete'; body: NewExpense & { id: string; date: string }; receipt: string | null; error?: string };
 const opOf = (q: Queued) => q.op ?? 'add';
 const OFFLINE = 'İnternet yok: değişiklik bu cihazda tutuldu, bağlantı gelince kendiliğinden gönderilecek.';
 const QUEUE = 'ortakhesap.queue';
@@ -182,21 +182,24 @@ const saveQueue = (q: Queued[]) => localStorage.setItem(QUEUE, JSON.stringify(q)
 // Kuyruk kullanıcıya bağlı: aynı cihazda başka biri giriş yaparsa öncekinin kayıtları onun adına gönderilmez.
 const mine = (q: Queued) => q.userId === myUserId();
 export const pendingCount = () => readQueue().filter(mine).length;
+// Sunucunun kabul etmediği kayıtlar: kullanıcı düzeltene ya da vazgeçene kadar durur.
+export const rejected = () => readQueue().filter((q) => mine(q) && q.error);
+export const discardRejected = (id: string) => saveQueue(readQueue().filter((q) => !(mine(q) && q.error && q.body.id === id)));
 
 // Kuyruktaki değişiklikler sırayla sunucu verisinin üstüne uygulanır: eklenen görünür, düzenlenen güncel hâliyle, silinen gizli.
 const withPending = (groupId: string, d: Data): Data => {
   let expenses = d.expenses;
   for (const q of readQueue().filter((x) => mine(x) && x.groupId === groupId)) {
     const op = opOf(q);
-    if (op === 'add' && !expenses.some((e) => e.id === q.body.id)) expenses = [{ ...q.body, receiptUri: null, pending: true }, ...expenses];
-    if (op === 'edit') expenses = expenses.map((e) => (e.id === q.body.id ? { ...e, ...q.body, date: q.body.date || e.date, pending: true } : e));
+    if (op === 'add' && !expenses.some((e) => e.id === q.body.id)) expenses = [{ ...q.body, receiptUri: null, pending: true, error: q.error }, ...expenses];
+    if (op === 'edit' && !q.error) expenses = expenses.map((e) => (e.id === q.body.id ? { ...e, ...q.body, date: q.body.date || e.date, pending: true } : e));
     if (op === 'delete') expenses = expenses.filter((e) => e.id !== q.body.id);
   }
   return { ...d, expenses: [...expenses].sort((a, b) => b.date.localeCompare(a.date)) };
 };
 
 // Kuyruğu sırayla gönderir. Geçici sorunda (internet yok, oturum bitti, sunucu hatası) kayıt kuyrukta kalır, sonra yine
-// denenir; sunucu reddederse (ör. kişi silinmiş) kayıt atılır ve mesajı döner.
+// denenir; sunucu reddederse (ör. kişi silinmiş) kayıt düzeltilmek üzere ayrılır ve mesajı döner.
 // Aynı anda tek gönderim: ekran açılışı ile 15 sn'lik yoklama çakışınca aynı kayıt iki kez gönderilmesin. Sorunları ilk çağıran alır.
 let flushing: Promise<string[]> | null = null;
 export function flushQueue(): Promise<string[]> {
@@ -207,7 +210,9 @@ export function flushQueue(): Promise<string[]> {
 
 async function sendQueue(): Promise<string[]> {
   const problems: string[] = [];
-  for (const q of readQueue().filter(mine)) {
+  const bad = new Set<string>(); // eklemesi reddedilen kaydın düzenlemesi de gönderilmez (eklemeye işlendi)
+  for (const q of readQueue().filter((x) => mine(x) && !x.error)) {
+    if (bad.has(q.body.id)) continue;
     const op = opOf(q);
     const path = `/groups/${q.groupId}/expenses`;
     try {
@@ -219,9 +224,18 @@ async function sendQueue(): Promise<string[]> {
       const next = onSendError(status);
       if (next === 'stop') break;
       if (next === 'skip') continue;
+      const reason = (err as Error).message;
+      if (op !== 'delete') {
+        const key = JSON.stringify(q);
+        const queue = readQueue();
+        const item = queue.find((x) => JSON.stringify(x) === key); // bu arada silinmiş ya da değişmiş olabilir
+        if (item) saveQueue(queueReject(queue, item, reason));
+        bad.add(q.body.id);
+        problems.push(`"${q.body.title}" ${op === 'add' ? '' : 'düzenlemesi '}gönderilemedi: ${reason} Kayıt silinmedi; ana ekrandaki "Gönderilemeyenler"den düzeltebilirsin.`);
+        continue;
+      }
       // Silinecek kayıt zaten yoksa iş olmuş demektir.
-      if (!(op === 'delete' && status === 404))
-        problems.push(`"${q.body.title}" ${op === 'add' ? 'gönderilemedi' : op === 'edit' ? 'düzenlemesi gönderilemedi' : 'silinemedi'}: ${(err as Error).message}`);
+      if (status !== 404) problems.push(`"${q.body.title}" silinemedi: ${reason}`);
     }
     const done = JSON.stringify(q);
     saveQueue(readQueue().filter((x) => JSON.stringify(x) !== done));
@@ -256,6 +270,7 @@ export async function load(groupId: string): Promise<Data & { offline: boolean }
 export const addPerson = (name: string) => request(`${g()}/people`, 'POST', { name: name.trim() });
 export const deletePerson = (id: string) => request(`${g()}/people/${id}`, 'DELETE');
 export const removeMember = (id: string) => request(`${g()}/people/${id}/remove`, 'POST');
+export const unlinkPerson = (id: string) => request(`${g()}/people/${id}/unlink`, 'POST');
 export const claimPerson = (id: string) => request(`${g()}/people/${id}/claim`, 'POST');
 
 // Uyarı metni döner (ör. internetsiz kaydedildi); hata ise fırlatır.
@@ -284,7 +299,7 @@ const queuedAdd = (id: string) => readQueue().some((q) => mine(q) && q.body.id =
 
 // Uyarı metni döner (internetsiz kuyruğa alındıysa); hata ise fırlatır.
 export async function deleteExpense(e: Expense): Promise<string | null> {
-  const { receiptUri: _r, pending: _p, dispute: _d, ...body } = e;
+  const { receiptUri: _r, pending: _p, dispute: _d, error: _e, ...body } = e;
   const queued: Queued = { userId: myUserId(), groupId: session.groupId!, op: 'delete', body, receipt: null };
   if (queuedAdd(e.id)) {
     saveQueue(queueDelete(readQueue(), queued));
@@ -305,12 +320,17 @@ export async function updateExpense(id: string, e: NewExpense): Promise<string |
   const next = { ...e, title: e.title.trim() };
   // Boş date: tarih değişmedi.
   const queued: Queued = { userId: myUserId(), groupId: session.groupId!, op: 'edit', body: { ...next, id, date: next.date ?? '' }, receipt: null };
+  if (rejected().some((q) => q.body.id === id && opOf(q) === 'add')) {
+    saveQueue(queueFix(readQueue(), queued.body));
+    return null; // ana ekran açılınca gönderilir
+  }
   if (queuedAdd(id)) {
     saveQueue(queueEdit(readQueue(), queued));
     return OFFLINE;
   }
   try {
     await request(`${g()}/expenses/${id}`, 'PUT', next);
+    discardRejected(id);
     return null;
   } catch (err) {
     if ((err as ApiError).status !== 0) throw err;
@@ -342,6 +362,8 @@ export async function receiptDataUrl(path: string): Promise<string> {
 export async function changePassword(current: string, next: string) {
   setToken(await request<{ token: string; userId: string }>('/me/password', 'POST', { current, new: next }));
 }
+
+export const changeEmail = (email: string, password: string) => request<void>('/me/email', 'POST', { email, password });
 
 // Hesap kalıcı olarak silinir; bu kullanıcının gönderilmemiş kayıtları da cihazdan atılır.
 export async function deleteAccount(password: string) {

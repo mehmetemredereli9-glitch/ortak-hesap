@@ -118,7 +118,7 @@ function StatsScreen() {
         </View>
       ) : (
         <>
-          <Text style={s.section}>Kategoriler</Text>
+          <Text style={s.section} accessibilityRole="header">Kategoriler</Text>
           <View style={[s.card, s.table]}>
             {b.byCategory.map(([c, cents], i) => (
               <View key={c} style={[s.tr, i > 0 && s.trBorder]}>
@@ -137,7 +137,7 @@ function StatsScreen() {
             ))}
           </View>
 
-          <Text style={s.section}>Kim ödedi</Text>
+          <Text style={s.section} accessibilityRole="header">Kim ödedi</Text>
           <View style={[s.card, s.table]}>
             {b.byPayer.map(([id, cents], i) => (
               <View key={id} style={[s.tr, i > 0 && s.trBorder]}>
@@ -156,7 +156,7 @@ function StatsScreen() {
             ))}
           </View>
 
-          <Text style={s.section}>Ödeme yöntemi</Text>
+          <Text style={s.section} accessibilityRole="header">Ödeme yöntemi</Text>
           <View style={st.tiles}>
             {b.byMethod.map(([m, cents]) => (
               <View key={m} style={[s.card, st.tile]}>
@@ -170,7 +170,7 @@ function StatsScreen() {
 
           {b.biggest && (
             <>
-              <Text style={s.section}>En büyük harcama</Text>
+              <Text style={s.section} accessibilityRole="header">En büyük harcama</Text>
               <Pressable style={({ pressed }) => [s.card, s.table, pressed && s.pressed]} onPress={() => router.push(`/expense/${b.biggest!.id}`)} accessibilityRole="button">
                 <View style={s.tr}>
                   <CategoryIcon category={b.biggest.category} />

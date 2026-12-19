@@ -1,5 +1,6 @@
 # Yayindaki veritabanini %USERPROFILE%\OrtakHesap-yedek klasorune yedekler (README, Yedek).
 # Adres Neon CLI'dan alinir (once bir kez: npx neon@9.22.2 auth); hicbir yere yazilmaz.
+# Ikinci kopya Neon'un kendisinde: gunluk "yedek-YYYYAAGG" dali, en yeni 3'u durur (bilgisayar bozulursa).
 # Olmazsa 3 kez dener; yine olmazsa Windows bildirimi gosterir ve klasore YEDEK-ALINAMADI.txt yazar.
 param([int]$Bekle = 600)
 $ErrorActionPreference = 'Stop'
@@ -7,12 +8,28 @@ $klasor = "$env:USERPROFILE\OrtakHesap-yedek"
 $uyari = "$klasor\YEDEK-ALINAMADI.txt"
 # Ayri npm onbellegi: ortak onbellek (AppData) uygulama icinden ve normal terminalden farkli gorunup bozulabiliyor.
 $env:npm_config_cache = "$klasor\npm-onbellek"
+$proje = 'muddy-term-73172534'
+
+function Get-Dal {
+    $json = npx --yes neon@9.22.2 branches list --project-id $proje -o json
+    if ($LASTEXITCODE) { throw 'Neon dallari alinamadi' }
+    # Ad kalibi sart: production ve elle acilan dallara dokunulmaz.
+    @(($json | Out-String | ConvertFrom-Json) | ForEach-Object { $_.name } | Where-Object { $_ -match '^yedek-\d{8}$' } | Sort-Object -Descending)
+}
 
 function Invoke-Yedek {
-    $env:DB_URL = npx --yes neon@9.22.2 connection-string production --project-id muddy-term-73172534 | Select-Object -Last 1
+    $env:DB_URL = npx --yes neon@9.22.2 connection-string production --project-id $proje | Select-Object -Last 1
     if (-not $env:DB_URL) { throw 'Neon baglantisi alinamadi (internet yok ya da Neon oturumu bitmis: npx neon@9.22.2 auth)' }
     try { dotnet run "$PSScriptRoot\yedek.cs" -- al $klasor | Out-Host; if ($LASTEXITCODE) { throw "yedek.cs hata verdi ($LASTEXITCODE)" } }
     finally { $env:DB_URL = $null }
+
+    $bugun = "yedek-$(Get-Date -Format yyyyMMdd)"
+    if ((Get-Dal) -notcontains $bugun) {
+        npx --yes neon@9.22.2 branches create --project-id $proje --name $bugun --parent production --no-compute --no-secrets | Out-Null
+        if ($LASTEXITCODE -or (Get-Dal) -notcontains $bugun) { throw 'Neon kopyasi acilamadi' }
+    }
+    foreach ($eski in (Get-Dal | Select-Object -Skip 3)) { npx --yes neon@9.22.2 branches delete $eski --project-id $proje | Out-Null }
+    "Neon kopyalari: $((Get-Dal) -join ', ')" | Out-Host
 }
 
 for ($i = 1; $i -le 3; $i++) {

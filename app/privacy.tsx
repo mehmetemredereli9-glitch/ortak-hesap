@@ -17,17 +17,19 @@ const sections: [string, string[]][] = [
   ]],
   ['Kim görür?', [
     'Grubundaki üyeler adını ve gruba yazılan her şeyi görür. E-posta adresini görmezler.',
-    'Siteyi işleten kişi, bakım ve yedek için veritabanına erişebilir.',
+    'Bilgilerinden siteyi bireysel olarak işleten kişi sorumludur (KVKK\'daki adıyla veri sorumlusu); adresi bu sayfanın sonunda. Bakım ve yedek için veritabanına erişebilir.',
+    'Yedekler bu kişinin kendi bilgisayarında ve Neon\'da durur. Bilgisayardaki dosyalar ayrıca şifrelenmez; içlerinde adlar, e-postalar, harcamalar ve fişler vardır.',
     'Altyapı hizmetleri: Render (sunucu, Almanya), Neon (veritabanı) ve Brevo (yalnız şifre sıfırlama e-postası). Bu yüzden bilgilerin yurt dışında işlenir.',
   ]],
   ['Telefonunda ne saklanır?', [
     'Oturum için bir çerez (uygulamayı son kullandığın günden sonra 7 gün) ve internet yokken de açılması için grubunun son hali. Çıkış yapınca ikisi de silinir; internet yokken çıkarsan çerez tarayıcıda 7 güne kadar kalabilir.',
+    'Sitenin kendi dosyaları da internetsiz açılabilsin diye tarayıcıda durur; bunlarda kişisel bilgi yoktur.',
     'İnternetsiz eklediğin ve henüz gönderilmemiş kayıtlar çıkışta silinmez, aynı hesapla girince gönderilir. Hesabını silersen onlar da silinir.',
   ]],
   ['Ne zaman silinir?', [
     'Hesabını "Gruplar" ekranından silebilirsin. Adın, e-postan ve şifren hesaptan hemen silinir.',
     'Gruptaki kişi adın, harcamalar, fişler ve geçmiş silinmez; diğer üyelerin hesabı bozulmasın diye kalır. Grupta başka üye kalmasa da bu kayıtlar kendiliğinden silinmez, silinmesini aşağıdaki adresten isteyebilirsin.',
-    'Silinen bilgiler günlük yedeklerde bir süre daha durur; en yeni 30 yedek tutulur.',
+    'Silinen bilgiler günlük yedeklerde bir süre daha durur: bilgisayarda en yeni 30, Neon\'da en yeni 3 yedek tutulur.',
     'Demo hesapları 24 saatten sonra, yeni bir demo açıldığında silinir.',
   ]],
   ['Hakların', [

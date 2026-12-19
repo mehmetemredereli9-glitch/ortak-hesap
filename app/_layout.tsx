@@ -7,6 +7,8 @@ if (Platform.OS === 'web') {
   document.documentElement.lang = 'tr';
   // Örnek yazılar doldurulmuş alan sanılmasın: bazı tarayıcılarda siyah görünüyordu.
   document.head.appendChild(document.createElement('style')).textContent = `::placeholder { color: ${colors.muted}; opacity: 1; }`;
+  // Site internet yokken de açılsın (public/sw.js). Geliştirmede eski paketi göstermesin diye yalnız yayında.
+  if (process.env.NODE_ENV === 'production') navigator.serviceWorker?.register('/sw.js').catch(() => {});
 }
 
 // Bir ekran çökerse beyaz sayfa yerine hata ve "yeniden dene" gösterilir.

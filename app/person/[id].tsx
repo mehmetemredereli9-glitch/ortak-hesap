@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { claimPerson, deletePerson, hasLeft, myUserId, removeMember, session } from '../../src/api';
+import { claimPerson, deletePerson, hasLeft, myUserId, removeMember, session, unlinkPerson } from '../../src/api';
 import { useData } from '../../src/useData';
 import { formatCents, ledger, summarize, type LedgerRow } from '../../src/domain/settle';
 import { Avatar, Button, CategoryIcon, Loading, METHOD_LABEL, balanceColor, confirm, dayLabel, notify, s, signed, timeOf } from '../../src/ui';
@@ -38,6 +38,9 @@ export default function PersonDetail() {
   const onRemove = () => confirm(`${person.name} gruptan çıkarılsın mı?`,
     'Grubu artık göremez, davet kodu da yenilenir. Harcamaları defterde kalır.', 'Çıkar', () => act(() => removeMember(person.id), 'Çıkarılamadı'), true);
   const iHaveRecords = !!me && ledger(me.id, expenses).length > 0;
+  const onUnlink = () => confirm(person === me ? `${person.name} sen değil misin?` : `${person.name} adı hesabından ayrılsın mı?`,
+    `${person.name} ve bütün kayıtları grupta kalır, gerçek sahibi davet koduyla katılırken bu adı seçebilir.${isMember ? (person === me ? ' Sana yeni bir kişi açılır.' : ' Şu an bağlı olan üyeye yeni bir kişi açılır.') : ''}`,
+    'Ayır', () => act(() => unlinkPerson(person.id), 'Ayrılamadı'), true);
   const onClaim = () => confirm(`${person.name} sen misin?`,
     iHaveRecords ? 'İkinizin kayıtları tek kişide birleşir; ikiniz de aynı harcamadaysanız paylar toplanır, aranızdaki ödemeler silinir. Geri alınamaz.'
       : 'Bu kişinin bütün kayıtları senin olur.', 'Evet, benim', () => act(() => claimPerson(person.id), 'Bağlanamadı'));
@@ -65,7 +68,7 @@ export default function PersonDetail() {
         </View>
       </View>
 
-      {rows.length > 0 && <Text style={s.section}>{`Döküm · ${rows.length} kayıt`}</Text>}
+      {rows.length > 0 && <Text style={s.section} accessibilityRole="header">{`Döküm · ${rows.length} kayıt`}</Text>}
       {rows.length > 0 && (
         <View style={[s.card, s.table]}>
           {rows.map((r, i) => (
@@ -90,6 +93,7 @@ export default function PersonDetail() {
       )}
 
       {!person.userId && me && <Button title="🔗 Bu kişi benim" secondary onPress={onClaim} />}
+      {person.userId && (person === me || ownerId === myUserId()) && <Button title={person === me ? 'Bu kişi ben değilim' : 'Yanlış hesaba bağlı'} secondary onPress={onUnlink} />}
       {isMember && person !== me && ownerId === myUserId() && <Button title="Gruptan çıkar" danger onPress={onRemove} />}
       {rows.length === 0 && !isMember && <Button title="Kişiyi sil" danger onPress={() => act(() => deletePerson(person.id), 'Silinemez')} />}
     </ScrollView>

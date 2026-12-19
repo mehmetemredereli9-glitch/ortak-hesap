@@ -84,13 +84,13 @@ export default function ExpenseDetail() {
           <Text style={st.disputeTitle}>{`⚠️ ${e.dispute.name} itiraz etti`}</Text>
           <Text style={st.disputeNote}>{`“${e.dispute.note}”`}</Text>
           <Text style={s.trSub}>{`${new Date(e.dispute.at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} · 🕒 ${timeOf(e.dispute.at)}`}</Text>
-          <Text style={s.trSub}>Kayıt yanlışsa silip doğrusunu ekleyin; anlaştıysanız itirazı kaldırın.</Text>
+          <Text style={s.trSub}>Kayıt yanlışsa aşağıdaki Düzenle ile düzeltin; sorun kalmadıysa itirazı kaldırın.</Text>
           <Button title="İtirazı kaldır" small secondary disabled={busy} onPress={() => run(() => resolveDispute(e), 'Kaldırılamadı')} />
         </View>
       ) : e.pending ? (
         <View style={[s.card, st.dispute]}>
-          <Text style={st.disputeTitle}>⏳ Henüz gönderilmedi</Text>
-          <Text style={s.trSub}>İnternet yokken eklendi ya da değiştirildi; bağlantı gelince kendiliğinden gönderilir. İtiraz o zaman açılır.</Text>
+          <Text style={st.disputeTitle}>{e.error ? '⚠️ Gönderilemedi' : '⏳ Henüz gönderilmedi'}</Text>
+          <Text style={s.trSub}>{e.error ? `${e.error} Düzenleyip kaydedince yeniden gönderilir.` : 'İnternet yokken eklendi ya da değiştirildi; bağlantı gelince kendiliğinden gönderilir. İtiraz o zaman açılır.'}</Text>
         </View>
       ) : !settlement && (
         <View style={[s.card, { gap: 8 }]}>
@@ -101,7 +101,7 @@ export default function ExpenseDetail() {
         </View>
       )}
 
-      <Text style={s.section}>Ayrıntılar</Text>
+      <Text style={s.section} accessibilityRole="header">Ayrıntılar</Text>
       <View style={[s.card, s.table]}>
         {info.map(([k, v], i) => (
           <View key={k} style={[s.tr, i > 0 && s.trBorder]}>
@@ -111,7 +111,7 @@ export default function ExpenseDetail() {
         ))}
       </View>
 
-      <Text style={s.section}>{settlement ? 'Alan' : `Paylar · ${shares.size} kişi${e.shares ? ', tutarla' : ' eşit'}`}</Text>
+      <Text style={s.section} accessibilityRole="header">{settlement ? 'Alan' : `Paylar · ${shares.size} kişi${e.shares ? ', tutarla' : ' eşit'}`}</Text>
       <View style={[s.card, s.table]}>
         {[...shares].map(([pid, cents], i) => (
           <View key={pid} style={[s.tr, i > 0 && s.trBorder]}>
@@ -129,7 +129,7 @@ export default function ExpenseDetail() {
 
       {(path || !e.pending) && (
         <>
-          <Text style={s.section}>Fiş</Text>
+          <Text style={s.section} accessibilityRole="header">Fiş</Text>
           <View style={[s.card, { padding: 8, gap: 8 }]}>
             {receipt && <Image source={{ uri: receipt }} style={s.receipt} resizeMode="contain" accessibilityLabel="Fiş fotoğrafı" />}
             {path && !receipt && !receiptError && <Text style={[s.muted, { padding: 6 }]}>Fiş yükleniyor…</Text>}

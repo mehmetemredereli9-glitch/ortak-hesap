@@ -121,14 +121,14 @@ export const s = StyleSheet.create({
   muted: { fontSize: 13, color: colors.muted },
   amount: { fontSize: 16, fontWeight: '700', color: '#111827' },
   input: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
-  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: '#fff' },
+  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: '#fff', minHeight: 44, justifyContent: 'center' }, // 44: parmakla rahat basılan en küçük boy
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 14, color: '#111827' },
   chipTextOn: { color: '#fff', fontWeight: '600' },
   button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center' },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
   buttonSecondary: { backgroundColor: '#e6f2f1' },
-  buttonSmall: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: 8 },
+  buttonSmall: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: 8, minHeight: 44, justifyContent: 'center' },
   receipt: { width: '100%', aspectRatio: 3 / 4, borderRadius: 10, backgroundColor: colors.border },
   // Ekranlar arası ortak tasarım: renkli üst kart ve tablo satırları.
   hero: { backgroundColor: colors.primary, borderRadius: 20, padding: 20, gap: 4 },

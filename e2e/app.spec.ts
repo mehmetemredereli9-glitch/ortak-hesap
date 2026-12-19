@@ -108,6 +108,47 @@ test('internetsiz eklenip düzenlenen harcama bağlantı gelince son hâliyle ka
   await expect.poll(saved).toEqual([15000]);
 });
 
+test('site internet yokken yenilenince de açılır', async ({ page, context }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => null));
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText('İnternet yok')).toBeVisible();
+  await page.getByRole('button', { name: /Pizza/ }).first().click();
+  await expect(page.getByText('180,00').filter({ visible: true }).first()).toBeVisible();
+});
+
+test('sunucunun reddettiği internetsiz kayıt kaybolmaz, düzeltilip gönderilir', async ({ page, context }) => {
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await page.getByRole('button', { name: 'Harcama ekle' }).click();
+  await context.setOffline(true);
+  await page.getByLabel('Tutar (TL)').fill('77');
+  await page.getByLabel('Açıklama').fill('E2E red');
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  await expect(page.getByRole('button', { name: /E2E red/ })).toContainText('gönderilmedi');
+
+  await page.route(/\/expenses$/, (r) => r.fulfill({ status: 400, json: { error: 'Kişi artık yok.' } }));
+  await context.setOffline(false);
+  await page.goto('/');
+  await expect(page.getByText('Gönderilemeyenler')).toBeVisible();
+  await expect(page.getByText('E2E red · 77,00')).toBeVisible();
+  await page.unroute(/\/expenses$/);
+  await page.getByRole('button', { name: 'Düzelt' }).click();
+  await page.getByLabel('Tutar (TL)').last().fill('78');
+  await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+  await expect(page.getByText('Gönderilemeyenler')).toHaveCount(0);
+  const saved = async () => {
+    const [group] = await (await page.request.get('/api/groups')).json();
+    const { expenses } = await (await page.request.get('/api/groups/' + group.id)).json();
+    return expenses.filter((e: { title: string }) => e.title === 'E2E red').map((e: { amountCents: number }) => e.amountCents);
+  };
+  await expect.poll(saved).toEqual([7800]);
+});
+
 test('donan bağlantı kaydı bekletmez: harcama cihazda tutulur', async ({ page }) => {
   page.on('dialog', (d) => d.accept());
   await page.clock.install();
@@ -191,6 +232,13 @@ test('kuran ayrılınca yetki geçer; iki kayıtlı kişi birleşir', async ({ b
   await ali.getByRole('button', { name: 'Gruptan ayrıl' }).click();
   await expect(ali).toHaveURL(/\/groups$/);
   expect(await canRemove(bora)).toBe(true);
+
+  // Yanlış kişiyi seçtiyse geri döner: Ayşe kayıtlarıyla kalır, Zeynep'e yeni kişi açılır.
+  await zeynep.goto('/');
+  await zeynep.getByRole('button', { name: /Ayşe.*Ödedi/s }).click();
+  await zeynep.getByRole('button', { name: 'Bu kişi ben değilim' }).click();
+  await expect(zeynep.getByText('Zeynep (sen)')).toBeVisible();
+  await expect(zeynep.getByRole('button', { name: /Ayşe.*Ödedi/s })).toBeVisible();
 });
 
 test('gizlilik sayfası giriş yapmadan okunur', async ({ page }) => {

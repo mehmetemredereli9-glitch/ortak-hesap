@@ -1,0 +1,25 @@
+name: Nabız
+# Site ya da veritabanı çalışmıyorsa GitHub depo sahibine e-posta atar (başarısız zamanlanmış iş bildirimi).
+# Olmayan bir hesapla giriş denenir: 401 gelmesi için sunucunun veritabanına gerçekten sorması gerekir.
+# 3 saatte bir: daha sık sorulursa Neon uyuyamaz, ücretsiz süresi boşa gider.
+# GitHub, 60 gün hiç değişiklik yapılmayan herkese açık depoda zamanlanmış işleri durdurur; Actions sayfasından yeniden açılır.
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  canli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Site ve veritabanı cevap veriyor mu
+        run: |
+          for i in 1 2 3 4 5; do
+            kod=$(curl -s -m 60 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"email":"nabiz@ornek.invalid","password":"yok"}' https://ortak-hesap.onrender.com/api/auth/login || true)
+            sayfa=$(curl -s -m 60 -o /dev/null -w '%{http_code}' https://ortak-hesap.onrender.com/login || true)
+            echo "deneme $i: giriş $kod, sayfa $sayfa"
+            if [ "$kod" = 401 ] && [ "$sayfa" = 200 ]; then exit 0; fi
+            sleep 60
+          done
+          exit 1

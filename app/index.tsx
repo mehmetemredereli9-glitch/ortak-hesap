@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router } from 'expo-router';
-import { addPerson, hasLeft, inviteCode, inviteLink, isDemo, logout, myUserId, pendingCount, session, useSignedIn } from '../src/api';
+import { addPerson, discardRejected, hasLeft, inviteCode, inviteLink, isDemo, logout, myUserId, pendingCount, rejected, session, useSignedIn } from '../src/api';
 import { useData } from '../src/useData';
 import { GroupSettings } from '../src/GroupSettings';
 import { formatCents, ledger, settle, summarize } from '../src/domain/settle';
@@ -17,7 +17,8 @@ export default function Home() {
 // shortcut: ScrollView tüm listeyi çizer; yüzlerce harcamada FlatList'e geçilecek.
 function GroupHome() {
   const [{ name: groupName, people, expenses }, reload, offline] = useData();
-  const waiting = pendingCount(); // kuyruktaki ekleme, düzenleme ve silmeler (silinen listede görünmez)
+  const failed = rejected();
+  const waiting = pendingCount() - failed.length; // kuyruktaki ekleme, düzenleme ve silmeler (silinen listede görünmez)
   const [name, setName] = useState('');
   const [code, setCode] = useState<string | null>(null);
   const [raw, setRaw] = useState('');
@@ -98,6 +99,23 @@ function GroupHome() {
         </View>
       )}
 
+      {failed.length > 0 && (
+        <View style={[s.card, st.offline]}>
+          <Text style={st.offlineTitle} accessibilityRole="header">⚠️ Gönderilemeyenler</Text>
+          {failed.map((q) => (
+            <View key={q.body.id + q.op} style={{ gap: 6, marginTop: 6 }}>
+              <Text style={s.trTitle}>{`${q.body.title} · ${formatCents(q.body.amountCents)}${q.op === 'edit' ? ' (düzenleme)' : ''}`}</Text>
+              <Text style={s.trSub}>{q.error}</Text>
+              <View style={[s.row, { justifyContent: 'flex-start' }]}>
+                {q.groupId === session.groupId && q.body.kind === 'expense' && (q.op !== 'edit' || expenses.some((e) => e.id === q.body.id)) &&
+                  <Button small title="Düzelt" onPress={() => router.push(`/add?id=${q.body.id}`)} />}
+                <Button small secondary title="Vazgeç" onPress={() => confirm('Kayıt silinsin mi?', 'Sunucuya hiç gönderilmedi; silinirse geri gelmez.', 'Sil', () => { discardRejected(q.body.id); reload(); }, true)} />
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+
       {isDemo() && (
         <View style={[s.card, s.row]}>
           <Text style={[s.trSub, { flex: 1, marginTop: 0 }]}>👀 Demo hesabı. Açıldıktan 24 saat sonra eklediklerinle birlikte silinir.</Text>
@@ -146,7 +164,7 @@ function GroupHome() {
       {transfers.length > 0 && (
         <>
           <View style={s.row}>
-            <Text style={[s.section, { flex: 1 }]}>Hesaplaşma</Text>
+            <Text style={[s.section, { flex: 1 }]} accessibilityRole="header">Hesaplaşma</Text>
             <Button small secondary title="📤 Paylaş" onPress={() => shareText([`Ortak Hesap · ${groupName}`, 'Hesaplaşma:', ...transfers.map((t) => `• ${nameOf(t.from)} → ${nameOf(t.to)}: ${formatCents(t.amount)}`)].join('\n'))} />
           </View>
           <View style={[s.card, s.table]}>
@@ -165,7 +183,7 @@ function GroupHome() {
       )}
       {people.length > 1 && <Button small secondary title="🤝 Ödeme ekle" onPress={() => router.push('/pay')} />}
 
-      <Text style={s.section}>Kişiler</Text>
+      <Text style={s.section} accessibilityRole="header">Kişiler</Text>
       <View style={[s.card, s.table]}>
         {people.map((p, i) => {
           const x = summary.get(p.id)!;
@@ -182,7 +200,7 @@ function GroupHome() {
           );
         })}
         <View style={[s.tr, people.length > 0 && s.trBorder]}>
-          <TextInput style={[s.input, { flex: 1, paddingVertical: 8 }]} placeholder="Kişi ekle" accessibilityLabel="Eklenecek kişinin adı" value={name} onChangeText={setName}
+          <TextInput style={[s.input, { flex: 1, paddingVertical: 8 }]} placeholder="Kişi ekle" accessibilityLabel="Eklenecek kişinin adı" maxLength={50} value={name} onChangeText={setName}
             onSubmitEditing={onAddPerson} returnKeyType="done" />
           <Button small title="Ekle" onPress={onAddPerson} disabled={!name.trim()} />
         </View>
@@ -199,7 +217,7 @@ function GroupHome() {
         </View>
       </Pressable>
 
-      {expenses.length > 0 && <Text style={s.section}>Harcamalar</Text>}
+      {expenses.length > 0 && <Text style={s.section} accessibilityRole="header">Harcamalar</Text>}
       {expenses.length > 0 && (
         <TextInput style={s.input} placeholder="🔍 Harcama ya da kişi ara" value={query} onChangeText={setQuery} accessibilityLabel="Harcama ara" clearButtonMode="while-editing" />
       )}
@@ -221,7 +239,7 @@ function GroupHome() {
                   <View style={{ flex: 1 }}>
                     <Text style={s.trTitle} numberOfLines={1}>{settlement ? `${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])} ödeme` : e.title}</Text>
                     <Text style={s.trSub} numberOfLines={1}>{paidBy(nameOf(e.payerId), e.method)}</Text>
-                    <Text style={s.trSub}>{`🕒 ${timeOf(e.date)}${e.receiptUri ? ' · 🧾 fiş var' : ''}`}{e.dispute && <Text style={st.disputed}>{' · ⚠️ itiraz var'}</Text>}{e.pending && <Text style={st.disputed}>{' · ⏳ gönderilmedi'}</Text>}</Text>
+                    <Text style={s.trSub}>{`🕒 ${timeOf(e.date)}${e.receiptUri ? ' · 🧾 fiş var' : ''}`}{e.dispute && <Text style={st.disputed}>{' · ⚠️ itiraz var'}</Text>}{e.pending && <Text style={st.disputed}>{e.error ? ' · ⚠️ gönderilemedi' : ' · ⏳ gönderilmedi'}</Text>}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={s.trAmount}>{formatCents(e.amountCents)}</Text>
