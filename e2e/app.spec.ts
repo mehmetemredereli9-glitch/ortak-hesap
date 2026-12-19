@@ -106,6 +106,37 @@ test('site internet yokken yenilenince de açılır', async ({ page, context }) 
   await expect(page.getByText('180,00').filter({ visible: true }).first()).toBeVisible();
 });
 
+test('fiş fotoğrafı yüklenir, sunucudan geri açılır', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await page.getByRole('button', { name: 'Harcama ekle' }).click();
+  await page.getByLabel('Tutar (TL)').fill('45');
+  await page.getByLabel('Açıklama').fill('E2E fiş');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: /Galeri/ }).click();
+  await (await chooser).setFiles('assets/favicon.png');
+  await expect(page.getByLabel('Fiş fotoğrafı')).toBeVisible();
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  const row = page.getByRole('button', { name: /E2E fiş/ });
+  await expect(row).toBeVisible();
+  await page.reload(); // cihazdaki dosya değil, sunucudaki açılsın
+  await row.click();
+  await expect(page.getByText('Fişi değiştir')).toBeVisible();
+  await expect(page.getByLabel('Fiş fotoğrafı')).toBeVisible();
+});
+
+test('davet, telefonun paylaş penceresine kod ve bağlantıyla gider', async ({ page }) => {
+  // Safari, paylaşımı yalnız dokunmanın hemen ardından açar; arada sunucu beklenirse reddeder.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: (d: ShareData) => { document.title = navigator.userActivation.isActive ? d.text! : 'dokunma yok'; return Promise.resolve(); } });
+  });
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await page.getByRole('button', { name: 'Arkadaş davet et' }).click();
+  await page.getByRole('button', { name: 'Daveti paylaş' }).click();
+  await expect(page).toHaveTitle(/\/groups\?code=[A-Z2-9]{10}\s+Davet kodu: [A-Z2-9]{10}/);
+});
+
 test('borcun bir kısmı ödenir, kalan borç doğru görünür', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Demo olarak dene' }).click();

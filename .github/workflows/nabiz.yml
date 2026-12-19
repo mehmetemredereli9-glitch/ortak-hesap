@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '17 */3 * * *'
   workflow_dispatch:
+    inputs:
+      ariza:
+        description: 'Sahte arıza: yanlış adrese bakar, iş başarısız olur; uyarı e-postası geliyor mu diye denemek için'
+        type: boolean
+        default: false
 permissions: {}
 jobs:
   canli:
@@ -14,10 +19,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Site ve veritabanı cevap veriyor mu
+        env:
+          SITE: https://ortak-hesap.onrender.com${{ inputs.ariza && '/sahte-ariza' || '' }}
         run: |
           for i in 1 2 3 4 5; do
-            kod=$(curl -s -m 60 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"email":"nabiz@ornek.invalid","password":"yok"}' https://ortak-hesap.onrender.com/api/auth/login || true)
-            sayfa=$(curl -s -m 60 -o /dev/null -w '%{http_code}' https://ortak-hesap.onrender.com/login || true)
+            kod=$(curl -s -m 60 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"email":"nabiz@ornek.invalid","password":"yok"}' "$SITE/api/auth/login" || true)
+            sayfa=$(curl -s -m 60 -o /dev/null -w '%{http_code}' "$SITE/login" || true)
             echo "deneme $i: giriş $kod, sayfa $sayfa"
             if [ "$kod" = 401 ] && [ "$sayfa" = 200 ]; then exit 0; fi
             sleep 60
