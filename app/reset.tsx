@@ -34,9 +34,9 @@ export default function ResetPassword() {
         ) : (
           <>
             <Text style={s.label}>Yeni şifre</Text>
-            <TextInput style={s.input} placeholder="En az 8 karakter" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
+            <TextInput style={s.input} placeholder="En az 8 karakter" accessibilityLabel="Yeni şifre" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
             <Text style={s.label}>Yeni şifre (tekrar)</Text>
-            <TextInput style={s.input} value={again} onChangeText={setAgain} secureTextEntry autoComplete="new-password" onSubmitEditing={submit} />
+            <TextInput style={s.input} accessibilityLabel="Yeni şifre (tekrar)" value={again} onChangeText={setAgain} secureTextEntry autoComplete="new-password" onSubmitEditing={submit} />
             <View style={{ marginTop: 6 }}>
               <Button title={busy ? 'Bekleyin…' : 'Şifreyi yenile'} onPress={submit} disabled={busy || !password || !again} />
             </View>

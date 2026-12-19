@@ -95,9 +95,10 @@ export function parseAmount(text: string): number | null {
   return cents > 0 ? cents : null;
 }
 
+// Tutar ile ₺ arasında bölünmez boşluk: dar ekranda ₺ tek başına alt satıra düşmesin.
 export function formatCents(cents: number): string {
   const sign = cents < 0 ? '−' : '';
   const abs = Math.abs(cents);
   const lira = Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${sign}${lira},${String(abs % 100).padStart(2, '0')} ₺`;
+  return `${sign}${lira},${String(abs % 100).padStart(2, '0')}\u00a0₺`;
 }

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import { changePassword, createGroup, deleteAccount, groups as fetchGroups, joinGroup, logout, me, pendingCount, session, setGroup, type GroupInfo } from '../src/api';
+import { changePassword, createGroup, deleteAccount, groups as fetchGroups, isDemo, joinGroup, logout, me, pendingCount, session, setGroup, type GroupInfo } from '../src/api';
 import { Avatar, Button, colors, confirm, notify, s } from '../src/ui';
 
 export default function Groups() {
@@ -54,7 +54,7 @@ export default function Groups() {
         <Text style={s.trTitle}>➕ Yeni grup kur</Text>
         <Text style={s.trSub}>Ev, tatil, iş yemeği… Kurduktan sonra davet kodunu arkadaşlarına gönder.</Text>
         <View style={s.row}>
-          <TextInput style={[s.input, { flex: 1 }]} placeholder="Grup adı (ör. Ev)" value={name} onChangeText={setName} />
+          <TextInput style={[s.input, { flex: 1 }]} placeholder="Grup adı (ör. Ev)" accessibilityLabel="Yeni grubun adı" value={name} onChangeText={setName} />
           <Button title="Oluştur" onPress={() => run(() => createGroup(name), 'Grup oluşturulamadı')} disabled={!name.trim()} />
         </View>
       </View>
@@ -63,7 +63,7 @@ export default function Groups() {
         <Text style={s.trTitle}>🔑 Davet koduyla katıl</Text>
         <Text style={s.trSub}>Arkadaşının gönderdiği 10 haneli kodu yaz.</Text>
         <View style={s.row}>
-          <TextInput style={[s.input, { flex: 1, letterSpacing: 2 }]} placeholder="ABCD123456" value={code} onChangeText={setCode} autoCapitalize="characters" />
+          <TextInput style={[s.input, { flex: 1, letterSpacing: 2 }]} placeholder="ABCD123456" accessibilityLabel="Davet kodu" value={code} onChangeText={setCode} autoCapitalize="characters" />
           <Button title="Katıl" onPress={() => run(() => joinGroup(code), 'Katılınamadı')} disabled={!code.trim()} />
         </View>
       </View>
@@ -72,14 +72,15 @@ export default function Groups() {
       <View style={[s.card, s.table]}>
         <View style={s.tr}>
           <Text style={[s.muted, { flex: 1 }]}>Giriş yapılan</Text>
-          <Text style={s.trTitle} numberOfLines={1}>{email}</Text>
+          <Text style={s.trTitle} numberOfLines={1}>{isDemo() ? 'Demo hesabı' : email}</Text>
         </View>
         <Pressable style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={() => (pendingCount() ? confirm('Çıkış yapılsın mı?', `${pendingCount()} kayıt henüz gönderilmedi. Bu cihazda saklanır, tekrar giriş yapınca gönderilir.`, 'Çıkış yap', logout) : logout())} accessibilityRole="button">
           <Text style={[s.trTitle, { color: colors.minus }]}>Çıkış yap</Text>
         </Pressable>
       </View>
 
-      <AccountSecurity />
+      {/* Demo hesabının şifresi yok, 24 saat sonra kendiliğinden silinir. */}
+      {!isDemo() && <AccountSecurity />}
     </ScrollView>
   );
 }
@@ -130,8 +131,8 @@ function AccountSecurity() {
         </Pressable>
         {mode === 'password' && (
           <View style={st.form}>
-            <TextInput style={s.input} placeholder="Mevcut şifre" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
-            <TextInput style={s.input} placeholder="Yeni şifre (en az 8 karakter)" value={next} onChangeText={setNext} secureTextEntry autoComplete="new-password" />
+            <TextInput style={s.input} placeholder="Mevcut şifre" accessibilityLabel="Mevcut şifre" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
+            <TextInput style={s.input} placeholder="Yeni şifre (en az 8 karakter)" accessibilityLabel="Yeni şifre" value={next} onChangeText={setNext} secureTextEntry autoComplete="new-password" />
             <Button title={busy ? 'Kaydediliyor…' : 'Şifreyi değiştir'} onPress={savePassword} disabled={busy || !current || !next} />
           </View>
         )}
@@ -142,7 +143,7 @@ function AccountSecurity() {
         {mode === 'delete' && (
           <View style={st.form}>
             <Text style={s.trSub}>Onaylamak için şifreni yaz. Bu işlem geri alınamaz.</Text>
-            <TextInput style={s.input} placeholder="Şifre" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
+            <TextInput style={s.input} placeholder="Şifre" accessibilityLabel="Şifre" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
             <Button title="Hesabı kalıcı olarak sil" danger onPress={remove} disabled={busy || !current} />
           </View>
         )}

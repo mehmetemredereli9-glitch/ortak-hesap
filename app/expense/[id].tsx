@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { deleteExpense, disputeExpense, receiptDataUrl, resolveDispute } from '../../src/api';
+import { deleteExpense, disputeExpense, receiptDataUrl, resolveDispute, uploadReceipt } from '../../src/api';
 import { useData } from '../../src/useData';
+import { pickReceipt } from '../../src/pickReceipt';
 import { formatCents, sharesOf } from '../../src/domain/settle';
 import { Avatar, Button, CATEGORY, CategoryIcon, METHOD_LABEL, confirm, notify, paidBy, s, timeOf } from '../../src/ui';
 
@@ -47,6 +48,11 @@ export default function ExpenseDetail() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const changeReceipt = async (camera: boolean) => {
+    const uri = await pickReceipt(camera);
+    if (uri) await run(async () => { await uploadReceipt(e.id, uri); setReceipt(uri); }, 'Fiş yüklenemedi');
   };
 
   const settlement = e.kind === 'settlement';
@@ -117,11 +123,18 @@ export default function ExpenseDetail() {
         )}
       </View>
 
-      {path && (
+      {(path || !e.pending) && (
         <>
           <Text style={s.section}>Fiş</Text>
-          <View style={[s.card, { padding: 8 }]}>
-            <Image source={receipt ? { uri: receipt } : undefined} style={s.receipt} resizeMode="contain" accessibilityLabel="Fiş fotoğrafı" />
+          <View style={[s.card, { padding: 8, gap: 8 }]}>
+            {(path || receipt) && <Image source={receipt ? { uri: receipt } : undefined} style={s.receipt} resizeMode="contain" accessibilityLabel="Fiş fotoğrafı" />}
+            {!e.pending && (
+              <View style={s.row}>
+                <Text style={[s.label, { flex: 1, paddingLeft: 6 }]}>{busy ? 'Bekleyin…' : path || receipt ? 'Fişi değiştir' : 'Fiş ekle'}</Text>
+                <Button small secondary title="📷 Çek" onPress={() => changeReceipt(true)} disabled={busy} />
+                <Button small secondary title="🖼 Galeri" onPress={() => changeReceipt(false)} disabled={busy} />
+              </View>
+            )}
           </View>
         </>
       )}

@@ -19,6 +19,7 @@ const KIND: Record<string, { icon: string; color: string; verb: string }> = {
   expense_edited: { icon: '✏️', color: colors.primary, verb: 'harcamayı düzenledi' },
   expense_disputed: { icon: '⚠️', color: '#d97706', verb: 'harcamaya itiraz etti' },
   dispute_resolved: { icon: '✅', color: colors.plus, verb: 'itirazı kaldırdı' },
+  receipt_changed: { icon: '🧾', color: colors.primary, verb: 'fişi değiştirdi' },
   settlement_added: { icon: '🤝', color: colors.plus, verb: 'ödeme kaydetti' },
   settlement_deleted: { icon: '↩️', color: colors.minus, verb: 'ödemeyi sildi' },
   invite_renewed: { icon: '🔑', color: '#ca8a04', verb: 'davet kodunu yeniledi' },

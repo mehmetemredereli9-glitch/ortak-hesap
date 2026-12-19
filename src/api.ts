@@ -13,6 +13,7 @@ const BASE = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'web' ? '/api' 
 const TOKEN = 'ortakhesap.token';
 const GROUP = 'ortakhesap.group';
 const USER = 'ortakhesap.user';
+const DEMO = 'ortakhesap.demo';
 // Web'de token JavaScript'e hiç verilmez: sunucu httpOnly çerez koyar, tarayıcı her API isteğinde kendisi gönderir.
 // session.token orada yalnız "giriş yapıldı" işaretidir. Telefonda gerçek token şifreli depoda durur.
 const WEB = Platform.OS === 'web';
@@ -23,6 +24,9 @@ export type Data = { name: string; people: Member[]; expenses: Expense[] };
 export type GroupInfo = { id: string; name: string };
 
 export const session = { token: read(TOKEN), groupId: read(GROUP) };
+
+// 24 saatlik demo hesabı mı? Yalnız ekran için.
+export const isDemo = (): boolean => read(DEMO) !== null;
 
 // Giriş yapan kullanıcının kimliği. Yalnız ekranda "sen" demek için; yetkiyi sunucu kontrol eder.
 export const myUserId = (): string | null => read(USER);
@@ -36,6 +40,7 @@ function setToken(auth: { token: string; userId: string } | null) {
   session.token = auth && (WEB ? COOKIE : auth.token);
   write(TOKEN, session.token);
   write(USER, auth?.userId ?? null);
+  write(DEMO, null);
   if (!auth) setGroup(null);
 }
 
@@ -66,7 +71,11 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   }
   // Ara sunucu (proxy) API'ye ulaşamadı: internet yokmuş gibi davran, kayıt kuyruğa girsin.
   // Kopuk ngrok tüneli 404 döner; bu başlık olmazsa bekleyen silme "zaten silinmiş" sanılıp kaybolur.
-  if ([502, 503, 504].includes(res.status) || res.headers.get('ngrok-error-code')) throw new ApiError('Sunucuya ulaşılamadı', 0);
+  // Gövdesinde kendi mesajımız varsa cevap veren API'dir (ör. "Demo şu an çok yoğun"): mesaj gösterilir.
+  if ([502, 503, 504].includes(res.status) || res.headers.get('ngrok-error-code')) {
+    const own = await res.json().catch(() => null);
+    throw typeof own?.error === 'string' ? new ApiError(own.error, res.status) : new ApiError('Sunucuya ulaşılamadı', 0);
+  }
   // Süresi dolmuş veya geçersiz token: girişe dön.
   if (res.status === 401 && session.token) logout();
   if (!res.ok) {
@@ -93,6 +102,7 @@ export const resetPassword = (token: string, password: string) => request<void>(
 // Sunucu ziyaretçiye özel, 24 saatlik bir demo hesabı açar.
 export async function demoLogin() {
   setToken(await request<{ token: string; userId: string }>('/auth/demo', 'POST'));
+  write(DEMO, '1');
 }
 
 export const me = () => request<{ email: string; name: string }>('/me');
@@ -113,7 +123,7 @@ type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
 // Sunucu aynı kimliği ikinci kez kaydetmez, bu yüzden yarıda kalan gönderim güvenle tekrarlanır.
 // İnternetsiz düzenleme ve silme de kuyruğa girer, sırayla gönderilir. İtiraz bağlantı ister.
 // shortcut: web'de seçilen fişin geçici adresi sayfa yenilenince kaybolur; o fiş gönderilemezse kullanıcıya söylenir.
-type NewExpense = { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category; shares?: number[] | null };
+type NewExpense = { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category; shares?: number[] | null; date?: string };
 // op yoksa 'add' (eski sürümün kuyruğu).
 type Queued = { userId: string | null; groupId: string; op?: 'add' | 'edit' | 'delete'; body: NewExpense & { id: string; date: string }; receipt: string | null };
 const opOf = (q: Queued) => q.op ?? 'add';
@@ -133,7 +143,7 @@ const withPending = (groupId: string, d: Data): Data => {
   for (const q of readQueue().filter((x) => mine(x) && x.groupId === groupId)) {
     const op = opOf(q);
     if (op === 'add' && !expenses.some((e) => e.id === q.body.id)) expenses = [{ ...q.body, receiptUri: null, pending: true }, ...expenses];
-    if (op === 'edit') expenses = expenses.map((e) => (e.id === q.body.id ? { ...e, ...q.body, date: e.date, pending: true } : e));
+    if (op === 'edit') expenses = expenses.map((e) => (e.id === q.body.id ? { ...e, ...q.body, date: q.body.date || e.date, pending: true } : e));
     if (op === 'delete') expenses = expenses.filter((e) => e.id !== q.body.id);
   }
   return { ...d, expenses: [...expenses].sort((a, b) => b.date.localeCompare(a.date)) };
@@ -148,7 +158,7 @@ export async function flushQueue(): Promise<string[]> {
     const path = `/groups/${q.groupId}/expenses`;
     try {
       if (op === 'add') await request(path, 'POST', q.body);
-      if (op === 'edit') await request(`${path}/${q.body.id}`, 'PUT', { ...q.body, date: undefined }); // tarih düzenlenmez
+      if (op === 'edit') await request(`${path}/${q.body.id}`, 'PUT', { ...q.body, date: q.body.date || undefined }); // boş: tarih değişmedi
       if (op === 'delete') await request(`${path}/${q.body.id}`, 'DELETE');
     } catch (err) {
       const status = (err as ApiError).status;
@@ -194,7 +204,7 @@ export const deletePerson = (id: string) => request(`${g()}/people/${id}`, 'DELE
 // Uyarı metni döner (ör. internetsiz kaydedildi); hata ise fırlatır.
 export async function addExpense(e: NewExpense, receiptTempUri: string | null): Promise<string | null> {
   const groupId = session.groupId!;
-  const body = { ...e, title: e.title.trim(), id: randomUUID(), date: new Date().toISOString() };
+  const body = { ...e, title: e.title.trim(), id: randomUUID(), date: e.date ?? new Date().toISOString() };
   try {
     await request(`/groups/${groupId}/expenses`, 'POST', body);
   } catch (err) {
@@ -246,12 +256,16 @@ export async function updateExpense(id: string, e: NewExpense): Promise<string |
     return null;
   } catch (err) {
     if ((err as ApiError).status !== 0) throw err;
-    // Aynı kayda önceki internetsiz düzenleme varsa yerini alır. date gösterimde sunucudaki tarihle değişir.
+    // Aynı kayda önceki internetsiz düzenleme varsa yerini alır. Boş date: tarih değişmedi.
     const others = readQueue().filter((q) => !(q.body.id === id && opOf(q) === 'edit'));
-    saveQueue([...others, { userId: myUserId(), groupId: session.groupId!, op: 'edit', body: { ...next, id, date: '' }, receipt: null }]);
+    saveQueue([...others, { userId: myUserId(), groupId: session.groupId!, op: 'edit', body: { ...next, id, date: next.date ?? '' }, receipt: null }]);
     return OFFLINE;
   }
 }
+
+// Sonradan fiş ekle ya da değiştir (bağlantı ister).
+export const uploadReceipt = async (id: string, uri: string) => request<void>(`${g()}/expenses/${id}/receipt`, 'PUT', await receiptBlob(uri));
+
 export const disputeExpense = (e: Expense, note: string) => request(`${g()}/expenses/${e.id}/dispute`, 'POST', { note: note.trim() });
 export const resolveDispute = (e: Expense) => request(`${g()}/expenses/${e.id}/dispute`, 'DELETE');
 

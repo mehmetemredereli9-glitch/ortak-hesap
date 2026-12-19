@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
 import { addExpense, session, updateExpense } from '../src/api';
 import { useData } from '../src/useData';
+import { DateField } from '../src/DateField';
+import { pickReceipt } from '../src/pickReceipt';
+import { atDay, dayInRange, dayKey } from '../src/domain/date';
 import { formatCents, parseAmount, type Category, type PaymentMethod } from '../src/domain/settle';
 import { Avatar, Button, CATEGORY, Chip, METHOD_LABEL, colors, notify, s } from '../src/ui';
 
@@ -13,7 +15,7 @@ export default function AddExpense() {
 }
 
 function AddExpenseScreen() {
-  // ?id= verilirse aynı ekran mevcut harcamayı düzenler (fiş ve tarih değişmez).
+  // ?id= verilirse aynı ekran mevcut harcamayı düzenler (fiş, harcamanın kendi sayfasından değişir).
   const { id } = useLocalSearchParams<{ id?: string }>();
   const [{ people, expenses }] = useData();
   const editing = id ? expenses.find((x) => x.id === id) : undefined;
@@ -25,6 +27,7 @@ function AddExpenseScreen() {
   const [participants, setParticipants] = useState<string[]>(people.map((p) => p.id));
   const [byAmount, setByAmount] = useState(false); // false: eşit böl; true: kişi başı tutar gir
   const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [day, setDay] = useState(() => dayKey(new Date()));
   const [receipt, setReceipt] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Sayfa doğrudan açılınca (yenileme) veri sonradan gelir: alanları veri gelince bir kez doldur.
@@ -33,6 +36,7 @@ function AddExpenseScreen() {
     setReady(true);
     if (editing) {
       setTitle(editing.title);
+      setDay(dayKey(new Date(editing.date)));
       setAmount((editing.amountCents / 100).toFixed(2).replace('.', ','));
       setPayerId(editing.payerId);
       setMethod(editing.method);
@@ -52,17 +56,8 @@ function AddExpenseScreen() {
     setParticipants((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
   const pick = async (camera: boolean) => {
-    const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      notify('İzin gerekli', camera ? 'Fiş çekmek için kamera izni verin.' : 'Fiş seçmek için galeri izni verin.');
-      return;
-    }
-    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6 };
-    // Arka kamera: web'de standart capture="environment" olur (kütüphanenin varsayılanı standart dışı "camera").
-    const res = camera
-      ? await ImagePicker.launchCameraAsync({ ...opts, cameraType: ImagePicker.CameraType.back })
-      : await ImagePicker.launchImageLibraryAsync(opts);
-    if (!res.canceled) setReceipt(res.assets[0].uri);
+    const uri = await pickReceipt(camera);
+    if (uri) setReceipt(uri);
   };
 
   const save = async () => {
@@ -71,10 +66,15 @@ function AddExpenseScreen() {
     if (participants.length === 0) return notify('En az bir kişi seçin');
     if (byAmount && (shares === null || remaining !== 0))
       return notify('Kişi başı tutarlar toplamı tutmuyor', remaining ? `${remaining > 0 ? 'Dağıtılmamış' : 'Fazla'}: ${formatCents(Math.abs(remaining))}` : 'Her kişi için geçerli bir tutar girin');
+    // Gün değişmediyse tarih gönderilmez: düzenlemede eski saat, yeni kayıtta kaydetme anı kalır.
+    const now = new Date();
+    const oldDate = editing ? new Date(editing.date) : now;
+    const dayChanged = day !== dayKey(oldDate);
+    if (dayChanged && !dayInRange(day, now)) return notify('Geçerli bir tarih seçin', 'Bugün ya da son bir yıl içinde bir gün olmalı.');
     setSaving(true);
     try {
       // ordered: kişi listesindeki sıra; kalan kuruşun kime düşeceği böylece sabit kalır.
-      const e = { title, amountCents: cents, payerId, participantIds: ordered, method, category, shares: byAmount ? shares : null };
+      const e = { title, amountCents: cents, payerId, participantIds: ordered, method, category, shares: byAmount ? shares : null, ...(dayChanged && { date: atDay(day, oldDate, now) }) };
       if (editing) {
         const warning = await updateExpense(editing.id, { ...e, kind: editing.kind });
         if (warning) notify('Uyarı', warning);
@@ -107,10 +107,12 @@ function AddExpenseScreen() {
         <Text style={s.label}>Tutar</Text>
         <View style={st.amountRow}>
           <Text style={st.currency}>₺</Text>
-          <TextInput style={st.amount} placeholder="0,00" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholderTextColor="#cbd5e1" />
+          <TextInput style={st.amount} placeholder="0,00" accessibilityLabel="Tutar (TL)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholderTextColor="#cbd5e1" />
         </View>
         <Text style={s.label}>Açıklama</Text>
-        <TextInput style={s.input} placeholder="ör. Market alışverişi" value={title} onChangeText={setTitle} />
+        <TextInput style={s.input} placeholder="ör. Market alışverişi" accessibilityLabel="Açıklama" value={title} onChangeText={setTitle} />
+        <Text style={s.label}>Tarih</Text>
+        <DateField day={day} onChange={setDay} />
       </View>
 
       <View style={[s.card, st.group]}>

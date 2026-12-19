@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router } from 'expo-router';
-import { addExpense, addPerson, inviteCode, myUserId, pendingCount, session } from '../src/api';
+import { addExpense, addPerson, inviteCode, isDemo, logout, myUserId, pendingCount, session } from '../src/api';
 import { useData } from '../src/useData';
 import { GroupSettings } from '../src/GroupSettings';
 import { formatCents, ledger, settle, summarize, type Transfer } from '../src/domain/settle';
@@ -100,6 +100,13 @@ function GroupHome() {
         </View>
       )}
 
+      {isDemo() && (
+        <View style={[s.card, s.row]}>
+          <Text style={[s.trSub, { flex: 1, marginTop: 0 }]}>👀 Demo hesabı. Açıldıktan 24 saat sonra eklediklerinle birlikte silinir.</Text>
+          <Button small secondary title="Kayıt ol" onPress={logout} />
+        </View>
+      )}
+
       <View style={s.hero}>
         <Text style={s.heroLabel}>{myBalance === null ? 'Grup toplamı' : myBalance > 0 ? 'Alacağın' : myBalance < 0 ? 'Borcun' : 'Bakiyen'}</Text>
         <Text style={s.heroValue}>{myBalance === null ? formatCents(spent.reduce((t, e) => t + e.amountCents, 0)) : myBalance === 0 ? 'Ödeşiksin' : formatCents(Math.abs(myBalance))}</Text>
@@ -168,7 +175,7 @@ function GroupHome() {
               onPress={() => router.push(`/person/${p.id}`)} accessibilityRole="button">
               <Avatar name={p.name} index={i} />
               <View style={{ flex: 1 }}>
-                <Text style={s.trTitle} numberOfLines={1}>{p.name}</Text>
+                <Text style={s.trTitle} numberOfLines={1}>{p.id === me?.id ? `${p.name} (sen)` : p.name}</Text>
                 <Text style={s.trSub}>{`Ödedi ${formatCents(x.paid)} · Payı ${formatCents(x.share)}`}</Text>
               </View>
               <Text style={[s.trAmount, { color: balanceColor(x.balance) }]}>{signed(x.balance)}</Text>
@@ -176,7 +183,7 @@ function GroupHome() {
           );
         })}
         <View style={[s.tr, people.length > 0 && s.trBorder]}>
-          <TextInput style={[s.input, { flex: 1, paddingVertical: 8 }]} placeholder="Kişi ekle" value={name} onChangeText={setName}
+          <TextInput style={[s.input, { flex: 1, paddingVertical: 8 }]} placeholder="Kişi ekle" accessibilityLabel="Eklenecek kişinin adı" value={name} onChangeText={setName}
             onSubmitEditing={onAddPerson} returnKeyType="done" />
           <Button small title="Ekle" onPress={onAddPerson} disabled={!name.trim()} />
         </View>

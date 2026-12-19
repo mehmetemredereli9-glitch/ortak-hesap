@@ -699,6 +699,29 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Edit_changes_date_only_when_sent_and_within_a_year()
+    {
+        var a = await User();
+        var g = await NewGroup(a);
+        var me = FirstPerson(await Group(a, g));
+        var e = (await Json(await AddExpense(a, g, me, [me]))).GetProperty("id").GetString();
+        async Task<DateTime> Stored() => (await Group(a, g)).GetProperty("expenses")[0].GetProperty("date").GetDateTime();
+        Task<HttpResponseMessage> Edit(DateTime? date) => a.PutAsJsonAsync($"/groups/{g}/expenses/{e}", new
+        {
+            title = "Market", amountCents = 100, payerId = me, participantIds = new[] { me }, kind = "expense", method = "card", category = "market", date,
+        });
+        var first = await Stored();
+        Assert.Equal(HttpStatusCode.NoContent, (await Edit(null)).StatusCode);
+        Assert.Equal(first, await Stored());
+        var earlier = DateTime.UtcNow.Date.AddDays(-200).AddHours(9);
+        Assert.Equal(HttpStatusCode.NoContent, (await Edit(earlier)).StatusCode);
+        Assert.Equal(earlier, await Stored());
+        Assert.Equal(HttpStatusCode.BadRequest, (await Edit(DateTime.UtcNow.AddDays(2))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Edit(DateTime.UtcNow.AddDays(-400))).StatusCode);
+        Assert.Equal(earlier, await Stored());
+    }
+
+    [Fact]
     public async Task Receipt_upload_and_get()
     {
         var a = await User();
@@ -723,6 +746,7 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         var png = new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1]);
         png.Headers.ContentType = new("image/jpeg");
         Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsync($"/groups/{g}/expenses/{e}/receipt", png)).StatusCode);
+        Assert.Single((await Json(await a.GetAsync($"/groups/{g}/activity"))).EnumerateArray(), x => x.GetProperty("kind").GetString() == "receipt_changed");
         Assert.Equal("image/png", (await a.GetAsync($"/groups/{g}/expenses/{e}/receipt")).Content.Headers.ContentType?.MediaType);
 
         // Türü JPEG diye bildirilen ama resim olmayan dosya reddedilir.

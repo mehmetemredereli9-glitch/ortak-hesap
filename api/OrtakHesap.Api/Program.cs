@@ -324,7 +324,7 @@ if (app.Configuration.GetValue("Demo:Enabled", false))
         await Demo.DeleteOlderThan(db, now.AddHours(-24));
         // Ücretsiz veritabanı küçük: demo düğmesine art arda basan biri onu dolduramasın.
         if (await Demo.Users(db).CountAsync() >= 500) return Error("Demo şu an çok yoğun. Ücretsiz kayıt olup deneyebilirsin.", 503);
-        const string DemoName = "Deniz (sen)"; // ekranda "Deniz (sen) ödedi" okunur
+        const string DemoName = "Deniz";
         var user = new User { Email = Demo.NewEmail(now), Name = DemoName };
         user.PasswordHash = hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         var group = new Group { Name = "Demo Ev" };
@@ -642,6 +642,8 @@ grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, ClaimsPrincipal u, A
     finally { settlementLock.Release(); }
 });
 
+static bool ValidDate(DateTime utc) => utc <= DateTime.UtcNow.AddMinutes(5) && utc >= DateTime.UtcNow.AddDays(-366);
+
 async Task<IResult> AddExpense(Guid groupId, ExpenseReq r, ClaimsPrincipal u, AppDb db)
 {
     // Kimliği istemci üretebilir (internetsiz eklenen harcama). Aynı kimlik tekrar gelirse (bağlantı koptu,
@@ -653,8 +655,8 @@ async Task<IResult> AddExpense(Guid groupId, ExpenseReq r, ClaimsPrincipal u, Ap
     var e = new Expense
     {
         Id = r.Id ?? Guid.NewGuid(),
-        // İnternetsiz eklenen harcama kendi saatini taşır; gelecek ya da 30 günden eski tarih kabul edilmez.
-        Date = r.Date is { } d && d.ToUniversalTime() is var du && du <= DateTime.UtcNow.AddMinutes(5) && du >= DateTime.UtcNow.AddDays(-30) ? du : DateTime.UtcNow,
+        // İnternetsiz eklenen harcama kendi saatini taşır; gelecek ya da bir yıldan eski tarih yerine şimdi yazılır.
+        Date = r.Date is { } d && d.ToUniversalTime() is var du && ValidDate(du) ? du : DateTime.UtcNow,
         GroupId = groupId, Title = title, AmountCents = r.AmountCents, PayerId = r.PayerId,
         Kind = r.Kind!, Method = r.Method!, Category = r.Category!, // yukarıda listelerle doğrulandı
         Participants = ids.Select((id, pos) => new ExpenseParticipant { PersonId = id, Pos = pos, ShareCents = r.Shares?[pos] }).ToList(),
@@ -672,13 +674,18 @@ async Task<IResult> AddExpense(Guid groupId, ExpenseReq r, ClaimsPrincipal u, Ap
     return Results.Ok(new { e.Id });
 }
 
-// Düzenleme: tarih, fiş ve itiraz korunur; tür değişmez (harcama ödemeye dönüşmez). Eski hâl geçmişte kalır.
+// Düzenleme: fiş ve itiraz korunur, tarih yalnız gönderilirse değişir; tür değişmez (harcama ödemeye dönüşmez). Eski hâl geçmişte kalır.
 grp.MapPut("/expenses/{id:guid}", async (Guid groupId, Guid id, ExpenseReq r, ClaimsPrincipal u, AppDb db) =>
 {
     var e = await db.Expenses.Include(x => x.Participants).FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
     if (e is null) return Results.NotFound();
     if (r.Kind != e.Kind) return Error("Kaydın türü değiştirilemez");
     if (await Invalid(groupId, r, db) is { } bad) return bad;
+    if (r.Date is { } date)
+    {
+        if (!ValidDate(date.ToUniversalTime())) return Error("Tarih bugün ya da son bir yıl içinde olmalı");
+        e.Date = date.ToUniversalTime();
+    }
     Log(db, groupId, UserId(u), "expense_edited", e.Title, e.AmountCents); // eski ad ve tutar
     (e.Title, e.AmountCents, e.PayerId, e.Method, e.Category) = (r.Title!.Trim(), r.AmountCents, r.PayerId, r.Method!, r.Category!);
     // Aynı (harcama, kişi) anahtarını silip yeniden eklemek EF'te çakışır; kalanı güncelle, gideni sil, geleni ekle.
@@ -750,7 +757,7 @@ var receiptPerGroup = app.Configuration.GetValue("Receipts:GroupBytes", 50L * 10
 var receiptPerDemo = app.Configuration.GetValue("Receipts:DemoBytes", 5L * 1024 * 1024);
 var receiptLock = new SemaphoreSlim(1, 1); // aynı anda gelen yüklemeler sınırı birlikte aşmasın
 
-grp.MapPut("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpRequest req, AppDb db) =>
+grp.MapPut("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpRequest req, ClaimsPrincipal u, AppDb db) =>
 {
     var e = await db.Expenses.FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
     if (e is null) return Results.NotFound();
@@ -773,6 +780,8 @@ grp.MapPut("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpRequ
             return Error(demo ? "Demo grubunun fiş alanı doldu." : "Grubun fiş alanı doldu. Yeni fiş için eski bir kaydı silin.", 413);
         if (await others.SumAsync(x => (long)x.Receipt!.Length) + bytes.Length > receiptTotal)
             return Error("Fiş alanı şu an dolu. Harcamalar kaydedilmeye devam eder.", 413);
+        // Kanıt sessizce değişmesin: eski fişin yerine yenisi konunca geçmişe yazılır (ilk ekleme listede zaten görünür).
+        if (e.Receipt is not null) Log(db, groupId, UserId(u), "receipt_changed", e.Title);
         e.Receipt = bytes;
         e.ReceiptType = type;
         await db.SaveChangesAsync();

@@ -72,7 +72,7 @@ export default function Login() {
           <Text style={st.formTitle}>Şifremi unuttum</Text>
           <Text style={s.muted}>E-postanı yaz; şifreni yenilemen için bir bağlantı gönderelim.</Text>
           <Text style={s.label}>E-posta</Text>
-          <TextInput style={s.input} placeholder="ornek@eposta.com" value={email} onChangeText={setEmail} autoCapitalize="none"
+          <TextInput style={s.input} placeholder="ornek@eposta.com" accessibilityLabel="E-posta" value={email} onChangeText={setEmail} autoCapitalize="none"
             keyboardType="email-address" autoComplete="email" onSubmitEditing={sendReset} />
           <View style={{ marginTop: 6 }}>
             <Button title={busy ? 'Bekleyin…' : 'Sıfırlama bağlantısı gönder'} onPress={sendReset} disabled={busy || !email.trim()} />
@@ -85,13 +85,13 @@ export default function Login() {
         {isRegister && (
           <>
             <Text style={s.label}>Adınız</Text>
-            <TextInput style={s.input} placeholder="Grupta görünür" value={name} onChangeText={setName} autoComplete="name" />
+            <TextInput style={s.input} placeholder="Grupta görünür" accessibilityLabel="Adınız" value={name} onChangeText={setName} autoComplete="name" />
           </>
         )}
         <Text style={s.label}>E-posta</Text>
-        <TextInput style={s.input} placeholder="ornek@eposta.com" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
+        <TextInput style={s.input} placeholder="ornek@eposta.com" accessibilityLabel="E-posta" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
         <Text style={s.label}>Şifre</Text>
-        <TextInput style={s.input} placeholder="En az 8 karakter" value={password} onChangeText={setPassword} secureTextEntry
+        <TextInput style={s.input} placeholder="En az 8 karakter" accessibilityLabel="Şifre" value={password} onChangeText={setPassword} secureTextEntry
           autoComplete={isRegister ? 'new-password' : 'current-password'} onSubmitEditing={submit} />
         <View style={{ marginTop: 6 }}>
           <Button title={busy ? 'Bekleyin…' : isRegister ? 'Kayıt ol' : 'Giriş yap'} onPress={submit}

@@ -63,8 +63,8 @@ test('tutar okuma ve biçimleme', () => {
   assert.equal(parseAmount('0'), null);
   assert.equal(parseAmount('abc'), null);
   assert.equal(parseAmount('1,234'), null);
-  assert.equal(formatCents(125075), '1.250,75 ₺');
-  assert.equal(formatCents(-4500), '−45,00 ₺');
+  assert.equal(formatCents(125075), '1.250,75\u00a0₺');
+  assert.equal(formatCents(-4500), '−45,00\u00a0₺');
 });
 
 test('tutarla bölme: verilen paylar kullanılır, bakiye doğru', () => {
