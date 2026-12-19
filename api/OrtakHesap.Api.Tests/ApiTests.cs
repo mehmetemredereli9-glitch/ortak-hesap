@@ -377,8 +377,41 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         Assert.Equal(4, People(await Group(c, g)).Length); // başarısız deneme kendi kişisini silmedi
         Assert.Equal(HttpStatusCode.NoContent, (await c.PostAsync($"/groups/{g}/people/{cem}/claim", null)).StatusCode);
         Assert.Equal(3, People(await Group(c, g)).Length);
-        var dora = await AddPerson(a, g, "Dora");
-        Assert.Equal(HttpStatusCode.Conflict, (await b.PostAsync($"/groups/{g}/people/{dora}/claim", null)).StatusCode); // Ayşe'nin kaydı var
+    }
+
+    [Fact]
+    public async Task Claiming_merges_the_records_of_both_persons()
+    {
+        var (a, b) = (await User("Ali"), await User("Ayşe Y."));
+        var g = await NewGroup(a);
+        var ali = FirstPerson(await Group(a, g));
+        var old = await AddPerson(a, g, "Ayşe");
+        await Json(await b.PostAsJsonAsync("/groups/join", new { code = await Invite(a, g) }));
+        var mine = People(await Group(b, g)).Select(Id).Single(x => x != ali && x != old);
+        Task<HttpResponseMessage> Add(string kind, string payer, string[] who, long cents, long[]? shares = null) => a.PostAsJsonAsync($"/groups/{g}/expenses",
+            new { title = kind, amountCents = cents, payerId = payer, participantIds = who, kind, method = "cash", category = "other", shares });
+        var equal = Id(await Json(await Add("expense", ali, [ali, old, mine], 10001)));      // 3334 + 3334 + 3333
+        var byAmount = Id(await Json(await Add("expense", old, [mine, ali, old], 600, [100, 200, 300])));
+        var onlyMine = Id(await Json(await Add("expense", mine, [ali, mine], 5000)));
+        await Json(await Add("settlement", mine, [old], 700)); // kendi kendine ödeme olur: silinir
+        var paid = Id(await Json(await Add("settlement", mine, [ali], 900)));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await b.PostAsync($"/groups/{g}/people/{old}/claim", null)).StatusCode);
+
+        var group = await Group(b, g);
+        Assert.Equal([ali, old], People(group).Select(Id));
+        var e = group.GetProperty("expenses").EnumerateArray().ToDictionary(Id);
+        Assert.Equal(4, e.Count);
+        string[] Who(string id) => e[id].GetProperty("participantIds").EnumerateArray().Select(x => x.GetString()!).ToArray();
+        long[] Shares(string id) => e[id].GetProperty("shares").EnumerateArray().Select(x => x.GetInt64()).ToArray();
+        string Payer(string id) => e[id].GetProperty("payerId").GetString()!;
+        Assert.Equal([ali, old], Who(equal));
+        Assert.Equal([3334, 6667], Shares(equal));
+        Assert.Equal([ali, old], Who(byAmount));
+        Assert.Equal([200, 400], Shares(byAmount));
+        Assert.Equal((old, JsonValueKind.Null), (Payer(onlyMine), e[onlyMine].GetProperty("shares").ValueKind)); // tek Ayşe vardı, eşit kalır
+        Assert.Equal([ali, old], Who(onlyMine));
+        Assert.Equal((old, 1), (Payer(paid), e[paid].GetProperty("version").GetInt32()));
     }
 
     [Fact]

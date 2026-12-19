@@ -519,6 +519,40 @@ static async Task<IResult?> Claim(AppDb db, Guid groupId, Guid personId, Guid us
     return null;
 }
 
+// old kişisinin bütün kayıtlarını target'a geçirir ve old'u siler. Fişler belleğe alınmasın diye harcamalar yüklenmez.
+static async Task Merge(AppDb db, Guid groupId, Guid old, Guid target, Guid userId)
+{
+    // İkisi arasındaki ödeme, kişinin kendine ödemesi olurdu; birleşince etkisi sıfırdır.
+    var self = await db.Expenses.Where(e => e.Kind == "settlement" && (e.PayerId == old && e.Participants.Any(p => p.PersonId == target)
+        || e.PayerId == target && e.Participants.Any(p => p.PersonId == old))).Select(e => new { e.Id, e.Title, e.AmountCents }).ToListAsync();
+    var selfIds = self.Select(x => x.Id).ToList();
+    foreach (var x in self) Log(db, groupId, userId, "settlement_deleted", x.Title, x.AmountCents);
+    await db.Participants.Where(p => selfIds.Contains(p.ExpenseId)).ExecuteDeleteAsync();
+    await db.Expenses.Where(e => selfIds.Contains(e.Id)).ExecuteDeleteAsync();
+
+    // Açık kalmış düzenleme formları eski kişiyi geri yazmasın: sürüm artar.
+    await db.Expenses.Where(e => e.PayerId == old || e.Participants.Any(p => p.PersonId == old)).ExecuteUpdateAsync(s => s.SetProperty(e => e.Version, e => e.Version + 1));
+    await db.Expenses.Where(e => e.PayerId == old).ExecuteUpdateAsync(s => s.SetProperty(e => e.PayerId, target));
+
+    // İkisi de aynı harcamadaysa paylar toplanır. Eşit bölüşümde önce herkesin bugünkü payı yazılır (istemcideki splitCents ile aynı).
+    var both = await db.Expenses.Where(e => e.Participants.Any(p => p.PersonId == old) && e.Participants.Any(p => p.PersonId == target))
+        .Select(e => new { e.Id, e.AmountCents }).ToListAsync();
+    var bothIds = both.Select(x => x.Id).ToList();
+    var parts = (await db.Participants.Where(p => bothIds.Contains(p.ExpenseId)).ToListAsync()).ToLookup(p => p.ExpenseId);
+    foreach (var e in both)
+    {
+        var list = parts[e.Id].OrderBy(p => p.Pos).ToList();
+        if (list.All(p => p.ShareCents is null))
+            for (var i = 0; i < list.Count; i++) list[i].ShareCents = e.AmountCents / list.Count + (i < e.AmountCents % list.Count ? 1 : 0);
+        var (from, to) = (list.First(p => p.PersonId == old), list.First(p => p.PersonId == target));
+        to.ShareCents = (to.ShareCents ?? 0) + (from.ShareCents ?? 0);
+        db.Participants.Remove(from);
+    }
+    await db.SaveChangesAsync();
+    await db.Participants.Where(p => p.PersonId == old).ExecuteUpdateAsync(s => s.SetProperty(p => p.PersonId, target));
+    await db.People.Where(p => p.Id == old).ExecuteDeleteAsync();
+}
+
 // Grubun yöneticisi: en eski üye (grubu kuran; ayrılırsa sıradaki). Üyeyi yalnız o çıkarabilir.
 static Task<Guid?> Owner(AppDb db, Guid groupId) => db.Activities
     .Where(a => a.GroupId == groupId && (a.Kind == "group_created" || a.Kind == "member_joined") && db.Members.Any(m => m.GroupId == groupId && m.UserId == a.UserId))
@@ -689,17 +723,15 @@ grp.MapPost("/people/{id:guid}/remove", async (Guid groupId, Guid id, ClaimsPrin
     return Results.NoContent();
 });
 
-// Önce katılıp sonra "bu benim" diyen üye: kendi kişisinin hiç kaydı yoksa silinir, hesapsız kişi ona bağlanır.
-// shortcut: ikisinin de kaydı varsa birleştirilmez (aynı harcamada iki pay olabilir); istenirse paylar toplanarak eklenir.
+// Önce katılıp sonra "bu benim" diyen üye: hesapsız kişi ona bağlanır, kendi kişisinin kayıtları o kişiye geçer ve kendi
+// kişisi silinir. Diğer üyelerin payı ve toplamlar değişmez.
 grp.MapPost("/people/{id:guid}/claim", async (Guid groupId, Guid id, ClaimsPrincipal u, AppDb db) =>
 {
     var uid = UserId(u);
     await using var tx = await db.Database.BeginTransactionAsync();
     var mine = await db.People.Where(p => p.GroupId == groupId && p.UserId == uid).Select(p => p.Id).ToListAsync();
-    if (await db.Expenses.AnyAsync(e => mine.Contains(e.PayerId)) || await db.Participants.AnyAsync(p => mine.Contains(p.PersonId)))
-        return Error("Senin adına da kayıt var. Önce o kayıtları düzenleyip bu kişiyi seç, sonra yeniden dene.", 409);
-    await db.People.Where(p => mine.Contains(p.Id)).ExecuteDeleteAsync();
     if (await Claim(db, groupId, id, uid) is { } bad) return bad;
+    foreach (var old in mine) await Merge(db, groupId, old, id, uid);
     await db.SaveChangesAsync();
     await tx.CommitAsync();
     return Results.NoContent();

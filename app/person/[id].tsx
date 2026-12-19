@@ -37,8 +37,10 @@ export default function PersonDetail() {
   };
   const onRemove = () => confirm(`${person.name} gruptan çıkarılsın mı?`,
     'Grubu artık göremez, davet kodu da yenilenir. Harcamaları defterde kalır.', 'Çıkar', () => act(() => removeMember(person.id), 'Çıkarılamadı'), true);
+  const iHaveRecords = !!me && ledger(me.id, expenses).length > 0;
   const onClaim = () => confirm(`${person.name} sen misin?`,
-    'Bu kişinin bütün kayıtları senin olur.', 'Evet, benim', () => act(() => claimPerson(person.id), 'Bağlanamadı'));
+    iHaveRecords ? 'İkinizin kayıtları tek kişide birleşir; ikiniz de aynı harcamadaysanız paylar toplanır, aranızdaki ödemeler silinir. Geri alınamaz.'
+      : 'Bu kişinin bütün kayıtları senin olur.', 'Evet, benim', () => act(() => claimPerson(person.id), 'Bağlanamadı'));
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content}>
@@ -87,7 +89,7 @@ export default function PersonDetail() {
         </View>
       )}
 
-      {!person.userId && me && ledger(me.id, expenses).length === 0 && <Button title="🔗 Bu kişi benim" secondary onPress={onClaim} />}
+      {!person.userId && me && <Button title="🔗 Bu kişi benim" secondary onPress={onClaim} />}
       {isMember && person !== me && ownerId === myUserId() && <Button title="Gruptan çıkar" danger onPress={onRemove} />}
       {rows.length === 0 && !isMember && <Button title="Kişiyi sil" danger onPress={() => act(() => deletePerson(person.id), 'Silinemez')} />}
     </ScrollView>

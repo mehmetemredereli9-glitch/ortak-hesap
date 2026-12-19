@@ -5,5 +5,10 @@ export default defineConfig({
   testDir: 'e2e',
   timeout: 60_000,
   expect: { timeout: 15_000 },
-  use: { ...devices['Pixel 7'], baseURL: process.env.BASE_URL ?? 'http://localhost:8080', locale: 'tr-TR', timezoneId: 'Europe/Istanbul' },
+  use: { baseURL: process.env.BASE_URL ?? 'http://localhost:8080', locale: 'tr-TR', timezoneId: 'Europe/Istanbul' },
+  projects: [
+    { name: 'android', use: { ...devices['Pixel 7'] } },
+    // Safari'nin motoru (WebKit). http'de Secure çerezi kabul etmez; bu yüzden CI'da geliştirme ayarıyla açılan ayrı sunucuya bakar.
+    { name: 'iphone', use: { ...devices['iPhone 15'], baseURL: process.env.IPHONE_URL ?? process.env.BASE_URL ?? 'http://localhost:8080' } },
+  ],
 });
