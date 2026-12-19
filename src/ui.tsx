@@ -116,7 +116,7 @@ export function Button({ title, label, onPress, disabled, danger, secondary, sma
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label}
       style={({ pressed }) => [s.button, secondary && s.buttonSecondary, small && s.buttonSmall, danger && { backgroundColor: colors.minus },
         pressed && { opacity: 0.8 }, disabled && { opacity: 0.4 }]}>
-      <Text style={[s.buttonText, secondary && { color: colors.primary }, small && { fontSize: 14 }]}>{title}</Text>
+      <Text style={[s.buttonText, { textAlign: 'center' }, secondary && { color: colors.primary }, small && { fontSize: 14 }]}>{title}</Text>
     </Pressable>
   );
 }

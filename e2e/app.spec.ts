@@ -321,14 +321,17 @@ test('grup değişince eski grubun davet kodu ve verisi ekranda kalmaz', async (
   const page = await signUp(browser, '/login', 'Ali');
   const code = await createGroup(page, ['Zeynep']);
   const id = await newGroup(page, 'Tatil');
-  let release = () => {};
-  const wait = new Promise<void>((r) => { release = r; });
-  await page.route(new RegExp(`/api/groups/${id}\\?`), async (r) => { await wait; await r.continue(); });
+  // Yeni grubun cevabı bekletilir. page.route yerine sayfanın içinde: WebKit yük altında araya girmeyi bazen kaçırıyor.
+  await page.evaluate((g) => {
+    const real = window.fetch;
+    const wait = new Promise<void>((r) => { (window as unknown as { release: () => void }).release = r; });
+    window.fetch = async (...a) => { if (String(a[0]).includes(`/groups/${g}?`)) await wait; return real(...a); };
+  }, id);
   await page.getByRole('button', { name: 'Gruplar' }).click();
   await page.getByRole('button', { name: 'Tatil' }).click();
   await expect(page.getByText('Yükleniyor…')).toBeVisible();
   await expect(page.getByText(/Zeynep/).filter({ visible: true })).toHaveCount(0); // eski grup yenisiymiş gibi görünmez
-  release();
+  await page.evaluate(() => (window as unknown as { release: () => void }).release());
   await expect(page.getByRole('button', { name: 'Arkadaş davet et' })).toBeVisible();
   await expect(page.getByText(code)).toHaveCount(0);
   await expect(page.getByText('1 kişi')).toBeVisible();

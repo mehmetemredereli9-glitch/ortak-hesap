@@ -180,7 +180,7 @@ function GroupHome() {
               <View key={t.from + t.to} style={[s.tr, i > 0 && s.trBorder]}>
                 <Avatar name={nameOf(t.from)} index={indexOf(t.from)} />
                 <View style={{ flex: 1 }}>
-                  <Text style={s.trTitle} numberOfLines={1}>{`${nameOf(t.from)} → ${nameOf(t.to)}`}</Text>
+                  <Text style={s.trTitle} numberOfLines={2}>{`${nameOf(t.from)} → ${nameOf(t.to)}`}</Text>
                   <Text style={[s.trSub, { color: colors.minus, fontWeight: '600' }]}>{formatCents(t.amount)}</Text>
                 </View>
                 <Button small title="Ödendi" onPress={() => router.push(`/pay?from=${t.from}&to=${t.to}&cents=${t.amount}`)} />
@@ -245,7 +245,7 @@ function GroupHome() {
                   onPress={() => router.push(`/expense/${e.id}`)} accessibilityRole="button">
                   <CategoryIcon category={e.category} settlement={settlement} />
                   <View style={{ flex: 1 }}>
-                    <Text style={s.trTitle} numberOfLines={1}>{settlement ? `${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])} ödeme` : e.title}</Text>
+                    <Text style={s.trTitle} numberOfLines={2}>{settlement ? `${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])} ödeme` : e.title}</Text>
                     <Text style={s.trSub} numberOfLines={2}>{paidBy(nameOf(e.payerId), e.method)}</Text>
                     <Text style={s.trSub}>{`🕒 ${timeOf(e.date)}${e.receiptUri ? ' · 🧾 fiş var' : ''}`}{e.dispute && <Text style={st.disputed}>{' · ⚠️ itiraz var'}</Text>}{e.pending && <Text style={st.disputed}>{' · ⏳ gönderilmedi'}</Text>}</Text>
                   </View>
