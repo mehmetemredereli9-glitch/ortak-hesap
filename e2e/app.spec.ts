@@ -328,6 +328,14 @@ test('giriş yapmayan kişi grup ekranını göremez', async ({ page }) => {
 test.describe('sahte sunucu cevabıyla', () => {
   test.use({ serviceWorkers: 'block' });
 
+  test('eski sürümdeki sunucuyla da çalışır', async ({ page }) => {
+    // Eski sunucu byMonth'u tanımaz, bütün listeyi döner.
+    await page.route(/\/api\/groups\/[^/]+\?byMonth=true/, (r) => r.continue({ url: r.request().url().replace(/\?.*/, '') }));
+    await page.goto('/login');
+    await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+    await expect(page.getByText('22 adet')).toBeVisible();
+  });
+
   test('veri gelmeden 0 TL gösterilmez', async ({ page }) => {
     await page.goto('/login');
     await page.getByRole('button', { name: 'Demo olarak dene' }).click();

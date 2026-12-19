@@ -301,22 +301,25 @@ async function sendQueue(): Promise<string[]> {
   return problems;
 }
 
-type Summary = Omit<Data, 'expenses' | 'hashes'> & { tag: string; months: Month[] };
+type Summary = Omit<Data, 'expenses' | 'hashes'> & { tag: string; months?: Month[]; expenses?: ExpenseDto[] };
 
 // Cihazdaki veriyi sunucununkiyle eşitler: yalnız değişen ayların harcamaları iner. null: hiç değişiklik yok.
 async function sync(groupId: string, saved: Data | null): Promise<Data | null> {
+  // receiptUri: fişin API yolu; görüntü receiptDataUrl ile token'lı çekilir.
+  const fromDto = (list: ExpenseDto[]): Expense[] => list.map(({ hasReceipt, ...e }) => ({ ...e, receiptUri: hasReceipt ? `/groups/${groupId}/expenses/${e.id}/receipt` : null }));
   let expenses = saved?.hashes ? saved.expenses : []; // özetsiz veri eski sürümden kalmıştır
   let hashes: Hashes = saved?.hashes ?? {};
   for (let round = 1; ; round++) {
     const since = round === 1 && saved?.hashes && saved.tag ? `&since=${encodeURIComponent(saved.tag)}` : '';
     const d = await request<Summary | undefined>(`/groups/${groupId}?byMonth=true${since}`);
     if (!d) return null;
+    // Sunucu uygulamadan eski olabilir (yayın sürerken ya da eski sürüme dönülünce): o bütün listeyi verir.
+    if (!d.months) return { name: d.name, people: d.people, expenses: fromDto(d.expenses ?? []), ownerId: d.ownerId };
     expenses = keepCurrent(d.months, hashes, expenses);
     let steady = true;
     for (const part of missing(d.months, hashes)) {
       const r = await request<{ tag: string; expenses: ExpenseDto[] }>(`/groups/${groupId}/expenses?months=${part.join(',')}`);
-      // receiptUri: fişin API yolu; görüntü receiptDataUrl ile token'lı çekilir.
-      expenses = [...expenses, ...r.expenses.map(({ hasReceipt, ...e }) => ({ ...e, receiptUri: hasReceipt ? `/groups/${groupId}/expenses/${e.id}/receipt` : null }))];
+      expenses = [...expenses, ...fromDto(r.expenses)];
       steady = steady && r.tag === d.tag;
     }
     hashes = Object.fromEntries(d.months.map((m) => [m.month, m.hash]));
