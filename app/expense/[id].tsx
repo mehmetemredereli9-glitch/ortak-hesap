@@ -27,7 +27,7 @@ export default function ExpenseDetail() {
     confirm('Silinsin mi?', 'Bu kayıt ve fişi kalıcı olarak silinir.', 'Sil', async () => {
       try {
         const warning = await deleteExpense(e);
-        if (warning) notify(warning);
+        if (warning) notify('Uyarı', warning);
         if (router.canGoBack()) router.back();
         else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
       } catch (err) {

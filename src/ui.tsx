@@ -100,7 +100,8 @@ export function Button({ title, onPress, disabled, danger, secondary, small }:
 export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, gap: 12, paddingBottom: 48 },
-  section: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', marginTop: 8 },
+  section: { fontSize: 13, fontWeight: '700', color: colors.muted, // Telefonda büyük harf cihaz diline göre çevrilir; Türkçe olmayan telefonda "KIŞILER" yazardı.
+    textTransform: Platform.OS === 'web' ? 'uppercase' : 'none', marginTop: 8 },
   card: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

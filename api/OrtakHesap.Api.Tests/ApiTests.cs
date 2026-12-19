@@ -558,7 +558,13 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         Assert.Equal(jpeg, await r.Content.ReadAsByteArrayAsync());
         Assert.True((await Group(a, g)).GetProperty("expenses")[0].GetProperty("hasReceipt").GetBoolean());
 
-        // Türü JPEG diye bildirilen ama içeriği JPEG olmayan dosya reddedilir.
+        // Telefon PNG'yi de JPEG diye gönderir: gerçek türüyle saklanır.
+        var png = new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1]);
+        png.Headers.ContentType = new("image/jpeg");
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsync($"/groups/{g}/expenses/{e}/receipt", png)).StatusCode);
+        Assert.Equal("image/png", (await a.GetAsync($"/groups/{g}/expenses/{e}/receipt")).Content.Headers.ContentType?.MediaType);
+
+        // Türü JPEG diye bildirilen ama resim olmayan dosya reddedilir.
         var fake = new ByteArrayContent("<svg onload=alert(1)>"u8.ToArray());
         fake.Headers.ContentType = new("image/jpeg");
         Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsync($"/groups/{g}/expenses/{e}/receipt", fake)).StatusCode);

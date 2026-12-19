@@ -56,7 +56,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   const headers: Record<string, string> = {};
   if (session.token && !WEB) headers.Authorization = `Bearer ${session.token}`;
   if (body !== undefined && !(body instanceof Blob)) headers['Content-Type'] = 'application/json';
-  if (body instanceof Blob) headers['Content-Type'] = 'image/jpeg';
+  if (body instanceof Blob) headers['Content-Type'] = 'image/jpeg'; // sunucu gerçek türü içerikten belirler
   let res: Response;
   try {
     res = await fetch(BASE + path, { method, headers, body: body instanceof Blob ? body : body === undefined ? undefined : JSON.stringify(body) });
@@ -64,7 +64,8 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     throw new ApiError('Sunucuya ulaşılamadı', 0);
   }
   // Ara sunucu (proxy) API'ye ulaşamadı: internet yokmuş gibi davran, kayıt kuyruğa girsin.
-  if ([502, 503, 504].includes(res.status)) throw new ApiError('Sunucuya ulaşılamadı', 0);
+  // Kopuk ngrok tüneli 404 döner; bu başlık olmazsa bekleyen silme "zaten silinmiş" sanılıp kaybolur.
+  if ([502, 503, 504].includes(res.status) || res.headers.get('ngrok-error-code')) throw new ApiError('Sunucuya ulaşılamadı', 0);
   // Süresi dolmuş veya geçersiz token: girişe dön.
   if (res.status === 401 && session.token) logout();
   if (!res.ok) {

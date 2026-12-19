@@ -735,7 +735,9 @@ grp.MapPut("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpRequ
     await req.Body.CopyToAsync(ms);
     if (ms.Length is 0 or > MaxReceiptBytes) return Error("Fiş boş veya 5 MB'tan büyük", 413);
     var bytes = ms.ToArray();
-    if (!MatchesType(bytes, type)) return Error("Dosya içeriği bildirilen resim türüyle uyuşmuyor");
+    // Tür içerikten belirlenir: telefon PNG'yi de image/jpeg diye gönderebiliyor, bildirilen türe güvenilmez.
+    type = imageTypes.FirstOrDefault(t => MatchesType(bytes, t));
+    if (type is null) return Error("Dosya geçerli bir resim değil");
     e.Receipt = bytes;
     e.ReceiptType = type;
     await db.SaveChangesAsync();
