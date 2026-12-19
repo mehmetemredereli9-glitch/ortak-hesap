@@ -9,3 +9,7 @@ dist
 **/*.db-shm
 **/*.db-wal
 api/OrtakHesap.Api.Tests
+
+# Neon bağlantısı (şifre içerir)
+.env
+.neon

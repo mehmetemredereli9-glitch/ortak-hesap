@@ -47,3 +47,7 @@ api/**/*.db*
 
 # Yerelde derlenen Android paketi
 *.apk
+
+# Neon bağlantısı (şifre içerir)
+.env
+.neon
