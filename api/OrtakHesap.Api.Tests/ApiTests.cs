@@ -21,6 +21,9 @@ public class Factory : WebApplicationFactory<Program>
     {
         builder.UseSetting("Jwt:Key", "test-anahtari-en-az-32-bayt-uzunlugunda-olmali");
         builder.UseSetting("ConnectionStrings:Db", $"Data Source={dbPath};Pooling=False");
+        // CI'da testler yayındaki gibi PostgreSQL'de de koşar; her fabrika kendi boş veritabanını açar.
+        if (Environment.GetEnvironmentVariable("TEST_POSTGRES") is { Length: > 0 } pg)
+            builder.UseSetting("ConnectionStrings:Postgres", $"{pg};Database=test_{Guid.NewGuid():N}");
         builder.UseSetting("RateLimit:AuthPerMinute", AuthPerMinute.ToString());
         builder.UseSetting("RateLimit:JoinPerMinute", "1000");
         builder.UseSetting("RateLimit:WritesPerMinute", "1000");
@@ -653,6 +656,16 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         Assert.Equal([other, me], x.GetProperty("participantIds").EnumerateArray().Select(p => p.GetString()));
         var log = (await Json(await a.GetAsync($"/groups/{g}/activity")))[0];
         Assert.Equal(("expense_edited", "Market", 10000L), (log.GetProperty("kind").GetString(), log.GetProperty("title").GetString(), log.GetProperty("amountCents").GetInt64()));
+        var detail = log.GetProperty("detail").GetString()!;
+        Assert.Contains("Ad: Market → Market (düzeltildi)", detail);
+        Assert.Contains("Tutar: 100,00\u00a0₺ → 80,00\u00a0₺", detail);
+        Assert.Contains("Paylar: ", detail);
+        Assert.DoesNotContain("Tarih", detail); // değişmeyen alan yazılmaz
+
+        await a.DeleteAsync($"/groups/{g}/expenses/{e}");
+        var gone = (await Json(await a.GetAsync($"/groups/{g}/activity")))[0].GetProperty("detail").GetString()!;
+        Assert.Contains("Ödeyen: ", gone);
+        Assert.Contains("(eşit)", gone);
     }
 
     [Fact]

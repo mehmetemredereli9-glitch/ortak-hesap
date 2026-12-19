@@ -87,6 +87,7 @@ function ActivityList() {
                         {a.amountCents === null ? a.title : `${a.title} · ${formatCents(a.amountCents)}`}
                       </Text>
                     )}
+                    {!!a.detail && <Text style={s.trSub}>{a.detail}</Text>}
                     <Text style={s.trSub}>{`🕒 ${timeOf(a.at)}`}</Text>
                   </View>
                 </View>

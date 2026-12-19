@@ -167,6 +167,11 @@ string? PasswordProblem(string? p, string email)
         return "Bu şifre çok kolay tahmin edilir; başka bir şifre seçin";
     return null;
 }
+var label = new Dictionary<string, string>
+{
+    ["card"] = "Kart", ["cash"] = "Nakit", ["transfer"] = "Havale",
+    ["market"] = "Market", ["food"] = "Yemek", ["bills"] = "Fatura", ["rent"] = "Kira", ["transport"] = "Ulaşım", ["fun"] = "Eğlence", ["other"] = "Diğer",
+};
 string[] kinds = ["expense", "settlement"], methods = ["card", "cash", "transfer"],
     categories = ["market", "food", "bills", "rent", "transport", "fun", "other"],
     imageTypes = ["image/jpeg", "image/png", "image/webp", "image/heic"];
@@ -555,11 +560,6 @@ grp.MapGet("/export.csv", async (Guid groupId, string? tz, AppDb db) =>
         .ToListAsync();
     // Saat istemcinin diliminde (ör. Europe/Istanbul); tanınmazsa UTC.
     var zone = tz is not null && TimeZoneInfo.TryFindSystemTimeZoneById(tz, out var z) ? z : TimeZoneInfo.Utc;
-    var label = new Dictionary<string, string>
-    {
-        ["card"] = "Kart", ["cash"] = "Nakit", ["transfer"] = "Havale",
-        ["market"] = "Market", ["food"] = "Yemek", ["bills"] = "Fatura", ["rent"] = "Kira", ["transport"] = "Ulaşım", ["fun"] = "Eğlence", ["other"] = "Diğer",
-    };
     static string Cell(string v)
     {
         if (v.Length > 0 && "=+-@\t\r".Contains(v[0])) v = "'" + v;
@@ -611,6 +611,28 @@ grp.MapDelete("/people/{id:guid}", async (Guid groupId, Guid id, ClaimsPrincipal
 });
 
 // ---- Harcamalar ----
+
+// Geçmişte görünecek ayrıntı: sonradan silinse ya da değişse de kimin ödediği ve kimin ne kadar payı olduğu okunur.
+// Sondaki Paylar/Alan, düzenlemede neyin değiştiğini bulmak için karşılaştırılır.
+List<(string Name, string Value)> Describe(Expense e, AppDb db, Dictionary<Guid, string> names)
+{
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    string Tl(long cents) => (cents / 100m).ToString("#,##0.00", tr) + "\u00a0₺";
+    var parts = e.Participants.Where(p => db.Entry(p).State != EntityState.Deleted).OrderBy(p => p.Pos).ToList();
+    var who = string.Join(", ", parts.Select(p => names.GetValueOrDefault(p.PersonId, "?") + (p.ShareCents is { } c ? $" {Tl(c)}" : "")));
+    var zone = TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Istanbul", out var z) ? z : TimeZoneInfo.Utc;
+    return
+    [
+        ("Ad", e.Title), ("Tutar", Tl(e.AmountCents)), ("Ödeyen", names.GetValueOrDefault(e.PayerId, "?")),
+        e.Kind == "settlement" ? ("Alan", who) : ("Paylar", who + (parts.Any(p => p.ShareCents != null) ? "" : " (eşit)")),
+        ("Yöntem", label[e.Method]), ("Kategori", label[e.Category]),
+        ("Tarih", TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(e.Date, DateTimeKind.Utc), zone).ToString("d MMMM yyyy", tr)),
+    ];
+}
+async Task<string> Detail(Expense e, AppDb db) =>
+    Lines(Describe(e, db, await Names(db, e.GroupId)).Where(x => x.Name is "Ödeyen" or "Alan" or "Paylar" or "Tarih").Select(x => $"{x.Name}: {x.Value}"));
+static Task<Dictionary<Guid, string>> Names(AppDb db, Guid groupId) => db.People.Where(p => p.GroupId == groupId).ToDictionaryAsync(p => p.Id, p => p.Name);
+static string Lines(IEnumerable<string> lines) => string.Join('\n', lines) is { Length: > 2000 } s ? s[..2000] + "…" : string.Join('\n', lines);
 
 // Ekleme ve düzenleme aynı kurallardan geçer; hata yoksa null.
 async Task<IResult?> Invalid(Guid groupId, ExpenseReq r, AppDb db)
@@ -669,7 +691,7 @@ async Task<IResult> AddExpense(Guid groupId, ExpenseReq r, ClaimsPrincipal u, Ap
             return Error("Bu ödeme az önce zaten kaydedildi. Aynı tutarda ikinci bir ödemeyse 10 dakika sonra ekleyin.", 409);
     }
     db.Expenses.Add(e);
-    Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_added" : "expense_added", e.Title, e.AmountCents);
+    Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_added" : "expense_added", e.Title, e.AmountCents, await Detail(e, db));
     await db.SaveChangesAsync();
     return Results.Ok(new { e.Id });
 }
@@ -681,12 +703,13 @@ grp.MapPut("/expenses/{id:guid}", async (Guid groupId, Guid id, ExpenseReq r, Cl
     if (e is null) return Results.NotFound();
     if (r.Kind != e.Kind) return Error("Kaydın türü değiştirilemez");
     if (await Invalid(groupId, r, db) is { } bad) return bad;
+    var names = await Names(db, groupId);
+    var (before, oldTitle, oldAmount) = (Describe(e, db, names), e.Title, e.AmountCents);
     if (r.Date is { } date)
     {
         if (!ValidDate(date.ToUniversalTime())) return Error("Tarih bugün ya da son bir yıl içinde olmalı");
         e.Date = date.ToUniversalTime();
     }
-    Log(db, groupId, UserId(u), "expense_edited", e.Title, e.AmountCents); // eski ad ve tutar
     (e.Title, e.AmountCents, e.PayerId, e.Method, e.Category) = (r.Title!.Trim(), r.AmountCents, r.PayerId, r.Method!, r.Category!);
     // Aynı (harcama, kişi) anahtarını silip yeniden eklemek EF'te çakışır; kalanı güncelle, gideni sil, geleni ekle.
     var ids = r.ParticipantIds!;
@@ -697,6 +720,9 @@ grp.MapPut("/expenses/{id:guid}", async (Guid groupId, Guid id, ExpenseReq r, Cl
         if (p is null) e.Participants.Add(new ExpenseParticipant { PersonId = ids[pos], Pos = pos, ShareCents = r.Shares?[pos] });
         else (p.Pos, p.ShareCents) = (pos, r.Shares?[pos]);
     }
+    // Eski ad ve tutar; ayrıntıda yalnız değişen alanlar.
+    Log(db, groupId, UserId(u), "expense_edited", oldTitle, oldAmount,
+        Lines(before.Zip(Describe(e, db, names)).Where(x => x.First.Value != x.Second.Value).Select(x => $"{x.First.Name}: {x.First.Value} → {x.Second.Value}")));
     await db.SaveChangesAsync();
     return Results.NoContent();
 });
@@ -705,8 +731,9 @@ grp.MapDelete("/expenses/{id:guid}", async (Guid groupId, Guid id, ClaimsPrincip
 {
     var e = await db.Expenses.Include(x => x.Participants).FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
     if (e is null) return Results.NotFound();
+    var detail = await Detail(e, db); // silinmeden önce
     db.Expenses.Remove(e);
-    Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_deleted" : "expense_deleted", e.Title, e.AmountCents);
+    Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_deleted" : "expense_deleted", e.Title, e.AmountCents, detail);
     await db.SaveChangesAsync();
     return Results.NoContent();
 });
@@ -746,7 +773,7 @@ grp.MapGet("/activity", async (Guid groupId, DateTime? before, AppDb db) =>
            where a.GroupId == groupId && (before == null || a.At < before.Value.ToUniversalTime())
            orderby a.At descending
            join usr in db.Users on a.UserId equals usr.Id
-           select new { a.Id, a.Kind, At = DateTime.SpecifyKind(a.At, DateTimeKind.Utc), a.UserId, Actor = usr.Name, a.Title, a.AmountCents })
+           select new { a.Id, a.Kind, At = DateTime.SpecifyKind(a.At, DateTimeKind.Utc), a.UserId, Actor = usr.Name, a.Title, a.AmountCents, a.Detail })
         .Take(ActivityPage).ToListAsync());
 
 // ---- Fiş ----
@@ -800,8 +827,8 @@ grp.MapGet("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpResp
 
 app.Run();
 
-static void Log(AppDb db, Guid groupId, Guid userId, string kind, string? title = null, long? cents = null) =>
-    db.Activities.Add(new Activity { GroupId = groupId, UserId = userId, Kind = kind, Title = title, AmountCents = cents });
+static void Log(AppDb db, Guid groupId, Guid userId, string kind, string? title = null, long? cents = null, string? detail = null) =>
+    db.Activities.Add(new Activity { GroupId = groupId, UserId = userId, Kind = kind, Title = title, AmountCents = cents, Detail = detail });
 
 // Content-Type istemcinin beyanı; dosyanın ilk baytları gerçekten o resim türü mü?
 static bool MatchesType(byte[] b, string type) => type switch

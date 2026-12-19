@@ -15,9 +15,43 @@ jobs:
       - run: npm test
   api:
     runs-on: ubuntu-latest
+    services:
+      postgres: &postgres
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
       - run: dotnet test api/OrtakHesap.slnx
+      - name: Aynı testler PostgreSQL'de
+        run: dotnet test api/OrtakHesap.slnx --no-build
+        env:
+          TEST_POSTGRES: Host=localhost;Username=postgres;Password=test
+  # Yayına giden Docker imajı PostgreSQL ile açılır, gerçek tarayıcıyla denenir.
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres: *postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: docker build -t ortak-hesap .
+      - run: >
+          docker run -d --name app --network host
+          -e Jwt__Key=yalniz-ci-icin-en-az-32-bayt-uzunlukta-anahtar
+          -e "ConnectionStrings__Postgres=Host=localhost;Username=postgres;Password=test;Database=e2e"
+          -e Demo__Enabled=true ortak-hesap
+      - run: curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8080/api/health
+      - run: npm run e2e
+      - if: failure()
+        run: docker logs app

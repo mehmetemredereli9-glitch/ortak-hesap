@@ -85,6 +85,7 @@ public class Activity
     public required string Kind { get; set; }
     public string? Title { get; set; }
     public long? AmountCents { get; set; }
+    public string? Detail { get; set; } // ödeyen ve paylar; düzenlemede "Tutar: eski → yeni" satırları
 }
 
 // options tipi açık: PgDb aynı modeli PostgreSQL ve kendi migration'larıyla kullanır.
