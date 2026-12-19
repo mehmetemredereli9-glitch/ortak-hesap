@@ -55,6 +55,11 @@ test('tutar okuma ve biçimleme', () => {
   assert.equal(parseAmount('300'), 30000);
   assert.equal(parseAmount('1.250,75'), 125075);
   assert.equal(parseAmount('0,1'), 10);
+  assert.equal(parseAmount('12.50'), 1250); // noktalı klavye: 1.250 lira değil
+  assert.equal(parseAmount('1250.75'), 125075);
+  assert.equal(parseAmount('1.250'), 125000);
+  assert.equal(parseAmount('1.250.000'), 125000000);
+  for (const bad of ['1.2500', '12.345,6.7', '0.125', '1,250.75', '12.', '.5', '1250.750']) assert.equal(parseAmount(bad), null, bad);
   assert.equal(parseAmount('0'), null);
   assert.equal(parseAmount('abc'), null);
   assert.equal(parseAmount('1,234'), null);

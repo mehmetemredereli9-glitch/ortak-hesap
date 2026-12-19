@@ -411,6 +411,26 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Same_settlement_twice_is_saved_once_even_when_simultaneous()
+    {
+        var a = await User();
+        var g = await NewGroup(a);
+        var me = (await Group(a, g)).GetProperty("people")[0].GetProperty("id").GetString()!;
+        var bora = (await Json(await a.PostAsJsonAsync($"/groups/{g}/people", new { name = "Bora" }))).GetProperty("id").GetString()!;
+        Task<HttpResponseMessage> Pay(string from, string to, long cents, DateTime? date = null) => a.PostAsJsonAsync($"/groups/{g}/expenses",
+            new { id = Guid.NewGuid(), title = "Ödeme", amountCents = cents, payerId = from, participantIds = new[] { to }, kind = "settlement", method = "transfer", category = "other", date });
+
+        var codes = (await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Pay(bora, me, 5000)))).Select(r => r.StatusCode).ToList();
+        Assert.Single(codes, HttpStatusCode.OK);
+        Assert.Equal(4, codes.Count(c => c == HttpStatusCode.Conflict));
+        // Farklı tutar, ters yön ve eski tarihli aynı ödeme ayrı ödemelerdir.
+        Assert.Equal(HttpStatusCode.OK, (await Pay(bora, me, 5001)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Pay(me, bora, 5000)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Pay(bora, me, 5000, DateTime.UtcNow.AddHours(-1))).StatusCode);
+        Assert.Equal(4, (await Group(a, g)).GetProperty("expenses").GetArrayLength());
+    }
+
+    [Fact]
     public async Task Forgot_password_sends_single_use_reset_link()
     {
         var (a, email) = await UserWithEmail();

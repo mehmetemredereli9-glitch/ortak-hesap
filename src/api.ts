@@ -3,6 +3,7 @@ import { Platform, Share } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import type { Category, Expense, PaymentMethod, Person } from './domain/settle';
+import { onSendError } from './domain/queue';
 import { read, write } from './storage';
 import { receiptBlob } from './receipt';
 
@@ -138,8 +139,8 @@ const withPending = (groupId: string, d: Data): Data => {
   return { ...d, expenses: [...expenses].sort((a, b) => b.date.localeCompare(a.date)) };
 };
 
-// Kuyruğu sırayla gönderir. İnternet yoksa durur (sonra yine dener); sunucu reddederse (ör. kişi silinmiş)
-// kayıt atılır ve mesajı döner, yoksa kuyruk sonsuza kadar tıkanır.
+// Kuyruğu sırayla gönderir. Geçici sorunda (internet yok, oturum bitti, sunucu hatası) kayıt kuyrukta kalır, sonra yine
+// denenir; sunucu reddederse (ör. kişi silinmiş) kayıt atılır ve mesajı döner.
 export async function flushQueue(): Promise<string[]> {
   const problems: string[] = [];
   for (const q of readQueue().filter(mine)) {
@@ -151,7 +152,9 @@ export async function flushQueue(): Promise<string[]> {
       if (op === 'delete') await request(`${path}/${q.body.id}`, 'DELETE');
     } catch (err) {
       const status = (err as ApiError).status;
-      if (status === 0) break;
+      const next = onSendError(status);
+      if (next === 'stop') break;
+      if (next === 'skip') continue;
       // Silinecek kayıt zaten yoksa iş olmuş demektir.
       if (!(op === 'delete' && status === 404))
         problems.push(`"${q.body.title}" ${op === 'add' ? 'gönderilemedi' : op === 'edit' ? 'düzenlemesi gönderilemedi' : 'silinemedi'}: ${(err as Error).message}`);

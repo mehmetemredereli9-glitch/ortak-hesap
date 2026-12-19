@@ -596,9 +596,22 @@ async Task<IResult?> Invalid(Guid groupId, ExpenseReq r, AppDb db)
     return null;
 }
 
+// Ödeyen ve alan aynı anda "Ödendi"ye basarsa ödeme iki kez kaydedilip bakiye ters dönmesin: kontrol ve kayıt sırayla yapılır.
+// shortcut: kilit tek sunucu içinde geçerli; birden çok sunucuya çıkılırsa veritabanı kilidine (pg_advisory_xact_lock) geçilmeli.
+var settlementLock = new SemaphoreSlim(1, 1);
+var sameSettlement = TimeSpan.FromMinutes(10);
+
 grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, ClaimsPrincipal u, AppDb db) =>
 {
     if (await Invalid(groupId, r, db) is { } bad) return bad;
+    if (r.Kind != "settlement") return await AddExpense(groupId, r, u, db);
+    await settlementLock.WaitAsync();
+    try { return await AddExpense(groupId, r, u, db); }
+    finally { settlementLock.Release(); }
+});
+
+async Task<IResult> AddExpense(Guid groupId, ExpenseReq r, ClaimsPrincipal u, AppDb db)
+{
     // Kimliği istemci üretebilir (internetsiz eklenen harcama). Aynı kimlik tekrar gelirse (bağlantı koptu,
     // istemci yeniden denedi) ikinci kayıt açılmaz: idempotent.
     if (r.Id is { } cid && await db.Expenses.Where(x => x.Id == cid).Select(x => (Guid?)x.GroupId).FirstOrDefaultAsync() is { } owner)
@@ -614,11 +627,18 @@ grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, ClaimsPrincipal u, A
         Kind = r.Kind!, Method = r.Method!, Category = r.Category!, // yukarıda listelerle doğrulandı
         Participants = ids.Select((id, pos) => new ExpenseParticipant { PersonId = id, Pos = pos, ShareCents = r.Shares?[pos] }).ToList(),
     };
+    if (e.Kind == "settlement")
+    {
+        var (from, to, receiver) = (e.Date - sameSettlement, e.Date + sameSettlement, ids[0]);
+        if (await db.Expenses.AnyAsync(x => x.GroupId == groupId && x.Kind == "settlement" && x.PayerId == e.PayerId && x.AmountCents == e.AmountCents
+            && x.Date > from && x.Date < to && x.Participants.Any(p => p.PersonId == receiver)))
+            return Error("Bu ödeme az önce zaten kaydedildi. Aynı tutarda ikinci bir ödemeyse 10 dakika sonra ekleyin.", 409);
+    }
     db.Expenses.Add(e);
     Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_added" : "expense_added", e.Title, e.AmountCents);
     await db.SaveChangesAsync();
     return Results.Ok(new { e.Id });
-});
+}
 
 // Düzenleme: tarih, fiş ve itiraz korunur; tür değişmez (harcama ödemeye dönüşmez). Eski hâl geçmişte kalır.
 grp.MapPut("/expenses/{id:guid}", async (Guid groupId, Guid id, ExpenseReq r, ClaimsPrincipal u, AppDb db) =>

@@ -85,11 +85,13 @@ export function ledger(personId: string, expenses: Expense[]): LedgerRow[] {
     .filter((r) => r.paid !== 0 || r.share !== 0);
 }
 
-// "300", "300,5", "1.250,75" kabul eder; geçersiz veya 0 ise null.
+// "300", "300,5", "1.250,75" ve "12.50" kabul eder; geçersiz veya 0 ise null.
+// Nokta yalnız üçlü gruplarda binlik ayırıcıdır ("1.250"); bazı telefon klavyeleri virgül yerine nokta verir.
 export function parseAmount(text: string): number | null {
-  const t = text.trim().replace(/\./g, '').replace(',', '.');
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
-  const cents = Math.round(Number(t) * 100);
+  const raw = text.trim();
+  const t = /^[1-9]\d{0,2}(\.\d{3})+(,\d{1,2})?$/.test(raw) ? raw.replace(/\./g, '') : raw;
+  if (!/^\d+([.,]\d{1,2})?$/.test(t)) return null;
+  const cents = Math.round(Number(t.replace(',', '.')) * 100);
   return cents > 0 ? cents : null;
 }
 
