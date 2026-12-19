@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router } from 'expo-router';
-import { addExpense, addPerson, inviteCode, isDemo, logout, myUserId, pendingCount, session, useSignedIn } from '../src/api';
+import { addPerson, hasLeft, inviteCode, inviteLink, isDemo, logout, myUserId, pendingCount, session, useSignedIn } from '../src/api';
 import { useData } from '../src/useData';
 import { GroupSettings } from '../src/GroupSettings';
-import { formatCents, ledger, settle, summarize, type Transfer } from '../src/domain/settle';
-import { Avatar, Button, CategoryIcon, balanceColor, colors, confirm, dayLabel, notify, paidBy, s, shareText, signed, timeOf } from '../src/ui';
+import { formatCents, ledger, settle, summarize } from '../src/domain/settle';
+import { Avatar, Button, CategoryIcon, Loading, balanceColor, colors, confirm, dayLabel, notify, paidBy, s, shareText, signed, timeOf } from '../src/ui';
 
 export default function Home() {
   const signedIn = useSignedIn();
@@ -23,15 +23,7 @@ function GroupHome() {
   const [raw, setRaw] = useState('');
   const [query, setQuery] = useState('');
   // Grubun adı boş olamaz: boşsa veri henüz gelmedi. "0,00 ₺" göstermek hesap silinmiş sanılmasına yol açar.
-  if (!groupName) {
-    return (
-      <View style={[s.screen, s.content, { alignItems: 'center', paddingTop: 80 }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={s.muted}>Yükleniyor…</Text>
-        <Button secondary title="Yeniden dene" onPress={reload} />
-      </View>
-    );
-  }
+  if (!groupName) return <Loading onRetry={reload} />;
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '?';
   const summary = summarize(people, expenses);
   const transfers = settle(summary);
@@ -60,10 +52,6 @@ function GroupHome() {
     act(() => addPerson(n), 'Kişi eklenemedi');
   };
 
-  const onPaid = (t: Transfer) =>
-    confirm('Ödendi olarak işaretle', `${nameOf(t.from)} → ${nameOf(t.to)} ${formatCents(t.amount)}`, 'Ödendi', () =>
-      act(() => addExpense({ title: 'Ödeme', amountCents: t.amount, payerId: t.from, participantIds: [t.to], kind: 'settlement', method: 'transfer', category: 'other' }, null), 'Kaydedilemedi'));
-
   const getCode = async (renew: boolean) => {
     try {
       const r = await inviteCode(renew);
@@ -76,8 +64,7 @@ function GroupHome() {
   // Kod başkasının eline geçtiyse eskisi iptal edilir.
   const onRenew = () => confirm('Kod yenilensin mi?', 'Eski kod hemen geçersiz olur.', 'Yenile', () => getCode(true));
 
-  // Web'de Share çoğu masaüstü tarayıcıda yok; kod ekranda seçilebilir duruyor.
-  const onShare = () => shareText(`Ortak Hesap'ta "${groupName}" grubuna katıl. Davet kodu: ${raw}`);
+  const onShare = () => shareText(`Ortak Hesap'ta "${groupName}" grubuna katıl:\n${inviteLink(raw)}\nDavet kodu: ${raw}`);
 
   const indexOf = (id: string) => people.findIndex((p) => p.id === id);
   const spent = expenses.filter((e) => e.kind === 'expense');
@@ -150,7 +137,7 @@ function GroupHome() {
           <Text style={st.code} selectable>{raw}</Text>
           <Text style={s.muted}>{code}</Text>
           <View style={[s.row, { marginTop: 6 }]}>
-            {Platform.OS !== 'web' && <View style={{ flex: 1 }}><Button small title="Paylaş" onPress={onShare} /></View>}
+            <View style={{ flex: 1 }}><Button small title="Daveti paylaş" onPress={onShare} /></View>
             <View style={{ flex: 1 }}><Button small secondary title="Kodu yenile" onPress={onRenew} /></View>
           </View>
         </View>
@@ -170,12 +157,13 @@ function GroupHome() {
                   <Text style={s.trTitle} numberOfLines={1}>{`${nameOf(t.from)} → ${nameOf(t.to)}`}</Text>
                   <Text style={[s.trSub, { color: colors.minus, fontWeight: '600' }]}>{formatCents(t.amount)}</Text>
                 </View>
-                <Button small title="Ödendi" onPress={() => onPaid(t)} />
+                <Button small title="Ödendi" onPress={() => router.push(`/pay?from=${t.from}&to=${t.to}&cents=${t.amount}`)} />
               </View>
             ))}
           </View>
         </>
       )}
+      {people.length > 1 && <Button small secondary title="🤝 Ödeme ekle" onPress={() => router.push('/pay')} />}
 
       <Text style={s.section}>Kişiler</Text>
       <View style={[s.card, s.table]}>
@@ -186,7 +174,7 @@ function GroupHome() {
               onPress={() => router.push(`/person/${p.id}`)} accessibilityRole="button">
               <Avatar name={p.name} index={i} />
               <View style={{ flex: 1 }}>
-                <Text style={s.trTitle} numberOfLines={1}>{p.id === me?.id ? `${p.name} (sen)` : p.name}</Text>
+                <Text style={s.trTitle} numberOfLines={1}>{p.id === me?.id ? `${p.name} (sen)` : hasLeft(p) ? `${p.name} (ayrıldı)` : p.name}</Text>
                 <Text style={s.trSub}>{`Ödedi ${formatCents(x.paid)} · Payı ${formatCents(x.share)}`}</Text>
               </View>
               <Text style={[s.trAmount, { color: balanceColor(x.balance) }]}>{signed(x.balance)}</Text>
@@ -207,7 +195,7 @@ function GroupHome() {
             <Text style={s.trTitle}>Değişiklik geçmişi</Text>
             <Text style={s.trSub}>Kim neyi ne zaman ekledi veya sildi</Text>
           </View>
-          <Text style={{ fontSize: 22, color: '#9ca3af' }}>›</Text>
+          <Text style={{ fontSize: 22, color: colors.muted }}>›</Text>
         </View>
       </Pressable>
 
@@ -264,7 +252,7 @@ function GroupHome() {
 
 const st = StyleSheet.create({
   code: { fontSize: 26, fontWeight: '800', letterSpacing: 3, color: '#111827' },
-  disputed: { color: '#d97706', fontWeight: '700' },
+  disputed: { color: colors.warn, fontWeight: '700' },
   offline: { backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, gap: 4 },
   offlineTitle: { fontSize: 15, fontWeight: '700', color: '#92400e' },
   day: { fontSize: 13, fontWeight: '700', color: '#374151', marginTop: 4 },

@@ -53,5 +53,21 @@ jobs:
           -e Demo__Enabled=true ortak-hesap
       - run: curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8080/api/health
       - run: npm run e2e
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # Yedek gerçekten geri yüklenebiliyor mu: testlerin doldurduğu veritabanı boş bir veritabanına taşınır, ikisinin yedeği aynı olmalı.
+      - name: Yedek al, geri yükle, karşılaştır
+        run: |
+          docker stop app
+          docker run -d --name bos --network host -e Jwt__Key=yalniz-ci-icin-en-az-32-bayt-uzunlukta-anahtar -e "ConnectionStrings__Postgres=Host=localhost;Username=postgres;Password=test;Database=geri" ortak-hesap
+          curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8080/api/health
+          docker stop bos
+          DB_URL=postgresql://postgres:test@localhost/e2e dotnet run api/araclar/yedek.cs -- al bir
+          DB_URL=postgresql://postgres:test@localhost/geri dotnet run api/araclar/yedek.cs -- yukle bir/*.zip
+          DB_URL=postgresql://postgres:test@localhost/geri dotnet run api/araclar/yedek.cs -- al iki
+          unzip -q bir/*.zip -d bir/x && unzip -q iki/*.zip -d iki/x
+          test "$(wc -l < bir/x/Expenses.csv)" -gt 20
+          diff -r bir/x iki/x
       - if: failure()
         run: docker logs app

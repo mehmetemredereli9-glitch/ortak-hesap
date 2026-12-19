@@ -21,7 +21,7 @@ const sections: [string, string[]][] = [
     'Altyapı hizmetleri: Render (sunucu, Almanya), Neon (veritabanı) ve Brevo (yalnız şifre sıfırlama e-postası). Bu yüzden bilgilerin yurt dışında işlenir.',
   ]],
   ['Telefonunda ne saklanır?', [
-    'Oturum için bir çerez (7 gün) ve internet yokken de açılması için grubunun son hali. Çıkış yapınca ikisi de silinir; internet yokken çıkarsan çerez tarayıcıda 7 güne kadar kalabilir.',
+    'Oturum için bir çerez (uygulamayı son kullandığın günden sonra 7 gün) ve internet yokken de açılması için grubunun son hali. Çıkış yapınca ikisi de silinir; internet yokken çıkarsan çerez tarayıcıda 7 güne kadar kalabilir.',
     'İnternetsiz eklediğin ve henüz gönderilmemiş kayıtlar çıkışta silinmez, aynı hesapla girince gönderilir. Hesabını silersen onlar da silinir.',
   ]],
   ['Ne zaman silinir?', [

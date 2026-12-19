@@ -1,23 +1,27 @@
 import { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { deleteExpense, disputeExpense, receiptDataUrl, resolveDispute, uploadReceipt } from '../../src/api';
+import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
+import { deleteExpense, disputeExpense, receiptDataUrl, resolveDispute, session, uploadReceipt } from '../../src/api';
 import { useData } from '../../src/useData';
 import { pickReceipt } from '../../src/pickReceipt';
 import { formatCents, sharesOf } from '../../src/domain/settle';
-import { Avatar, Button, CATEGORY, CategoryIcon, METHOD_LABEL, confirm, notify, paidBy, s, timeOf } from '../../src/ui';
+import { Avatar, Button, CATEGORY, CategoryIcon, Loading, METHOD_LABEL, confirm, notify, paidBy, s, timeOf } from '../../src/ui';
 
 export default function ExpenseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [{ people, expenses }, reload] = useData();
+  const [{ name, people, expenses }, reload] = useData();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const e = expenses.find((x) => x.id === id);
   const [receipt, setReceipt] = useState<string | null>(null);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
   const path = e?.receiptUri;
+  const [attempt, setAttempt] = useState(0); // "Yeniden dene" artırır
   useEffect(() => {
-    if (path) receiptDataUrl(path).then(setReceipt).catch(() => {});
-  }, [path]);
+    if (path) receiptDataUrl(path).then((r) => { setReceipt(r); setReceiptError(null); }).catch((err: Error) => setReceiptError(err.message));
+  }, [path, attempt]);
+  if (!session.token || !session.groupId) return <Redirect href={session.token ? '/groups' : '/login'} />;
+  if (!name) return <Loading onRetry={reload} />;
   if (!e) return <Text style={[s.content, s.muted]}>Harcama bulunamadı.</Text>;
 
   const nameOf = (pid: string) => people.find((p) => p.id === pid)?.name ?? '?';
@@ -127,7 +131,14 @@ export default function ExpenseDetail() {
         <>
           <Text style={s.section}>Fiş</Text>
           <View style={[s.card, { padding: 8, gap: 8 }]}>
-            {(path || receipt) && <Image source={receipt ? { uri: receipt } : undefined} style={s.receipt} resizeMode="contain" accessibilityLabel="Fiş fotoğrafı" />}
+            {receipt && <Image source={{ uri: receipt }} style={s.receipt} resizeMode="contain" accessibilityLabel="Fiş fotoğrafı" />}
+            {path && !receipt && !receiptError && <Text style={[s.muted, { padding: 6 }]}>Fiş yükleniyor…</Text>}
+            {path && !receipt && receiptError && (
+              <View style={s.row}>
+                <Text style={[s.muted, { flex: 1, paddingLeft: 6 }]}>{`Fiş açılamadı: ${receiptError}`}</Text>
+                <Button small secondary title="Yeniden dene" onPress={() => { setReceiptError(null); setAttempt(attempt + 1); }} />
+              </View>
+            )}
             {!e.pending && (
               <View style={s.row}>
                 <Text style={[s.label, { flex: 1, paddingLeft: 6 }]}>{busy ? 'Bekleyin…' : path || receipt ? 'Fişi değiştir' : 'Fiş ekle'}</Text>

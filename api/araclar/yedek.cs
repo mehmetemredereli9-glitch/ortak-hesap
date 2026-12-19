@@ -11,7 +11,8 @@ var login = url.UserInfo.Split(':', 2);
 await using var db = new NpgsqlConnection(new NpgsqlConnectionStringBuilder
 {
     Host = url.Host, Port = url.Port > 0 ? url.Port : 5432, Database = url.AbsolutePath.Trim('/'),
-    Username = Uri.UnescapeDataString(login[0]), Password = Uri.UnescapeDataString(login[1]), SslMode = SslMode.VerifyFull, CommandTimeout = 300,
+    Username = Uri.UnescapeDataString(login[0]), Password = Uri.UnescapeDataString(login[1]), SslMode = url.IsLoopback ? SslMode.Prefer : SslMode.VerifyFull, // CI'da yerel PostgreSQL'in sertifikası yok
+    CommandTimeout = 300,
 }.ConnectionString);
 await db.OpenAsync();
 // Tek bir ana ait görüntü: yedek sürerken eklenen kayıt yarım girmesin.

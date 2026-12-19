@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { AppState } from 'react-native';
-import { useFocusEffect } from 'expo-router';
-import { ApiError, flushQueue, load, session, type Data } from './api';
+import { router, useFocusEffect } from 'expo-router';
+import { ApiError, flushQueue, forgetGroup, load, renewSession, session, type Data } from './api';
 import { notify } from './ui';
 
 const empty: Data = { name: '', people: [], expenses: [] };
@@ -27,9 +27,16 @@ export function useData() {
         cache = { groupId, data: d, offline: off };
         setData(d);
         setOffline(off);
+        if (!off) void renewSession();
       })
       // Arka plan yoklaması hata penceresi açmaz; sunucu kapalıyken 15 sn'de bir uyarı yağmasın.
-      .catch((e: ApiError) => !silent && e.status !== 401 && notify('Veri alınamadı', e.message));
+      .catch((e: ApiError) => {
+        if (e.status === 403 && session.groupId === groupId) { // gruptan çıkarılmış
+          forgetGroup(groupId);
+          router.replace('/groups');
+          notify('Grup açılamadı', e.message);
+        } else if (!silent && e.status !== 401 && e.status !== 403) notify('Veri alınamadı', e.message);
+      });
   }, []);
   useFocusEffect(useCallback(() => {
     reload();

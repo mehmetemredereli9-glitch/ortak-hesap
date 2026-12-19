@@ -31,6 +31,7 @@ export default function Layout() {
       <Stack.Screen name="privacy" options={{ title: 'Gizlilik' }} />
       <Stack.Screen name="groups" options={{ title: 'Gruplar' }} />
       <Stack.Screen name="add" options={{ title: 'Yeni harcama', presentation: 'modal' }} />
+      <Stack.Screen name="pay" options={{ title: 'Ödeme kaydet', presentation: 'modal' }} />
       <Stack.Screen name="stats" options={{ title: 'İstatistik' }} />
       <Stack.Screen name="activity" options={{ title: 'Değişiklik geçmişi' }} />
       <Stack.Screen name="person/[id]" options={{ title: 'Kişi' }} />

@@ -1,4 +1,4 @@
-import { Alert, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { formatCents, type Category, type PaymentMethod } from './domain/settle';
 
 export const CATEGORY: Record<Category, { label: string; icon: string; color: string }> = {
@@ -31,7 +31,7 @@ export function confirm(title: string, message: string, okText: string, onOk: ()
   ]);
 }
 
-export const colors = { primary: '#0f766e', plus: '#15803d', minus: '#b91c1c', muted: '#6b7280', border: '#e5e7eb', bg: '#f9fafb' };
+export const colors = { primary: '#0f766e', plus: '#15803d', minus: '#b91c1c', muted: '#6b7280', warn: '#b45309', border: '#e5e7eb', bg: '#f9fafb' };
 
 export const METHOD_LABEL: Record<PaymentMethod, string> = { card: '💳 Kart', cash: '💵 Nakit', transfer: '🏦 Havale' };
 
@@ -71,6 +71,17 @@ export function CategoryIcon({ category, settlement }: { category: Category; set
   return (
     <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: c.color + '1f', alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ fontSize: 18 }}>{c.icon}</Text>
+    </View>
+  );
+}
+
+// Veri gelmeden "bulunamadı" ya da 0 ₺ yazmasın.
+export function Loading({ onRetry }: { onRetry: () => void }) {
+  return (
+    <View style={[s.screen, s.content, { alignItems: 'center', paddingTop: 80 }]}>
+      <ActivityIndicator size="large" color={colors.primary} />
+      <Text style={s.muted}>Yükleniyor…</Text>
+      <Button secondary title="Yeniden dene" onPress={onRetry} />
     </View>
   );
 }

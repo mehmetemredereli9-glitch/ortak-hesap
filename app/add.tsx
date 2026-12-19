@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { addExpense, myUserId, session, updateExpense } from '../src/api';
+import { addExpense, hasLeft, myUserId, session, updateExpense } from '../src/api';
 import { useData } from '../src/useData';
 import { DateField } from '../src/DateField';
 import { pickReceipt } from '../src/pickReceipt';
@@ -24,7 +24,7 @@ function AddExpenseScreen() {
   const [payerId, setPayerId] = useState(people[0]?.id ?? '');
   const [method, setMethod] = useState<PaymentMethod>('card');
   const [category, setCategory] = useState<Category>('market');
-  const [participants, setParticipants] = useState<string[]>(people.map((p) => p.id));
+  const [participants, setParticipants] = useState<string[]>([]);
   const [byAmount, setByAmount] = useState(false); // false: eşit böl; true: kişi başı tutar gir
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [day, setDay] = useState(() => dayKey(new Date()));
@@ -51,7 +51,7 @@ function AddExpenseScreen() {
     } else {
       // Harcamayı çoğunlukla ödeyen kişi ekler.
       setPayerId((people.find((p) => p.userId !== null && p.userId === myUserId()) ?? people[0]).id);
-      setParticipants(people.map((p) => p.id));
+      setParticipants(people.filter((p) => !hasLeft(p)).map((p) => p.id)); // ayrılan istenirse elle seçilir
     }
   }
 
@@ -112,7 +112,7 @@ function AddExpenseScreen() {
         <Text style={s.label}>Tutar</Text>
         <View style={st.amountRow}>
           <Text style={st.currency}>₺</Text>
-          <TextInput style={st.amount} placeholder="0,00" accessibilityLabel="Tutar (TL)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholderTextColor="#cbd5e1" />
+          <TextInput style={st.amount} placeholder="0,00" accessibilityLabel="Tutar (TL)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholderTextColor="#868e9b" />
         </View>
         <Text style={s.label}>Açıklama</Text>
         <TextInput style={s.input} placeholder="ör. Market alışverişi" accessibilityLabel="Açıklama" value={title} onChangeText={setTitle} />
@@ -163,7 +163,7 @@ function AddExpenseScreen() {
                 accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={p.name}>
                 <View style={[st.check, on && st.checkOn]}><Text style={st.checkMark}>{on ? '✓' : ''}</Text></View>
                 <Avatar name={p.name} index={i} size={32} />
-                <Text style={[s.trTitle, { flex: 1 }, !on && { color: '#9ca3af' }]}>{p.name}</Text>
+                <Text style={[s.trTitle, { flex: 1 }, !on && { color: colors.muted }]}>{hasLeft(p) ? `${p.name} (ayrıldı)` : p.name}</Text>
               </Pressable>
               {byAmount && on && (
                 <TextInput style={[s.input, st.share]} placeholder="0,00" keyboardType="decimal-pad" value={amounts[p.id] ?? ''}

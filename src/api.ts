@@ -15,13 +15,18 @@ const TOKEN = 'ortakhesap.token';
 const GROUP = 'ortakhesap.group';
 const USER = 'ortakhesap.user';
 const DEMO = 'ortakhesap.demo';
+const RENEWED = 'ortakhesap.renewed';
+const INVITE = 'ortakhesap.invite';
 // Web'de token JavaScript'e hiç verilmez: sunucu httpOnly çerez koyar, tarayıcı her API isteğinde kendisi gönderir.
 // session.token orada yalnız "giriş yapıldı" işaretidir. Telefonda gerçek token şifreli depoda durur.
 const WEB = Platform.OS === 'web';
 const COOKIE = 'cookie';
 
-export type Member = Person & { userId: string | null };
-export type Data = { name: string; people: Member[]; expenses: Expense[] };
+// active: false = gruptan ayrılmış ya da çıkarılmış üye (eski sürümün sakladığı veride yok).
+export type Member = Person & { userId: string | null; active?: boolean };
+export const hasLeft = (p: Member) => p.active === false;
+// ownerId: üye çıkarabilen kullanıcı. tag: verinin sürümü, değişmediyse sunucu listeyi yeniden göndermez.
+export type Data = { name: string; people: Member[]; expenses: Expense[]; ownerId?: string | null; tag?: string };
 export type GroupInfo = { id: string; name: string };
 
 export const session = { token: read(TOKEN), groupId: read(GROUP) };
@@ -48,6 +53,7 @@ function setToken(auth: { token: string; userId: string } | null) {
   write(TOKEN, session.token);
   write(USER, auth?.userId ?? null);
   write(DEMO, null);
+  write(RENEWED, auth && String(Date.now()));
   if (!auth) setGroup(null);
   watchers.forEach((f) => f());
 }
@@ -66,14 +72,28 @@ export class ApiError extends Error {
   }
 }
 
+// Donan bağlantı (zayıf Wi-Fi) "Kaydediliyor…"da bırakmasın: süre dolunca internet yokmuş gibi davranılır, kayıt kuyruğa girer.
+// 45 sn: uyuyan sunucunun açılması 30 sn sürebilir. Fiş yüklemesi daha uzun sürebilir.
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), path.endsWith('/receipt') ? 120_000 : 45_000);
+  try {
+    return await send<T>(path, method, body, abort.signal);
+  } catch (e) {
+    throw e instanceof ApiError ? e : new ApiError('Sunucuya ulaşılamadı', 0); // cevabın gövdesi yarıda kesildi
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function send<T>(path: string, method: string, body: unknown, signal: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {};
   if (session.token && !WEB) headers.Authorization = `Bearer ${session.token}`;
   if (body !== undefined && !(body instanceof Blob)) headers['Content-Type'] = 'application/json';
   if (body instanceof Blob) headers['Content-Type'] = 'image/jpeg'; // sunucu gerçek türü içerikten belirler
   let res: Response;
   try {
-    res = await fetch(BASE + path, { method, headers, body: body instanceof Blob ? body : body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(BASE + path, { method, headers, signal, body: body instanceof Blob ? body : body === undefined ? undefined : JSON.stringify(body) });
   } catch {
     throw new ApiError('Sunucuya ulaşılamadı', 0);
   }
@@ -88,7 +108,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   if (res.status === 401 && session.token) logout();
   if (!res.ok) {
     const err = await res.json().catch(() => null);
-    throw new ApiError(err?.error ?? `Sunucu hatası (${res.status})`, res.status);
+    throw new ApiError(err?.error ?? (res.status === 403 ? 'Artık bu grubun üyesi değilsin.' : `Sunucu hatası (${res.status})`), res.status);
   }
   return (res.status === 204 ? undefined : path.endsWith('/receipt') ? res.blob() : (res.headers.get('content-type') ?? '').startsWith('text/csv') ? res.text() : res.json()) as T;
 }
@@ -101,6 +121,18 @@ export async function register(email: string, password: string, name: string) {
 
 export async function login(email: string, password: string) {
   setToken(await request<{ token: string; userId: string }>('/auth/login', 'POST', { email, password }));
+}
+
+// Günde bir yeni token: uygulamayı kullanan kişi 7 günde bir yeniden giriş yapmasın. Olmazsa ertesi gün yine denenir.
+export async function renewSession() {
+  if (!session.token || isDemo() || Date.now() - Number(read(RENEWED) ?? 0) < 86_400_000) return;
+  write(RENEWED, String(Date.now()));
+  const user = myUserId();
+  const auth = await request<{ token: string; userId: string }>('/auth/renew', 'POST').catch(() => null);
+  if (!auth) return;
+  // Cevap beklenirken çıkış yapıldıysa sunucunun koyduğu yeni çerez cihazda kalmasın.
+  if (!session.token || myUserId() !== user) return WEB ? logout() : undefined;
+  if (!WEB) write(TOKEN, (session.token = auth.token));
 }
 
 // Şifre sıfırlama: e-postaya bağlantı gider; bağlantıdaki token ile yeni şifre konur.
@@ -116,7 +148,13 @@ export async function demoLogin() {
 export const me = () => request<{ email: string; name: string }>('/me');
 export const groups = () => request<GroupInfo[]>('/groups');
 export const createGroup = (name: string) => request<GroupInfo>('/groups', 'POST', { name });
-export const joinGroup = (code: string) => request<GroupInfo>('/groups/join', 'POST', { code });
+// Katılmadan önce: grupta adı yazılı, hesabı olmayan kişiler. personId verilirse katılan o kişi olur (eski kayıtları onundur).
+export const joinPeople = (code: string) => request<Person[]>('/groups/join/people', 'POST', { code });
+export const joinGroup = (code: string, personId?: string) => request<GroupInfo>('/groups/join', 'POST', { code, personId });
+// Davet bağlantısı siteyi kodla açar. Giriş yapılmamışsa kod saklanır, girişten sonra dolu gelir.
+export const inviteLink = (code: string) => `${WEB ? globalThis.location.origin : BASE.replace(/\/api$/, '')}/groups?code=${code}`;
+export const savedInvite = () => read(INVITE);
+export const saveInvite = (code: string | null) => write(INVITE, code);
 export const inviteCode = (renew = false) => request<{ code: string; expiresAt: string }>(`${g()}/invite${renew ? '?renew=true' : ''}`, 'POST');
 
 export type Activity = { id: string; kind: string; at: string; userId: string; actor: string; title: string | null; amountCents: number | null; detail: string | null };
@@ -200,22 +238,25 @@ async function sendQueue(): Promise<string[]> {
 
 // offline: sunucuya ulaşılamadı, cihazdaki son veri gösteriliyor.
 export async function load(groupId: string): Promise<Data & { offline: boolean }> {
+  const saved: Data | null = JSON.parse(localStorage.getItem(cacheKey(groupId)) ?? 'null');
   try {
-    const d = await request<{ name: string; people: Member[]; expenses: ExpenseDto[] }>(`/groups/${groupId}`);
+    const d = await request<(Omit<Data, 'expenses'> & { expenses: ExpenseDto[] }) | undefined>(`/groups/${groupId}${saved?.tag ? `?since=${encodeURIComponent(saved.tag)}` : ''}`);
+    if (!d) return { ...withPending(groupId, saved!), offline: false }; // son alınandan beri değişiklik yok
     // receiptUri: fişin API yolu; görüntü receiptDataUrl ile token'lı çekilir.
     const expenses = d.expenses.map(({ hasReceipt, ...e }) => ({ ...e, receiptUri: hasReceipt ? `/groups/${groupId}/expenses/${e.id}/receipt` : null }));
-    const data = { name: d.name, people: d.people, expenses };
+    const data: Data = { name: d.name, people: d.people, expenses, ownerId: d.ownerId, tag: d.tag };
     localStorage.setItem(cacheKey(groupId), JSON.stringify(data));
     return { ...withPending(groupId, data), offline: false };
   } catch (err) {
-    const saved = localStorage.getItem(cacheKey(groupId));
     if ((err as ApiError).status !== 0 || !saved) throw err;
-    return { ...withPending(groupId, JSON.parse(saved)), offline: true };
+    return { ...withPending(groupId, saved), offline: true };
   }
 }
 
 export const addPerson = (name: string) => request(`${g()}/people`, 'POST', { name: name.trim() });
 export const deletePerson = (id: string) => request(`${g()}/people/${id}`, 'DELETE');
+export const removeMember = (id: string) => request(`${g()}/people/${id}/remove`, 'POST');
+export const claimPerson = (id: string) => request(`${g()}/people/${id}/claim`, 'POST');
 
 // Uyarı metni döner (ör. internetsiz kaydedildi); hata ise fırlatır.
 export async function addExpense(e: NewExpense, receiptTempUri: string | null): Promise<string | null> {
@@ -313,8 +354,12 @@ export async function deleteAccount(password: string) {
 export const renameGroup = (name: string) => request(g(), 'PUT', { name: name.trim() });
 export async function leaveGroup() {
   await request(`${g()}/leave`, 'POST');
-  localStorage.removeItem(cacheKey(session.groupId!));
-  setGroup(null);
+  forgetGroup(session.groupId!);
+}
+// Artık üyesi olunmayan grubun verisi cihazda kalmasın.
+export function forgetGroup(groupId: string) {
+  localStorage.removeItem(cacheKey(groupId));
+  if (session.groupId === groupId) setGroup(null);
 }
 
 // Web'de dosya olarak iner; telefonda paylaşım penceresiyle (mesaj, e-posta, Drive) gönderilir.

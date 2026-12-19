@@ -81,6 +81,71 @@ test('internetsiz eklenip düzenlenen harcama bağlantı gelince son hâliyle ka
   await expect.poll(saved).toEqual([15000]);
 });
 
+test('donan bağlantı kaydı bekletmez: harcama cihazda tutulur', async ({ page }) => {
+  page.on('dialog', (d) => d.accept());
+  await page.clock.install();
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await page.getByRole('button', { name: 'Harcama ekle' }).click();
+  await page.route(/\/api\/groups\//, () => {}); // cevap hiç gelmez
+  await page.getByLabel('Tutar (TL)').fill('70');
+  await page.getByLabel('Açıklama').fill('E2E donuk');
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  await expect(page.getByRole('button', { name: 'Kaydediliyor…' })).toBeVisible();
+  await page.clock.runFor(46_000);
+  await page.clock.runFor(120_000); // ana ekranın yenilemesi de zaman aşımına uğrar, cihazdaki veri gösterilir
+  await expect(page.getByRole('button', { name: /E2E donuk/ })).toContainText('gönderilmedi');
+});
+
+test('borcun bir kısmı ödenir, kalan borç doğru görünür', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await page.getByRole('button', { name: 'Ödendi' }).first().click();
+  await expect(page.getByLabel('Ödenen tutar (TL)')).toHaveValue(/\d/);
+  await page.getByLabel('Ödenen tutar (TL)').fill('10');
+  await expect(page.getByText(/kadarı kalır/)).toBeVisible();
+  await page.getByRole('button', { name: 'Ödemeyi kaydet' }).click();
+  await expect(page.getByRole('button', { name: /ödeme.*10,00/s })).toBeVisible();
+});
+
+test('davet bağlantısıyla gelen, adı ekliyse o kişi olarak katılır; kuran onu çıkarabilir', async ({ browser }) => {
+  const signUp = async (path: string, name: string) => {
+    const page = await (await browser.newContext()).newPage();
+    page.on('dialog', (d) => d.accept());
+    await page.goto(path);
+    await page.getByRole('button', { name: 'Hesabım yok, kayıt ol' }).click();
+    await page.getByLabel('Adınız').fill(name);
+    await page.getByLabel('E-posta').fill(`e2e-${crypto.randomUUID()}@ornek.com`);
+    await page.getByLabel('Şifre', { exact: true }).fill(crypto.randomUUID());
+    await page.getByRole('button', { name: 'Kayıt ol', exact: true }).click();
+    await expect(page.getByText('Davet koduyla katıl')).toBeVisible();
+    return page;
+  };
+  const ali = await signUp('/login', 'Ali');
+  await ali.getByLabel('Yeni grubun adı').fill('E2E Ev');
+  await ali.getByRole('button', { name: 'Oluştur' }).click();
+  await ali.getByLabel('Eklenecek kişinin adı').fill('Ayşe');
+  await ali.getByRole('button', { name: 'Ekle', exact: true }).click();
+  await expect(ali.getByRole('button', { name: /Ayşe/ })).toBeVisible();
+  await ali.getByRole('button', { name: 'Arkadaş davet et' }).click();
+  await expect(ali.getByRole('button', { name: 'Daveti paylaş' })).toBeVisible();
+  const code = await ali.getByText(/^[A-Z2-9]{10}$/).innerText();
+
+  const ayse = await signUp('/groups?code=' + code, 'Ayşe Y.');
+  await expect(ayse.getByLabel('Davet kodu')).toHaveValue(code);
+  await ayse.getByRole('button', { name: 'Katıl', exact: true }).click();
+  await ayse.getByRole('button', { name: 'Ayşe', exact: true }).click();
+  await expect(ayse.getByText('Ayşe (sen)')).toBeVisible();
+  await expect(ayse.getByText('2 kişi')).toBeVisible();
+
+  await ali.reload();
+  await ali.getByRole('button', { name: /Ayşe/ }).click();
+  await ali.getByRole('button', { name: 'Gruptan çıkar' }).click();
+  await expect(ali.getByText('Ayşe (ayrıldı)').filter({ visible: true }).first()).toBeVisible();
+  await ayse.goto('/');
+  await expect(ayse).toHaveURL(/\/groups$/);
+});
+
 test('gizlilik sayfası giriş yapmadan okunur', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Gizlilik' }).click();

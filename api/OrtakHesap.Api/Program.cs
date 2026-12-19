@@ -271,6 +271,12 @@ app.MapPost("/auth/login", async (LoginReq r, AppDb db, ILogger<Program> log, Ht
 const string ResetAudience = "ortakhesap-reset";
 static string Stamp(User u) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(u.PasswordHash)))[..16];
 
+// Kişi başına dakikada 1, günde 5 sıfırlama e-postası: başkasının kutusu doldurulamasın, ücretsiz gönderim hakkı bitmesin.
+// shortcut: sayaç bellekte, sunucu yeniden başlayınca sıfırlanır; yetmezse veritabanına taşınır.
+var resetMails = PartitionedRateLimiter.CreateChained(
+    PartitionedRateLimiter.Create<Guid, Guid>(id => RateLimitPartition.GetFixedWindowLimiter(id, _ => new FixedWindowRateLimiterOptions { PermitLimit = 1, Window = TimeSpan.FromMinutes(1) })),
+    PartitionedRateLimiter.Create<Guid, Guid>(id => RateLimitPartition.GetFixedWindowLimiter(id, _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromDays(1) })));
+
 app.MapPost("/auth/forgot", async (EmailReq r, AppDb db, Mailer mailer, ILogger<Program> log) =>
 {
     // Hesaptan bağımsız yanıt: gönderim kurulmadıysa "gönderildi" deyip kullanıcıyı boşuna bekletme.
@@ -279,7 +285,7 @@ app.MapPost("/auth/forgot", async (EmailReq r, AppDb db, Mailer mailer, ILogger<
     var user = email.Contains('@') && email.Length <= 254 ? await db.Users.FirstOrDefaultAsync(u => u.Email == email) : null;
     // Bağlantının adresi istekten (Host başlığı) alınmaz: saldırgan kendi sitesine giden bağlantı ürettiremesin.
     var site = (app.Configuration["App:Url"] ?? app.Configuration["RENDER_EXTERNAL_URL"] ?? "http://localhost:8081").TrimEnd('/');
-    if (user is not null)
+    if (user is not null && resetMails.AttemptAcquire(user.Id).IsAcquired) // sınır aşılınca da yanıt aynı
     {
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
@@ -395,6 +401,11 @@ app.MapGet("/me", async (ClaimsPrincipal u, AppDb db) =>
     return me is null ? Results.Unauthorized() : Results.Ok(me);
 }).RequireAuthorization();
 
+// Uygulamayı kullanan kişi 7 günde bir yeniden giriş yapmasın: istemci günde bir yeni token alır. Şifre değişirse eski
+// token buraya da giremez (OnTokenValidated), çalınmış oturum kendini yenileyemez.
+app.MapPost("/auth/renew", async (ClaimsPrincipal u, AppDb db, HttpContext http) =>
+    await db.Users.FindAsync(UserId(u)) is { } user ? SignIn(http, user) : Results.Unauthorized()).RequireAuthorization();
+
 DateTime NowSeconds() { var n = DateTime.UtcNow; return n.AddTicks(-(n.Ticks % TimeSpan.TicksPerSecond)); }
 
 // Şifre değiştir: mevcut şifre şart; diğer cihazlardaki oturumlar kapanır, bu cihaz yeni token alır.
@@ -454,6 +465,19 @@ app.MapPost("/groups", async (NameReq r, ClaimsPrincipal u, AppDb db) =>
     return Results.Ok(new { group.Id, group.Name });
 }).RequireAuthorization();
 
+// Katılmadan önce: grupta adı yazılı ama hesabı olmayan kişiler. Katılan "bu benim" derse eski kayıtları ona bağlanır;
+// yoksa aynı kişi iki kez görünür ve yeni harcamalarda iki pay öderdi. Kodu olan zaten gruba girip bu adları görebilir.
+app.MapPost("/groups/join/people", async (CodeReq r, ClaimsPrincipal u, AppDb db) =>
+{
+    var (uid, now, code) = (UserId(u), DateTime.UtcNow, r.Code?.Trim().ToUpperInvariant() ?? "");
+    var invite = await db.Invites.FirstOrDefaultAsync(i => i.Code == code && i.ExpiresAt > now);
+    if (invite is null) return Error("Davet kodu bulunamadı veya süresi doldu", 404);
+    // Daha önce bu gruptaysa eski kişisine döner, sormaya gerek yok.
+    var known = await db.People.AnyAsync(p => p.GroupId == invite.GroupId && p.UserId == uid);
+    return Results.Ok(await db.People.Where(p => !known && p.GroupId == invite.GroupId && p.UserId == null)
+        .OrderBy(p => p.CreatedAt).Select(p => new { p.Id, p.Name }).ToListAsync());
+}).RequireAuthorization().RequireRateLimiting("join");
+
 app.MapPost("/groups/join", async (CodeReq r, ClaimsPrincipal u, AppDb db) =>
 {
     // Demo hesabı 24 saat sonra silinir; gerçek bir gruba girip orada iz bırakmasın.
@@ -465,17 +489,40 @@ app.MapPost("/groups/join", async (CodeReq r, ClaimsPrincipal u, AppDb db) =>
     if (invite is null) return Error("Davet kodu bulunamadı veya süresi doldu", 404);
     var user = await db.Users.FindAsync(UserId(u));
     if (user is null) return Results.Unauthorized();
+    await using var tx = await db.Database.BeginTransactionAsync();
+    var known = await db.People.AnyAsync(p => p.GroupId == invite.GroupId && p.UserId == user.Id);
+    if (!known && r.PersonId is { } pid)
+    {
+        if (await Claim(db, invite.GroupId, pid, user.Id) is { } bad) return bad;
+        known = true;
+    }
     if (!await db.Members.AnyAsync(m => m.GroupId == invite.GroupId && m.UserId == user.Id))
     {
         db.Members.Add(new GroupMember { GroupId = invite.GroupId, UserId = user.Id });
         Log(db, invite.GroupId, user.Id, "member_joined");
     }
-    if (!await db.People.AnyAsync(p => p.GroupId == invite.GroupId && p.UserId == user.Id))
-        db.People.Add(new Person { GroupId = invite.GroupId, UserId = user.Id, Name = user.Name });
+    if (!known) db.People.Add(new Person { GroupId = invite.GroupId, UserId = user.Id, Name = user.Name });
     await db.SaveChangesAsync();
+    await tx.CommitAsync();
     var group = await db.Groups.FindAsync(invite.GroupId);
     return Results.Ok(new { group!.Id, group.Name });
 }).RequireAuthorization().RequireRateLimiting("join");
+
+// Hesapsız kişiyi kullanıcıya bağlar; aynı anda iki kişi aynı adı seçerse yalnız ilki alır. Hata yoksa null.
+static async Task<IResult?> Claim(AppDb db, Guid groupId, Guid personId, Guid userId)
+{
+    var person = await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId && p.GroupId == groupId);
+    if (person is null || await db.People.Where(p => p.Id == personId && p.UserId == null)
+        .ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)userId)) == 0)
+        return Error("Bu kişi artık seçilemiyor. Listeyi yenileyip yeniden dene.", 409);
+    Log(db, groupId, userId, "person_claimed", person.Name);
+    return null;
+}
+
+// Grubun yöneticisi: en eski üye (grubu kuran; ayrılırsa sıradaki). Üyeyi yalnız o çıkarabilir.
+static Task<Guid?> Owner(AppDb db, Guid groupId) => db.Activities
+    .Where(a => a.GroupId == groupId && (a.Kind == "group_created" || a.Kind == "member_joined") && db.Members.Any(m => m.GroupId == groupId && m.UserId == a.UserId))
+    .OrderBy(a => a.At).Select(a => (Guid?)a.UserId).FirstOrDefaultAsync();
 
 // Bu yolun altındaki her uç nokta: kullanıcı grubun üyesi değilse 403.
 const string changedMeanwhile = "Bu kayıt sen düzenlerken değişti. Geri dönüp güncel hâlini açın, sonra yeniden deneyin.";
@@ -490,11 +537,22 @@ var grp = app.MapGroup("/groups/{groupId:guid}").RequireAuthorization().AddEndpo
     catch (DbUpdateConcurrencyException) { return Error(changedMeanwhile, 409); } // iki kişi aynı anda kaydetti
 });
 
-grp.MapGet("", async (Guid groupId, AppDb db) =>
+// Her değişiklik geçmişe yazılır (tek istisna ilk fiş, o ayrıca sayılır): ikisi de aynıysa grup değişmemiştir.
+// version: yeni sürüm cevaba alan eklerse eski kopya kullanılmasın.
+var build = app.Configuration["RENDER_GIT_COMMIT"] ?? "dev";
+async Task<string> Tag(Guid groupId, AppDb db) =>
+    $"{build}-{await db.Activities.CountAsync(a => a.GroupId == groupId)}-{await db.Expenses.CountAsync(e => e.GroupId == groupId && e.Receipt != null)}";
+
+// since: istemcinin elindeki tag. Değişiklik yoksa 204; 15 saniyede bir bütün liste inmesin.
+grp.MapGet("", async (Guid groupId, string? since, AppDb db) =>
 {
+    var tag = await Tag(groupId, db); // listeden önce: arada değişirse istemci bir sonrakinde yenisini alır
+    if (since == tag) return Results.NoContent();
+    var ownerId = await Owner(db, groupId);
     var group = await db.Groups.FindAsync(groupId);
     var people = await db.People.Where(p => p.GroupId == groupId).OrderBy(p => p.CreatedAt)
-        .Select(p => new { p.Id, p.Name, p.UserId }).ToListAsync();
+        // active: hesapsız kişi ya da hâlâ üye. Ayrılan kişi yeni harcamada kendiliğinden seçilmez.
+        .Select(p => new { p.Id, p.Name, p.UserId, Active = p.UserId == null || db.Members.Any(m => m.GroupId == groupId && m.UserId == p.UserId) }).ToListAsync();
     var expenses = await db.Expenses.Where(e => e.GroupId == groupId).OrderByDescending(e => e.Date)
         .Select(e => new
         {
@@ -511,7 +569,7 @@ grp.MapGet("", async (Guid groupId, AppDb db) =>
             ParticipantIds = e.Participants.OrderBy(p => p.Pos).Select(p => p.PersonId).ToList(),
             Shares = e.Participants.Any(p => p.ShareCents != null) ? e.Participants.OrderBy(p => p.Pos).Select(p => p.ShareCents ?? 0).ToList() : null,
         }).ToListAsync();
-    return Results.Ok(new { group!.Id, group.Name, people, expenses });
+    return Results.Ok(new { group!.Id, group.Name, ownerId, tag, people, expenses });
 });
 
 // Grubun bir geçerli kodu olur; tekrar istenince aynısı döner. renew=true eskisini iptal edip yenisini üretir (kod sızdıysa).
@@ -604,12 +662,46 @@ grp.MapDelete("/people/{id:guid}", async (Guid groupId, Guid id, ClaimsPrincipal
 {
     var person = await db.People.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
     if (person is null) return Results.NotFound();
-    if (person.UserId is not null) return Error("Grup üyesi silinemez", 409);
+    if (person.UserId is not null && await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId == person.UserId)) return Error("Grup üyesi silinemez", 409);
     if (await db.Expenses.AnyAsync(e => e.PayerId == id) || await db.Participants.AnyAsync(p => p.PersonId == id))
         return Error("Kişinin harcaması var", 409);
     db.People.Remove(person);
     Log(db, groupId, UserId(u), "person_deleted", person.Name);
     await db.SaveChangesAsync();
+    return Results.NoContent();
+});
+
+// Üyeyi gruptan çıkar (yalnız yönetici). Harcamaları defterde kalır. Davet kodu da iptal olur, aynı kodla geri giremez;
+// yeni kodla dönerse eski kişisine bağlanır.
+grp.MapPost("/people/{id:guid}/remove", async (Guid groupId, Guid id, ClaimsPrincipal u, AppDb db) =>
+{
+    var uid = UserId(u);
+    if (await Owner(db, groupId) != uid) return Error("Üyeyi yalnız grubu kuran çıkarabilir", 403);
+    var person = await db.People.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
+    if (person?.UserId is not { } target) return Results.NotFound();
+    if (target == uid) return Error("Kendini çıkaramazsın; gruptan ayrılabilirsin");
+    await using var tx = await db.Database.BeginTransactionAsync();
+    if (await db.Members.Where(m => m.GroupId == groupId && m.UserId == target).ExecuteDeleteAsync() == 0) return Results.NotFound();
+    await db.Invites.Where(i => i.GroupId == groupId).ExecuteDeleteAsync();
+    Log(db, groupId, uid, "member_removed", person.Name);
+    await db.SaveChangesAsync();
+    await tx.CommitAsync();
+    return Results.NoContent();
+});
+
+// Önce katılıp sonra "bu benim" diyen üye: kendi kişisinin hiç kaydı yoksa silinir, hesapsız kişi ona bağlanır.
+// shortcut: ikisinin de kaydı varsa birleştirilmez (aynı harcamada iki pay olabilir); istenirse paylar toplanarak eklenir.
+grp.MapPost("/people/{id:guid}/claim", async (Guid groupId, Guid id, ClaimsPrincipal u, AppDb db) =>
+{
+    var uid = UserId(u);
+    await using var tx = await db.Database.BeginTransactionAsync();
+    var mine = await db.People.Where(p => p.GroupId == groupId && p.UserId == uid).Select(p => p.Id).ToListAsync();
+    if (await db.Expenses.AnyAsync(e => mine.Contains(e.PayerId)) || await db.Participants.AnyAsync(p => mine.Contains(p.PersonId)))
+        return Error("Senin adına da kayıt var. Önce o kayıtları düzenleyip bu kişiyi seç, sonra yeniden dene.", 409);
+    await db.People.Where(p => mine.Contains(p.Id)).ExecuteDeleteAsync();
+    if (await Claim(db, groupId, id, uid) is { } bad) return bad;
+    await db.SaveChangesAsync();
+    await tx.CommitAsync();
     return Results.NoContent();
 });
 
@@ -852,7 +944,7 @@ record LoginReq(string? Email, string? Password);
 record PasswordReq(string? Current, string? New);
 record PasswordOnlyReq(string? Password);
 record NameReq(string? Name);
-record CodeReq(string? Code);
+record CodeReq(string? Code, Guid? PersonId = null);
 record EmailReq(string? Email);
 record ResetReq(string? Token, string? Password);
 record NoteReq(string? Note);

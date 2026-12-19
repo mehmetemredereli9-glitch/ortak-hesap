@@ -1,14 +1,21 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Redirect, router, useFocusEffect } from 'expo-router';
-import { changePassword, createGroup, deleteAccount, groups as fetchGroups, isDemo, joinGroup, logout, me, pendingCount, session, setGroup, type GroupInfo } from '../src/api';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { changePassword, createGroup, deleteAccount, groups as fetchGroups, isDemo, joinGroup, joinPeople, logout, me, pendingCount, saveInvite, savedInvite, session, setGroup, type GroupInfo } from '../src/api';
+import type { Person } from '../src/domain/settle';
 import { Avatar, Button, colors, confirm, notify, s } from '../src/ui';
 
 export default function Groups() {
   const [list, setList] = useState<GroupInfo[]>([]);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
-  const [code, setCode] = useState('');
+  const { code: linkCode } = useLocalSearchParams<{ code?: string }>(); // davet bağlantısı
+  const [code, setCode] = useState(() => linkCode ?? savedInvite() ?? '');
+  const [candidates, setCandidates] = useState<Person[]>([]); // "Hangisi sensin?"
+  useEffect(() => {
+    if (session.token) saveInvite(null); // alana yazıldı, bir daha gerekmez
+    else if (linkCode) saveInvite(linkCode);
+  }, [linkCode]);
 
   useFocusEffect(useCallback(() => {
     if (!session.token) return;
@@ -24,12 +31,20 @@ export default function Groups() {
     else router.replace('/');
   };
 
-  const run = async (action: () => Promise<GroupInfo>, fail: string) => {
+  // Boş dönerse grup henüz açılmaz (önce kişi seçilecek).
+  const run = async (action: () => Promise<GroupInfo | void>, fail: string) => {
     try {
-      open(await action());
+      const g = await action();
+      if (g) open(g);
     } catch (e) {
+      setCandidates([]);
       notify(fail, (e as Error).message);
     }
+  };
+  const join = async () => {
+    const people = await joinPeople(code);
+    if (people.length === 0) return joinGroup(code);
+    setCandidates(people);
   };
 
   return (
@@ -63,9 +78,17 @@ export default function Groups() {
         <Text style={s.trTitle}>🔑 Davet koduyla katıl</Text>
         <Text style={s.trSub}>Arkadaşının gönderdiği 10 haneli kodu yaz.</Text>
         <View style={s.row}>
-          <TextInput style={[s.input, { flex: 1, letterSpacing: 2 }]} placeholder="ABCD123456" accessibilityLabel="Davet kodu" value={code} onChangeText={setCode} autoCapitalize="characters" />
-          <Button title="Katıl" onPress={() => run(() => joinGroup(code), 'Katılınamadı')} disabled={!code.trim()} />
+          <TextInput style={[s.input, { flex: 1, letterSpacing: 2 }]} placeholder="ABCD123456" accessibilityLabel="Davet kodu" value={code} onChangeText={(v) => { setCode(v); setCandidates([]); }} autoCapitalize="characters" />
+          <Button title="Katıl" onPress={() => run(join, 'Katılınamadı')} disabled={!code.trim()} />
         </View>
+        {candidates.length > 0 && (
+          <View style={{ gap: 8 }}>
+            <Text style={s.label}>Grupta hangisi sensin?</Text>
+            <Text style={s.trSub}>Adın zaten eklendiyse seç; önceki harcamaların sana bağlanır.</Text>
+            {candidates.map((p) => <Button key={p.id} small secondary title={p.name} onPress={() => run(() => joinGroup(code, p.id), 'Katılınamadı')} />)}
+            <Button small title="Hiçbiri, yeni kişi olarak katıl" onPress={() => run(() => joinGroup(code), 'Katılınamadı')} />
+          </View>
+        )}
       </View>
 
       <Text style={s.section}>Hesap</Text>
@@ -154,6 +177,6 @@ function AccountSecurity() {
 
 const st = StyleSheet.create({
   badge: { fontSize: 12, fontWeight: '700', color: colors.primary, backgroundColor: '#e6f2f1', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
-  chevron: { fontSize: 22, color: '#9ca3af' },
+  chevron: { fontSize: 22, color: colors.muted },
   form: { gap: 8, paddingHorizontal: 14, paddingBottom: 14 },
 });

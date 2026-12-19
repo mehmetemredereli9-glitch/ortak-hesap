@@ -1,13 +1,15 @@
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { deletePerson } from '../../src/api';
+import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
+import { claimPerson, deletePerson, hasLeft, myUserId, removeMember, session } from '../../src/api';
 import { useData } from '../../src/useData';
 import { formatCents, ledger, summarize, type LedgerRow } from '../../src/domain/settle';
-import { Avatar, Button, CategoryIcon, METHOD_LABEL, balanceColor, dayLabel, notify, s, signed, timeOf } from '../../src/ui';
+import { Avatar, Button, CategoryIcon, Loading, METHOD_LABEL, balanceColor, confirm, dayLabel, notify, s, signed, timeOf } from '../../src/ui';
 
 export default function PersonDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [{ people, expenses }] = useData();
+  const [{ name, people, expenses, ownerId }, reload] = useData();
+  if (!session.token || !session.groupId) return <Redirect href={session.token ? '/groups' : '/login'} />;
+  if (!name) return <Loading onRetry={reload} />;
   const person = people.find((p) => p.id === id);
   if (!person) return <Text style={[s.content, s.muted]}>Kişi bulunamadı.</Text>;
 
@@ -22,15 +24,21 @@ export default function PersonDetail() {
     return `payı ${formatCents(share)} (ödeyen ${nameOf(e.payerId)})`;
   };
 
-  const onDelete = async () => {
+  const me = people.find((p) => p.userId === myUserId());
+  const isMember = person.userId !== null && !hasLeft(person);
+  const act = async (f: () => Promise<unknown>, fail: string) => {
     try {
-      await deletePerson(person.id);
+      await f();
       if (router.canGoBack()) router.back();
       else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
     } catch (e) {
-      notify('Silinemez', (e as Error).message);
+      notify(fail, (e as Error).message);
     }
   };
+  const onRemove = () => confirm(`${person.name} gruptan çıkarılsın mı?`,
+    'Grubu artık göremez, davet kodu da yenilenir. Harcamaları defterde kalır.', 'Çıkar', () => act(() => removeMember(person.id), 'Çıkarılamadı'), true);
+  const onClaim = () => confirm(`${person.name} sen misin?`,
+    'Bu kişinin bütün kayıtları senin olur.', 'Evet, benim', () => act(() => claimPerson(person.id), 'Bağlanamadı'));
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content}>
@@ -38,7 +46,7 @@ export default function PersonDetail() {
       <View style={s.hero}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Avatar name={person.name} index={people.indexOf(person)} size={44} />
-          <Text style={[s.heroValue, { fontSize: 22 }]} numberOfLines={1}>{person.name}</Text>
+          <Text style={[s.heroValue, { fontSize: 22 }]} numberOfLines={1}>{hasLeft(person) ? `${person.name} (ayrıldı)` : person.name}</Text>
         </View>
         <Text style={[s.heroLabel, { marginTop: 12 }]}>{x.balance > 0 ? 'Alacaklı' : x.balance < 0 ? 'Borçlu' : 'Ödeşik'}</Text>
         <Text style={s.heroValue}>{formatCents(Math.abs(x.balance))}</Text>
@@ -79,7 +87,9 @@ export default function PersonDetail() {
         </View>
       )}
 
-      {rows.length === 0 && !person.userId && <Button title="Kişiyi sil" danger onPress={onDelete} />}
+      {!person.userId && me && ledger(me.id, expenses).length === 0 && <Button title="🔗 Bu kişi benim" secondary onPress={onClaim} />}
+      {isMember && person !== me && ownerId === myUserId() && <Button title="Gruptan çıkar" danger onPress={onRemove} />}
+      {rows.length === 0 && !isMember && <Button title="Kişiyi sil" danger onPress={() => act(() => deletePerson(person.id), 'Silinemez')} />}
     </ScrollView>
   );
 }

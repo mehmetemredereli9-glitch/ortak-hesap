@@ -1,0 +1,66 @@
+import { useState } from 'react';
+import { ScrollView, Text, TextInput, View } from 'react-native';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { addExpense, myUserId, session } from '../src/api';
+import { useData } from '../src/useData';
+import { formatCents, parseAmount, type PaymentMethod } from '../src/domain/settle';
+import { Button, Chip, Loading, METHOD_LABEL, notify, s } from '../src/ui';
+
+// Ödeme kaydet: hesaplaşma satırından (kim, kime, borç dolu gelir) ya da boş açılır. Tutar değişebilir: borcun bir kısmı ödenmiş olabilir.
+export default function Pay() {
+  const { from, to, cents } = useLocalSearchParams<{ from?: string; to?: string; cents?: string }>();
+  const [{ name, people }, reload] = useData();
+  const debt = Number(cents) || 0;
+  const [payer, setPayer] = useState(from);
+  const [receiver, setReceiver] = useState(to);
+  const [amount, setAmount] = useState(debt ? (debt / 100).toFixed(2).replace('.', ',') : '');
+  const [method, setMethod] = useState<PaymentMethod>('transfer');
+  const [saving, setSaving] = useState(false);
+  if (!session.token || !session.groupId) return <Redirect href={session.token ? '/groups' : '/login'} />;
+  if (!name) return <Loading onRetry={reload} />;
+
+  const payerId = payer ?? people.find((p) => p.userId === myUserId())?.id;
+  const value = parseAmount(amount);
+  const rest = debt && value && payerId === from && receiver === to ? debt - value : 0;
+
+  const save = async () => {
+    if (!payerId || !receiver) return notify('Kimin kime ödediğini seçin');
+    if (payerId === receiver) return notify('Ödeyen ve alan aynı kişi olamaz');
+    if (value === null) return notify('Geçerli bir tutar girin', 'Örnek: 300 veya 1.250,75');
+    setSaving(true);
+    try {
+      const warning = await addExpense({ title: 'Ödeme', amountCents: value, payerId, participantIds: [receiver], kind: 'settlement', method, category: 'other' }, null);
+      if (warning) notify('Uyarı', warning);
+      if (router.canGoBack()) router.back();
+      else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
+    } catch (e) {
+      setSaving(false);
+      notify('Kaydedilemedi', (e as Error).message);
+    }
+  };
+
+  return (
+    <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <View style={[s.card, { gap: 8 }]}>
+        <Text style={s.label}>Kim ödedi?</Text>
+        <View style={s.wrap}>
+          {people.map((p) => <Chip key={p.id} label={p.name} selected={payerId === p.id} onPress={() => setPayer(p.id)} />)}
+        </View>
+        <Text style={[s.label, { marginTop: 6 }]}>Kime?</Text>
+        <View style={s.wrap}>
+          {people.filter((p) => p.id !== payerId).map((p) => <Chip key={p.id} label={p.name} selected={receiver === p.id} onPress={() => setReceiver(p.id)} />)}
+        </View>
+      </View>
+      <View style={[s.card, { gap: 8 }]}>
+        <Text style={s.label}>Ödenen tutar</Text>
+        <TextInput style={s.input} placeholder="0,00" accessibilityLabel="Ödenen tutar (TL)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+        {debt > 0 && <Text style={s.trSub}>{rest > 0 ? `Borcun ${formatCents(rest)} kadarı kalır.` : rest < 0 ? `Borçtan ${formatCents(-rest)} fazla.` : 'Bir kısmı ödendiyse tutarı değiştir.'}</Text>}
+        <Text style={[s.label, { marginTop: 6 }]}>Nasıl ödedi?</Text>
+        <View style={s.wrap}>
+          {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => <Chip key={m} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />)}
+        </View>
+      </View>
+      <Button title={saving ? 'Kaydediliyor…' : 'Ödemeyi kaydet'} onPress={save} disabled={saving} />
+    </ScrollView>
+  );
+}

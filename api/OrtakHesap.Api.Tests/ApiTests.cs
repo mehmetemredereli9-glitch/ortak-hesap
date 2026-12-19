@@ -345,6 +345,103 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         Assert.Equal(ids, seen.GetProperty("participantIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
     }
 
+    static async Task<string> Invite(HttpClient c, string g) => (await Json(await c.PostAsync($"/groups/{g}/invite", null))).GetProperty("code").GetString()!;
+    static JsonElement[] People(JsonElement group) => group.GetProperty("people").EnumerateArray().ToArray();
+    static string Id(JsonElement x) => x.GetProperty("id").GetString()!;
+
+    [Fact]
+    public async Task Joining_friend_can_take_over_the_person_added_by_name()
+    {
+        var a = await User("Ali");
+        var g = await NewGroup(a);
+        var ali = FirstPerson(await Group(a, g));
+        var (ayse, cem) = (await AddPerson(a, g, "Ayşe"), await AddPerson(a, g, "Cem"));
+        await Json(await AddExpense(a, g, ali, [ali, ayse]));
+        var code = await Invite(a, g);
+
+        var b = await User("Ayşe Y.");
+        Assert.Equal(HttpStatusCode.NotFound, (await b.PostAsJsonAsync("/groups/join/people", new { code = "YANLISKOD1" })).StatusCode);
+        var list = await Json(await b.PostAsJsonAsync("/groups/join/people", new { code }));
+        Assert.Equal([ayse, cem], list.EnumerateArray().Select(Id));
+        Assert.Equal(HttpStatusCode.Conflict, (await b.PostAsJsonAsync("/groups/join", new { code, personId = ali })).StatusCode); // hesabı olan kişi alınamaz
+        Assert.Equal(HttpStatusCode.Forbidden, (await b.GetAsync($"/groups/{g}")).StatusCode); // reddedilen katılma üyelik açmaz
+        await Json(await b.PostAsJsonAsync("/groups/join", new { code, personId = ayse }));
+        var group = await Group(b, g);
+        Assert.Equal(3, People(group).Length); // ikinci Ayşe açılmadı
+        Assert.NotNull(People(group).Single(p => Id(p) == ayse).GetProperty("userId").GetString());
+
+        // Yanlışlıkla yeni kişi açarak katılan, kaydı yokken sonradan sahiplenebilir; aynı kişiyi ikinci biri alamaz.
+        var c = await User("Cem Z.");
+        await Json(await c.PostAsJsonAsync("/groups/join", new { code }));
+        Assert.Equal(HttpStatusCode.Conflict, (await c.PostAsync($"/groups/{g}/people/{ayse}/claim", null)).StatusCode);
+        Assert.Equal(4, People(await Group(c, g)).Length); // başarısız deneme kendi kişisini silmedi
+        Assert.Equal(HttpStatusCode.NoContent, (await c.PostAsync($"/groups/{g}/people/{cem}/claim", null)).StatusCode);
+        Assert.Equal(3, People(await Group(c, g)).Length);
+        var dora = await AddPerson(a, g, "Dora");
+        Assert.Equal(HttpStatusCode.Conflict, (await b.PostAsync($"/groups/{g}/people/{dora}/claim", null)).StatusCode); // Ayşe'nin kaydı var
+    }
+
+    [Fact]
+    public async Task Only_the_founder_can_remove_a_member()
+    {
+        var (a, b, c) = (await User("Ali"), await User("Bora"), await User("Cem"));
+        var g = await NewGroup(a);
+        var code = await Invite(a, g);
+        foreach (var x in new[] { b, c }) await Json(await x.PostAsJsonAsync("/groups/join", new { code }));
+        var people = People(await Group(a, g)).ToDictionary(p => p.GetProperty("name").GetString()!, Id);
+        await Json(await AddExpense(b, g, people["Bora"], [people["Ali"], people["Bora"]]));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await b.PostAsync($"/groups/{g}/people/{people["Cem"]}/remove", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsync($"/groups/{g}/people/{people["Ali"]}/remove", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsync($"/groups/{g}/people/{people["Bora"]}/remove", null)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await b.GetAsync($"/groups/{g}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.PostAsJsonAsync("/groups/join", new { code })).StatusCode); // eski kod iptal
+        var group = await Group(a, g);
+        Assert.Equal(1, group.GetProperty("expenses").GetArrayLength());
+        Assert.Equal([true, false, true], People(group).Select(p => p.GetProperty("active").GetBoolean()));
+
+        // Kurucu ayrılınca yöneticilik en eski üyeye geçer; ayrılan ve kaydı olmayan kişi silinebilir.
+        await a.PostAsync($"/groups/{g}/leave", null);
+        Assert.Equal(People(group)[2].GetProperty("userId").GetString(), (await Group(c, g)).GetProperty("ownerId").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await c.DeleteAsync($"/groups/{g}/people/{people["Cem"]}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await c.DeleteAsync($"/groups/{g}/people/{people["Ali"]}")).StatusCode); // harcaması var
+    }
+
+    [Fact]
+    public async Task Unchanged_group_is_not_sent_again()
+    {
+        var a = await User();
+        var g = await NewGroup(a);
+        async Task<string> Tag() => (await Group(a, g)).GetProperty("tag").GetString()!;
+        async Task<HttpStatusCode> Since(string tag) => (await a.GetAsync($"/groups/{g}?since={Uri.EscapeDataString(tag)}")).StatusCode;
+
+        var tag = await Tag();
+        Assert.Equal(HttpStatusCode.NoContent, await Since(tag));
+        var me = FirstPerson(await Group(a, g));
+        var e = Id(await Json(await AddExpense(a, g, me, [me])));
+        Assert.Equal(HttpStatusCode.OK, await Since(tag));
+        tag = await Tag();
+        var image = new ByteArrayContent([0xFF, 0xD8, 0xFF, 0]);
+        image.Headers.ContentType = new("image/jpeg");
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsync($"/groups/{g}/expenses/{e}/receipt", image)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await Since(tag)); // ilk fiş geçmişe yazılmaz ama değişikliktir
+        tag = await Tag();
+        await a.DeleteAsync($"/groups/{g}/expenses/{e}");
+        Assert.Equal(HttpStatusCode.OK, await Since(tag));
+    }
+
+    [Fact]
+    public async Task Session_can_be_renewed_only_while_valid()
+    {
+        var a = await User();
+        var fresh = (await Json(await a.PostAsync("/auth/renew", null))).GetProperty("token").GetString();
+        var c = f.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsync("/auth/renew", null)).StatusCode);
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fresh);
+        Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/me")).StatusCode);
+    }
+
     [Fact]
     public async Task Expense_validation()
     {
@@ -554,6 +651,11 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         for (var i = 0; i < 50 && !TestMailer.Sent.TryGetValue(email, out text); i++) await Task.Delay(50);
         Assert.NotNull(text);
         Assert.False(TestMailer.Sent.ContainsKey(ghost));
+        // Hemen ardından yeniden istenirse yanıt aynı ama ikinci e-posta gitmez.
+        TestMailer.Sent.TryRemove(email, out _);
+        Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/auth/forgot", new { email })).StatusCode);
+        await Task.Delay(300);
+        Assert.False(TestMailer.Sent.ContainsKey(email));
         var token = System.Text.RegularExpressions.Regex.Match(text!, @"/reset\?token=(\S+)").Groups[1].Value;
 
         // Giriş token'ı yerine geçmez; sıfırlama token'ı da giriş token'ı olarak kabul edilmez.

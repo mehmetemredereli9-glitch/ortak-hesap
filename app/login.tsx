@@ -17,7 +17,7 @@ export default function Login() {
     setBusy(true);
     try {
       await forgotPassword(email);
-      notify('E-postanı kontrol et', 'Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Bağlantı 30 dakika geçerli.');
+      notify('E-postanı kontrol et', 'Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Bağlantı 30 dakika geçerli. Gelmediyse istenmeyen (spam) klasörüne bak; günde en çok 5 kez istenebilir.');
       setForgot(false);
     } catch (e) {
       notify('Gönderilemedi', (e as Error).message);
