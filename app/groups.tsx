@@ -111,7 +111,7 @@ function AccountSecurity() {
   };
 
   const remove = () =>
-    confirm('Hesap silinsin mi?', 'Ad ve e-postan silinir, hesap geri getirilemez. Gruplardaki harcamalar diğer üyeler için kalır.', 'Hesabı sil', async () => {
+    confirm('Hesap silinsin mi?', 'Hesabın ve e-postan silinir, geri getirilemez. Gruplardaki kişi adın ve harcamalar diğer üyeler için kalır.', 'Hesabı sil', async () => {
       setBusy(true);
       try {
         await deleteAccount(current);

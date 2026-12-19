@@ -28,6 +28,7 @@ export default function Layout() {
       }} />
       <Stack.Screen name="login" options={{ title: 'Ortak Hesap' }} />
       <Stack.Screen name="reset" options={{ title: 'Şifre sıfırlama' }} />
+      <Stack.Screen name="privacy" options={{ title: 'Gizlilik' }} />
       <Stack.Screen name="groups" options={{ title: 'Gruplar' }} />
       <Stack.Screen name="add" options={{ title: 'Yeni harcama', presentation: 'modal' }} />
       <Stack.Screen name="stats" options={{ title: 'İstatistik' }} />

@@ -101,6 +101,8 @@ export default function Login() {
       </View>
       <Button secondary title={isRegister ? 'Hesabım var, giriş yap' : 'Hesabım yok, kayıt ol'} onPress={() => setIsRegister(!isRegister)} />
       </>)}
+      <Text style={[s.trSub, { textAlign: 'center' }]}>Hangi bilgilerin neden saklandığını gizlilik sayfasında okuyabilirsin.</Text>
+      <Button secondary title="Gizlilik" onPress={() => router.push('/privacy')} />
     </ScrollView>
   );
 }

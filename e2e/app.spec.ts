@@ -25,6 +25,12 @@ test('demo: harcama eklenir, düzenlenir, geçmişte eski ve yeni tutar görün�
   expect(errors).toEqual([]);
 });
 
+test('gizlilik sayfası giriş yapmadan okunur', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Gizlilik' }).click();
+  await expect(page.getByText('Hangi bilgiler saklanır?')).toBeVisible();
+});
+
 test('giriş yapmayan kişi grup ekranını göremez', async ({ page }) => {
   await page.goto('/groups');
   await expect(page).toHaveURL(/\/login$/);
