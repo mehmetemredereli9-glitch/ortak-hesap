@@ -127,7 +127,7 @@ Tasarım kararları:
 - **Web oturumu:** token JavaScript'e verilmez; `oh_token` çerezinde (HttpOnly, SameSite=Strict, Path=/api, yayında Secure). XSS token'ı çalamaz, başka site çerezle istek atamaz. Çıkışta sunucu çerezi siler (`POST /auth/logout`).
 - **Yetki:** `/groups/{id}` altındaki her uç nokta üyeliği kontrol eder (403). Kişi ve harcama kimliklerinin o gruba ait olduğu ayrıca kontrol edilir.
 - **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; tür dosyanın ilk baytlarından belirlenir. İstek gövdesi 6 MB ile sınırlı. Toplam fiş alanı grup başına 50 MB, demo grubunda 5 MB, bütün uygulamada 250 MB (`Receipts__GroupBytes`, `Receipts__DemoBytes`, `Receipts__TotalBytes`).
-- **Yazma sınırı:** kullanıcı başına dakikada 60, günde 1000 yazma isteği (`RateLimit__WritesPerMinute`, `RateLimit__WritesPerDay`); okuma sınırsız.
+- **Yazma sınırı:** kullanıcı başına dakikada 60, günde 1000 yazma isteği (`RateLimit__WritesPerMinute`, `RateLimit__WritesPerDay`); okuma sınırsız. Günlük sayı veritabanından okunur, sunucu yeniden başlayınca sıfırlanmaz.
 - **Başlıklar:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. Geliştirme dışında HSTS ve https yönlendirmesi açık.
 - **CORS:** `Cors:Origins` verilirse yalnız o adresler, verilmezse (geliştirme) hepsi. Token çerezde değil başlıkta gittiği için başka bir site kullanıcı adına istek atamaz.
 - **Veritabanı:** geliştirmede SQLite, yayında PostgreSQL (şifreli bağlantı zorunlu). Şema EF Core migrations ile açılışta uygulanır.

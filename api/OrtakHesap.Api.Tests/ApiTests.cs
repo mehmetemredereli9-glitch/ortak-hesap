@@ -58,6 +58,7 @@ public class SmallQuotaFactory : Factory
     {
         base.ConfigureWebHost(builder);
         builder.UseSetting("RateLimit:WritesPerMinute", "12");
+        builder.UseSetting("RateLimit:WritesPerDay", "40");
         builder.UseSetting("RateLimit:AuthPerMinute", "20");
         builder.UseSetting("RateLimit:IpHeader", "X-Test-Ip");
         builder.UseSetting("Receipts:GroupBytes", "10");
@@ -119,6 +120,27 @@ public class QuotaTests(SmallQuotaFactory f) : IClassFixture<SmallQuotaFactory>
         Assert.Equal(HttpStatusCode.TooManyRequests, (await a.C.PostAsync($"/groups/{a.Group}/invite", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await a.C.GetAsync($"/groups/{a.Group}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await b.C.PostAsync($"/groups/{b.Group}/invite", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Daily_limit_is_counted_from_the_database()
+    {
+        var (a, b) = (await Open(demo: false), await Open(demo: false));
+        var me = (await a.C.GetFromJsonAsync<JsonElement>("/me")).GetProperty("id").GetGuid();
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        // Sunucunun belleğinden geçmemiş kayıtlar (ör. yeniden başlamadan önce yazılmış) da sayılır.
+        db.Activities.AddRange(Enumerable.Range(0, 40).Select(_ => new Activity { GroupId = Guid.Parse(a.Group), UserId = me, Kind = "expense_added" }));
+        await db.SaveChangesAsync();
+        var r = await a.C.PostAsJsonAsync("/groups", new { name = "Yeni" });
+        Assert.Equal(HttpStatusCode.TooManyRequests, r.StatusCode);
+        Assert.Contains("Günlük", await r.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await a.C.GetAsync($"/groups/{a.Group}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await b.C.PostAsJsonAsync("/groups", new { name = "Yeni" })).StatusCode);
+
+        var old = DateTime.UtcNow.AddHours(-25);
+        await db.Activities.Where(x => x.UserId == me).ExecuteUpdateAsync(s => s.SetProperty(x => x.At, old));
+        Assert.Equal(HttpStatusCode.OK, (await a.C.PostAsJsonAsync("/groups", new { name = "Yeni" })).StatusCode);
     }
 
     [Fact]

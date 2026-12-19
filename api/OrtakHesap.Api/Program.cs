@@ -73,19 +73,12 @@ var writesPerMinute = builder.Configuration.GetValue("RateLimit:WritesPerMinute"
 var writesPerDay = builder.Configuration.GetValue("RateLimit:WritesPerDay", 1000);
 builder.Services.AddRateLimiter(o =>
 {
-    RateLimitPartition<string> Writes(HttpContext http, int limit, TimeSpan window) =>
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
         HttpMethods.IsGet(http.Request.Method) || http.User.FindFirstValue("sub") is not { } uid
             ? RateLimitPartition.GetNoLimiter("")
-            : RateLimitPartition.GetFixedWindowLimiter(uid, _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = window });
-    o.GlobalLimiter = PartitionedRateLimiter.CreateChained(
-        PartitionedRateLimiter.Create<HttpContext, string>(http => Writes(http, writesPerMinute, TimeSpan.FromMinutes(1))),
-        PartitionedRateLimiter.Create<HttpContext, string>(http => Writes(http, writesPerDay, TimeSpan.FromDays(1))));
+            : RateLimitPartition.GetFixedWindowLimiter(uid, _ => new FixedWindowRateLimiterOptions { PermitLimit = writesPerMinute, Window = TimeSpan.FromMinutes(1) }));
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    o.OnRejected = (ctx, ct) => new ValueTask(ctx.HttpContext.Response.WriteAsJsonAsync(new
-    {
-        error = ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait) && wait > TimeSpan.FromMinutes(1)
-            ? "Günlük işlem sınırına ulaştınız. Yarın tekrar deneyin." : "Çok fazla deneme. Bir dakika sonra tekrar deneyin.",
-    }, ct));
+    o.OnRejected = (ctx, ct) => new ValueTask(ctx.HttpContext.Response.WriteAsJsonAsync(new { error = "Çok fazla deneme. Bir dakika sonra tekrar deneyin." }, ct));
     o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(ClientIp.Key(http.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = authPerMinute, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("join", http => RateLimitPartition.GetFixedWindowLimiter(http.User.FindFirstValue("sub") ?? "?",
@@ -142,6 +135,21 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+// Günlük sınır bellekte değil veritabanında sayılır: ücretsiz sunucu uyuyup uyanınca sıfırlanmasın. Yer kaplayan her
+// işlem geçmişe (Activities) yazıldığı için son 24 saatin geçmiş kayıtları sayılır.
+app.Use(async (ctx, next) =>
+{
+    if (!HttpMethods.IsGet(ctx.Request.Method) && ctx.Request.Path.StartsWithSegments("/groups") && ctx.User.FindFirstValue("sub") is { } sub)
+    {
+        var (uid, since) = (Guid.Parse(sub), DateTime.UtcNow.AddDays(-1));
+        if (await ctx.RequestServices.GetRequiredService<AppDb>().Activities.CountAsync(a => a.UserId == uid && a.At > since) >= writesPerDay)
+        {
+            await Error("Günlük işlem sınırına ulaştınız. Yarın tekrar deneyin.", 429).ExecuteAsync(ctx);
+            return;
+        }
+    }
+    await next();
+});
 
 var hasher = new PasswordHasher<User>();
 var dummyUser = new User { Email = "", Name = "" };
