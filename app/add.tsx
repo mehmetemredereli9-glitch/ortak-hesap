@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { addExpense, session, updateExpense } from '../src/api';
+import { addExpense, myUserId, session, updateExpense } from '../src/api';
 import { useData } from '../src/useData';
 import { DateField } from '../src/DateField';
 import { pickReceipt } from '../src/pickReceipt';
@@ -30,11 +30,13 @@ function AddExpenseScreen() {
   const [day, setDay] = useState(() => dayKey(new Date()));
   const [receipt, setReceipt] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [version, setVersion] = useState<number>(); // formun doldurulduğu hâl; sonradan değişirse sunucu kaydetmez
   // Sayfa doğrudan açılınca (yenileme) veri sonradan gelir: alanları veri gelince bir kez doldur.
   const [ready, setReady] = useState(false);
   if (!ready && people.length > 0 && (!id || editing)) {
     setReady(true);
     if (editing) {
+      setVersion(editing.version);
       setTitle(editing.title);
       setDay(dayKey(new Date(editing.date)));
       setAmount((editing.amountCents / 100).toFixed(2).replace('.', ','));
@@ -47,7 +49,8 @@ function AddExpenseScreen() {
         setAmounts(Object.fromEntries(editing.participantIds.map((pid, i) => [pid, (editing.shares![i] / 100).toFixed(2).replace('.', ',')])));
       }
     } else {
-      setPayerId(people[0].id);
+      // Harcamayı çoğunlukla ödeyen kişi ekler.
+      setPayerId((people.find((p) => p.userId !== null && p.userId === myUserId()) ?? people[0]).id);
       setParticipants(people.map((p) => p.id));
     }
   }
@@ -61,6 +64,8 @@ function AddExpenseScreen() {
   };
 
   const save = async () => {
+    // Form açıkken başka üye sildiyse yeni kayıt açılmasın.
+    if (id && !editing) return notify('Bu kayıt bulunamadı', 'Başka bir üye silmiş olabilir.');
     if (!title.trim()) return notify('Açıklama girin');
     if (cents === null) return notify('Geçerli bir tutar girin', 'Örnek: 300 veya 1.250,75');
     if (participants.length === 0) return notify('En az bir kişi seçin');
@@ -76,7 +81,7 @@ function AddExpenseScreen() {
       // ordered: kişi listesindeki sıra; kalan kuruşun kime düşeceği böylece sabit kalır.
       const e = { title, amountCents: cents, payerId, participantIds: ordered, method, category, shares: byAmount ? shares : null, ...(dayChanged && { date: atDay(day, oldDate, now) }) };
       if (editing) {
-        const warning = await updateExpense(editing.id, { ...e, kind: editing.kind });
+        const warning = await updateExpense(editing.id, { ...e, kind: editing.kind, version });
         if (warning) notify('Uyarı', warning);
       }
       else {
@@ -155,7 +160,7 @@ function AddExpenseScreen() {
             // Tutar alanı seçim düğmesinin dışında: içinde olsaydı alana dokunmak kişiyi seçimden çıkarırdı.
             <View key={p.id} style={[s.tr, s.trBorder]}>
               <Pressable style={({ pressed }) => [st.pick, pressed && s.pressed]} onPress={() => toggle(p.id)}
-                accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={p.name}>
+                accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={p.name}>
                 <View style={[st.check, on && st.checkOn]}><Text style={st.checkMark}>{on ? '✓' : ''}</Text></View>
                 <Avatar name={p.name} index={i} size={32} />
                 <Text style={[s.trTitle, { flex: 1 }, !on && { color: '#9ca3af' }]}>{p.name}</Text>
@@ -169,7 +174,7 @@ function AddExpenseScreen() {
         })}
       </View>
 
-      {!editing && <View style={[s.card, st.group]}>
+      {!id && <View style={[s.card, st.group]}>
         <Text style={s.label}>Fiş (isteğe bağlı)</Text>
         {receipt && <Image source={{ uri: receipt }} style={s.receipt} accessibilityLabel="Fiş fotoğrafı" />}
         <View style={s.row}>
@@ -179,7 +184,7 @@ function AddExpenseScreen() {
         </View>
       </View>}
 
-      <Button title={saving ? 'Kaydediliyor…' : editing ? 'Değişiklikleri kaydet' : 'Harcamayı kaydet'} onPress={save} disabled={saving} />
+      <Button title={saving ? 'Kaydediliyor…' : id ? 'Değişiklikleri kaydet' : 'Harcamayı kaydet'} onPress={save} disabled={saving} />
     </ScrollView>
   );
 }

@@ -478,6 +478,7 @@ app.MapPost("/groups/join", async (CodeReq r, ClaimsPrincipal u, AppDb db) =>
 }).RequireAuthorization().RequireRateLimiting("join");
 
 // Bu yolun altındaki her uç nokta: kullanıcı grubun üyesi değilse 403.
+const string changedMeanwhile = "Bu kayıt sen düzenlerken değişti. Geri dönüp güncel hâlini açın, sonra yeniden deneyin.";
 var grp = app.MapGroup("/groups/{groupId:guid}").RequireAuthorization().AddEndpointFilter(async (ctx, next) =>
 {
     var http = ctx.HttpContext;
@@ -485,7 +486,8 @@ var grp = app.MapGroup("/groups/{groupId:guid}").RequireAuthorization().AddEndpo
     var uid = UserId(http.User);
     var db = http.RequestServices.GetRequiredService<AppDb>();
     if (!await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId == uid)) return Results.Forbid();
-    return await next(ctx);
+    try { return await next(ctx); }
+    catch (DbUpdateConcurrencyException) { return Error(changedMeanwhile, 409); } // iki kişi aynı anda kaydetti
 });
 
 grp.MapGet("", async (Guid groupId, AppDb db) =>
@@ -496,7 +498,7 @@ grp.MapGet("", async (Guid groupId, AppDb db) =>
     var expenses = await db.Expenses.Where(e => e.GroupId == groupId).OrderByDescending(e => e.Date)
         .Select(e => new
         {
-            e.Id, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category,
+            e.Id, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category, e.Version,
             Date = DateTime.SpecifyKind(e.Date, DateTimeKind.Utc), // SQLite Kind'ı kaybeder; istemci yerel saat sanmasın
             HasReceipt = e.Receipt != null,
             Dispute = e.DisputedBy == null ? null : new
@@ -721,9 +723,13 @@ grp.MapPut("/expenses/{id:guid}", async (Guid groupId, Guid id, ExpenseReq r, Cl
         if (p is null) e.Participants.Add(new ExpenseParticipant { PersonId = ids[pos], Pos = pos, ShareCents = r.Shares?[pos] });
         else (p.Pos, p.ShareCents) = (pos, r.Shares?[pos]);
     }
+    var changes = before.Zip(Describe(e, db, names)).Where(x => x.First.Value != x.Second.Value).Select(x => $"{x.First.Name}: {x.First.Value} → {x.Second.Value}").ToList();
+    // Form eski hâlden doldurulmuş. Fark yoksa bu, cevabı kaybolan düzenlemenin yeniden gönderimidir: zaten uygulanmış.
+    // Sürüm göndermeyen eski uygulama (APK) eskisi gibi kaydeder.
+    if (r.Version is { } v && v != e.Version) return changes.Count == 0 ? Results.NoContent() : Error(changedMeanwhile, 409);
+    e.Version++;
     // Eski ad ve tutar; ayrıntıda yalnız değişen alanlar.
-    Log(db, groupId, UserId(u), "expense_edited", oldTitle, oldAmount,
-        Lines(before.Zip(Describe(e, db, names)).Where(x => x.First.Value != x.Second.Value).Select(x => $"{x.First.Name}: {x.First.Value} → {x.Second.Value}")));
+    Log(db, groupId, UserId(u), "expense_edited", oldTitle, oldAmount, Lines(changes));
     await db.SaveChangesAsync();
     return Results.NoContent();
 });
@@ -850,6 +856,6 @@ record CodeReq(string? Code);
 record EmailReq(string? Email);
 record ResetReq(string? Token, string? Password);
 record NoteReq(string? Note);
-record ExpenseReq(string? Title, long AmountCents, Guid PayerId, Guid[]? ParticipantIds, string? Kind, string? Method, string? Category, Guid? Id = null, DateTime? Date = null, long[]? Shares = null);
+record ExpenseReq(string? Title, long AmountCents, Guid PayerId, Guid[]? ParticipantIds, string? Kind, string? Method, string? Category, Guid? Id = null, DateTime? Date = null, long[]? Shares = null, int? Version = null);
 
 public partial class Program;

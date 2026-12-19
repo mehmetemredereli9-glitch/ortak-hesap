@@ -55,6 +55,9 @@ public class Expense
     public Guid? DisputedBy { get; set; }
     public string? DisputeNote { get; set; }
     public DateTime? DisputedAt { get; set; }
+    // Her düzenlemede artar: eski hâli açık kalmış bir form, başkasının yeni düzeltmesini ezemez.
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+    public int Version { get; set; }
     public List<ExpenseParticipant> Participants { get; set; } = [];
 }
 

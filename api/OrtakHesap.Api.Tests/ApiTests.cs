@@ -669,6 +669,29 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Stale_edit_does_not_overwrite_a_newer_one()
+    {
+        var a = await User("Ayşe");
+        var g = await NewGroup(a);
+        var me = FirstPerson(await Group(a, g));
+        var url = $"/groups/{g}/expenses/{(await Json(await AddExpense(a, g, me, [me]))).GetProperty("id").GetString()}";
+        Task<HttpResponseMessage> Put(string title, long cents, int? version) =>
+            a.PutAsJsonAsync(url, new { title, amountCents = cents, payerId = me, participantIds = new[] { me }, kind = "expense", method = "card", category = "market", version });
+        async Task<(string?, long, int)> Now() { var x = (await Group(a, g)).GetProperty("expenses")[0]; return (x.GetProperty("title").GetString(), x.GetProperty("amountCents").GetInt64(), x.GetProperty("version").GetInt32()); }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Put("Market", 35000, 0)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Put("Yeni ad", 10000, 0)).StatusCode); // eski form tutarı geri alamaz
+        Assert.Equal(HttpStatusCode.NoContent, (await Put("Market", 35000, 0)).StatusCode); // cevabı kaybolan isteğin tekrarı
+        Assert.Equal(("Market", 35000L, 1), await Now());
+
+        // Aynı anda iki düzenleme: yalnız biri kazanır.
+        var both = await Task.WhenAll(Put("Bir", 100, 1), Put("İki", 200, 1));
+        Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.Conflict], both.Select(r => r.StatusCode).Order());
+        Assert.Equal(2, (await Now()).Item3);
+        Assert.Equal(HttpStatusCode.NoContent, (await Put("Eski uygulama", 300, null)).StatusCode); // sürüm göndermeyen APK
+    }
+
+    [Fact]
     public async Task Api_answers_under_api_prefix_too()
     {
         var a = await User();

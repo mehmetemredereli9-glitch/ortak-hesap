@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { ApiError, flushQueue, load, session, type Data } from './api';
 import { notify } from './ui';
@@ -32,8 +33,10 @@ export function useData() {
   }, []);
   useFocusEffect(useCallback(() => {
     reload();
-    const timer = setInterval(() => reload(true), POLL_MS);
-    return () => clearInterval(timer);
+    // Arka plandaki sekme ya da uygulama sormaz: unutulan bir sekme veritabanını hiç uyutmaz, ücretsiz süreyi bitirirdi.
+    const timer = setInterval(() => AppState.currentState === 'active' && reload(true), POLL_MS);
+    const back = AppState.addEventListener('change', (state) => state === 'active' && reload(true));
+    return () => { clearInterval(timer); back.remove(); };
   }, [reload]));
   return [data, () => reload(), offline] as const;
 }

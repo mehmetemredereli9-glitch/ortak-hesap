@@ -16,6 +16,7 @@ export type Expense = {
   receiptUri: string | null;
   dispute?: { userId: string; name: string; note: string; at: string } | null; // bir üye "bu kayıt yanlış" dedi
   pending?: boolean; // internetsiz eklendi, henüz sunucuya gönderilmedi
+  version?: number; // sunucuda her düzenlemede artar; eski form yenisini ezmesin diye geri gönderilir
   shares?: number[] | null; // tutarla bölmede kişi başı kuruş, participantIds ile aynı sırada; yoksa eşit
 };
 export type Summary = { paid: number; share: number; balance: number };

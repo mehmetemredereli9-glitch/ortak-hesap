@@ -53,7 +53,7 @@ function StatsScreen() {
       <View style={st.segment} accessibilityRole="tablist">
         {(['week', 'month'] as Period[]).map((p) => (
           <Pressable key={p} onPress={() => switchPeriod(p)} style={[st.segmentItem, period === p && st.segmentOn]}
-            accessibilityRole="tab" accessibilityState={{ selected: period === p }}>
+            accessibilityRole="tab" aria-selected={period === p}>
             <Text style={[st.segmentText, period === p && st.segmentTextOn]}>{p === 'week' ? 'Haftalık' : 'Aylık'}</Text>
           </Pressable>
         ))}

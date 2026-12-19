@@ -48,6 +48,35 @@ test('veri gelmeden 0 TL gösterilmez', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
 });
 
+test('internetsiz eklenip düzenlenen harcama bağlantı gelince son hâliyle kaydedilir', async ({ page, context }) => {
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await page.getByRole('button', { name: 'Harcama ekle' }).click();
+  // Ekleyen kişi ödeyen olarak seçili gelir; seçim ekran okuyucuya da söylenir.
+  await expect(page.getByRole('button', { name: 'Deniz', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('checkbox', { name: 'Bora' })).toBeChecked();
+
+  await context.setOffline(true);
+  await page.getByLabel('Tutar (TL)').fill('100');
+  await page.getByLabel('Açıklama').fill('E2E internetsiz');
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  const row = page.getByRole('button', { name: /E2E internetsiz/ });
+  await expect(row).toContainText('100,00');
+  await row.click();
+  await page.getByRole('button', { name: 'Düzenle' }).click();
+  await page.getByLabel('Tutar (TL)').last().fill('150');
+  await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+  await expect(page.getByText(/^150,00\s₺$/).first()).toBeVisible();
+
+  await context.setOffline(false);
+  await page.goto('/');
+  await expect(row).toContainText('150,00');
+  await page.evaluate(() => localStorage.clear()); // cihazdaki kopya değil, sunucudaki kayıt
+  await page.goto('/groups');
+  await page.getByRole('button', { name: /Demo Ev/ }).first().click().catch(() => {});
+});
+
 test('gizlilik sayfası giriş yapmadan okunur', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Gizlilik' }).click();

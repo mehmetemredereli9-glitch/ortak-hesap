@@ -6,6 +6,7 @@ services:
     plan: free
     region: frankfurt
     dockerfilePath: ./Dockerfile
+    autoDeployTrigger: checksPass # GitHub testleri kırmızıysa yayına çıkmaz
     healthCheckPath: /api/health # veritabanı yoksa sunucu hiç açılmaz; Render yeni sürümü trafiğe almaz
     envVars:
       - key: Jwt__Key
