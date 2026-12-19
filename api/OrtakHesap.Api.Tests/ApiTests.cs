@@ -23,6 +23,7 @@ public class Factory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Db", $"Data Source={dbPath};Pooling=False");
         builder.UseSetting("RateLimit:AuthPerMinute", AuthPerMinute.ToString());
         builder.UseSetting("RateLimit:JoinPerMinute", "1000");
+        builder.UseSetting("RateLimit:WritesPerMinute", "1000");
         builder.UseSetting("Demo:Enabled", DemoEnabled.ToString());
         builder.ConfigureTestServices(s => s.AddSingleton<Mailer, TestMailer>());
     }
@@ -48,6 +49,91 @@ public class TestMailer(IConfiguration c, IHostEnvironment e, ILogger<Mailer> l)
 public class LowLimitFactory : Factory
 {
     protected override int AuthPerMinute => 3;
+}
+
+public class SmallQuotaFactory : Factory
+{
+    protected override bool DemoEnabled => true;
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("RateLimit:WritesPerMinute", "12");
+        builder.UseSetting("RateLimit:AuthPerMinute", "20");
+        builder.UseSetting("RateLimit:IpHeader", "X-Test-Ip");
+        builder.UseSetting("Receipts:GroupBytes", "10");
+        builder.UseSetting("Receipts:DemoBytes", "5");
+        builder.UseSetting("Receipts:TotalBytes", "18");
+    }
+}
+
+public class QuotaTests(SmallQuotaFactory f) : IClassFixture<SmallQuotaFactory>
+{
+    static int lastIp;
+
+    // Her çağrı ayrı bir "IP"den yeni bir demo hesabı açar; grubunu ve harcamalarını döner.
+    async Task<(HttpClient C, string Group, string[] Expenses)> Open(bool demo)
+    {
+        var c = f.CreateClient();
+        c.DefaultRequestHeaders.Add("X-Test-Ip", $"10.0.0.{Interlocked.Increment(ref lastIp)}");
+        var auth = demo ? await c.PostAsync("/auth/demo", null)
+            : await c.PostAsJsonAsync("/auth/register", new { email = $"{Guid.NewGuid():N}@ornek.com", password = "Guclu-Sifre-2026", name = "Ali" });
+        c.DefaultRequestHeaders.Authorization = new("Bearer", (await auth.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString());
+        if (!demo) await c.PostAsJsonAsync("/groups", new { name = "Ev" });
+        var g = (await c.GetFromJsonAsync<JsonElement>("/groups"))[0].GetProperty("id").GetString()!;
+        var me = (await c.GetFromJsonAsync<JsonElement>($"/groups/{g}")).GetProperty("people")[0].GetProperty("id").GetString()!;
+        for (var i = 0; i < 2 && !demo; i++)
+            Assert.True((await c.PostAsJsonAsync($"/groups/{g}/expenses", new { title = "Market", amountCents = 100, payerId = me, participantIds = new[] { me }, kind = "expense", method = "card", category = "market" })).IsSuccessStatusCode);
+        var list = (await c.GetFromJsonAsync<JsonElement>($"/groups/{g}")).GetProperty("expenses").EnumerateArray().Select(e => e.GetProperty("id").GetString()!).ToArray();
+        return (c, g, list);
+    }
+
+    static async Task<HttpStatusCode> Upload((HttpClient C, string Group, string[] Expenses) u, int expense, int size)
+    {
+        var body = new ByteArrayContent([0xFF, 0xD8, 0xFF, .. new byte[size - 3]]);
+        body.Headers.ContentType = new("image/jpeg");
+        return (await u.C.PutAsync($"/groups/{u.Group}/expenses/{u.Expenses[expense]}/receipt", body)).StatusCode;
+    }
+
+    [Fact]
+    public async Task Receipts_are_capped_per_demo_per_group_and_in_total()
+    {
+        var demo = await Open(demo: true);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Upload(demo, 0, 6));
+        Assert.Equal(HttpStatusCode.NoContent, await Upload(demo, 0, 4)); // toplam 4
+
+        var a = await Open(demo: false);
+        Assert.Equal(HttpStatusCode.NoContent, await Upload(a, 0, 8)); // toplam 12
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Upload(a, 1, 3)); // grup 11 > 10
+        Assert.Equal(HttpStatusCode.NoContent, await Upload(a, 0, 10)); // aynı fişi değiştirmek: eskisi sayılmaz, toplam 14
+
+        var b = await Open(demo: false);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Upload(b, 0, 5)); // grup boş ama toplam 19 > 18
+        Assert.Equal(HttpStatusCode.NoContent, await Upload(b, 0, 4));
+    }
+
+    [Fact]
+    public async Task Writes_are_limited_per_user_but_reads_are_not()
+    {
+        var (a, b) = (await Open(demo: true), await Open(demo: true));
+        for (var i = 0; i < 12; i++) Assert.Equal(HttpStatusCode.OK, (await a.C.PostAsync($"/groups/{a.Group}/invite", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await a.C.PostAsync($"/groups/{a.Group}/invite", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await a.C.GetAsync($"/groups/{a.Group}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await b.C.PostAsync($"/groups/{b.Group}/invite", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Auth_limit_uses_the_configured_ip_header()
+    {
+        async Task<HttpStatusCode> Login(string ip)
+        {
+            var c = f.CreateClient();
+            c.DefaultRequestHeaders.Add("X-Test-Ip", ip);
+            return (await c.PostAsJsonAsync("/auth/login", new { email = "yok@ornek.com", password = "Herhangi-1" })).StatusCode;
+        }
+        for (var i = 0; i < 20; i++) Assert.Equal(HttpStatusCode.Unauthorized, await Login($"2001:db8:1:1::{i + 1:x}")); // aynı /64
+        Assert.Equal(HttpStatusCode.TooManyRequests, await Login("2001:db8:1:1:ffff::9"));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Login("2001:db8:1:2::1"));
+    }
 }
 
 public class DemoFactory : Factory

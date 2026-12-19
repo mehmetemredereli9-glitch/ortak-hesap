@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Mail;
 using System.Threading.RateLimiting;
 using System.Security.Claims;
@@ -67,11 +68,25 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 // Ters proxy arkasında gerçek IP'yi X-Forwarded-For'dan okumak için Dockerfile ASPNETCORE_FORWARDEDHEADERS_ENABLED=true verir.
 var authPerMinute = builder.Configuration.GetValue("RateLimit:AuthPerMinute", 10);
 var joinPerMinute = builder.Configuration.GetValue("RateLimit:JoinPerMinute", 10);
+// Her yazma isteği kullanıcı başına sınırlı: tek hesap ücretsiz (küçük) veritabanını dolduramasın.
+var writesPerMinute = builder.Configuration.GetValue("RateLimit:WritesPerMinute", 60);
+var writesPerDay = builder.Configuration.GetValue("RateLimit:WritesPerDay", 1000);
 builder.Services.AddRateLimiter(o =>
 {
+    RateLimitPartition<string> Writes(HttpContext http, int limit, TimeSpan window) =>
+        HttpMethods.IsGet(http.Request.Method) || http.User.FindFirstValue("sub") is not { } uid
+            ? RateLimitPartition.GetNoLimiter("")
+            : RateLimitPartition.GetFixedWindowLimiter(uid, _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = window });
+    o.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+        PartitionedRateLimiter.Create<HttpContext, string>(http => Writes(http, writesPerMinute, TimeSpan.FromMinutes(1))),
+        PartitionedRateLimiter.Create<HttpContext, string>(http => Writes(http, writesPerDay, TimeSpan.FromDays(1))));
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    o.OnRejected = (ctx, ct) => new ValueTask(ctx.HttpContext.Response.WriteAsJsonAsync(new { error = "Çok fazla deneme. Bir dakika sonra tekrar deneyin." }, ct));
-    o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "?",
+    o.OnRejected = (ctx, ct) => new ValueTask(ctx.HttpContext.Response.WriteAsJsonAsync(new
+    {
+        error = ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait) && wait > TimeSpan.FromMinutes(1)
+            ? "Günlük işlem sınırına ulaştınız. Yarın tekrar deneyin." : "Çok fazla deneme. Bir dakika sonra tekrar deneyin.",
+    }, ct));
+    o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(ClientIp.Key(http.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = authPerMinute, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("join", http => RateLimitPartition.GetFixedWindowLimiter(http.User.FindFirstValue("sub") ?? "?",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = joinPerMinute, Window = TimeSpan.FromMinutes(1) }));
@@ -85,6 +100,14 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<AppDb>().Database.Migrate();
 
+// Barındırıcının önünde birden çok proxy varsa X-Forwarded-For'un son adresi kullanıcı değil proxy'dir: herkes aynı
+// deneme sınırını paylaşır. Gerçek adresi koyan, dışarıdan taklit edilemeyen başlığın adı ayarla verilir (render.yaml).
+if (app.Configuration["RateLimit:IpHeader"] is { Length: > 0 } ipHeader)
+    app.Use((ctx, next) =>
+    {
+        if (IPAddress.TryParse(ctx.Request.Headers[ipHeader], out var ip)) ctx.Connection.RemoteIpAddress = ip;
+        return next();
+    });
 if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();
@@ -175,8 +198,9 @@ app.MapPost("/auth/logout", (HttpContext http) =>
 });
 
 // Barındırıcının sağlık denetimi (Render healthCheckPath): veritabanına ulaşılamıyorsa 503, servis trafik almaz.
+// version: yayındaki kodun commit'i (Render verir); yeni sürümün gerçekten açıldığı buradan anlaşılır.
 app.MapGet("/health", async (AppDb db) =>
-    await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503));
+    await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok", version = app.Configuration["RENDER_GIT_COMMIT"]?[..7] }) : Results.StatusCode(503));
 
 app.MapPost("/auth/register", async (RegisterReq r, AppDb db, HttpContext http) =>
 {
@@ -712,6 +736,12 @@ grp.MapGet("/activity", async (Guid groupId, DateTime? before, AppDb db) =>
 
 // ---- Fiş ----
 
+// Fişler veritabanında durur, ücretsiz planda toplam yer 512 MB: fişler dolunca harcama kaydı durmasın diye yer ayrılır.
+var receiptTotal = app.Configuration.GetValue("Receipts:TotalBytes", 250L * 1024 * 1024);
+var receiptPerGroup = app.Configuration.GetValue("Receipts:GroupBytes", 50L * 1024 * 1024);
+var receiptPerDemo = app.Configuration.GetValue("Receipts:DemoBytes", 5L * 1024 * 1024);
+var receiptLock = new SemaphoreSlim(1, 1); // aynı anda gelen yüklemeler sınırı birlikte aşmasın
+
 grp.MapPut("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpRequest req, AppDb db) =>
 {
     var e = await db.Expenses.FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
@@ -726,9 +756,20 @@ grp.MapPut("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpRequ
     // Tür içerikten belirlenir: telefon PNG'yi de image/jpeg diye gönderebiliyor, bildirilen türe güvenilmez.
     type = imageTypes.FirstOrDefault(t => MatchesType(bytes, t));
     if (type is null) return Error("Dosya geçerli bir resim değil");
-    e.Receipt = bytes;
-    e.ReceiptType = type;
-    await db.SaveChangesAsync();
+    await receiptLock.WaitAsync();
+    try
+    {
+        var others = db.Expenses.Where(x => x.Receipt != null && x.Id != id); // değiştirilen fişin eskisi sayılmaz
+        var demo = await Demo.Users(db).AnyAsync(x => db.Members.Any(m => m.GroupId == groupId && m.UserId == x.Id));
+        if (await others.Where(x => x.GroupId == groupId).SumAsync(x => (long)x.Receipt!.Length) + bytes.Length > (demo ? receiptPerDemo : receiptPerGroup))
+            return Error(demo ? "Demo grubunun fiş alanı doldu." : "Grubun fiş alanı doldu. Yeni fiş için eski bir kaydı silin.", 413);
+        if (await others.SumAsync(x => (long)x.Receipt!.Length) + bytes.Length > receiptTotal)
+            return Error("Fiş alanı şu an dolu. Harcamalar kaydedilmeye devam eder.", 413);
+        e.Receipt = bytes;
+        e.ReceiptType = type;
+        await db.SaveChangesAsync();
+    }
+    finally { receiptLock.Release(); }
     return Results.NoContent();
 });
 

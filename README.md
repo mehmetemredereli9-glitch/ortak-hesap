@@ -126,11 +126,12 @@ Tasarım kararları:
 - **Oturum iptali:** `TokensValidAfter`; şifre değişince ve hesap silinince bu andan önce verilmiş token'lar her istekte reddedilir.
 - **Web oturumu:** token JavaScript'e verilmez; `oh_token` çerezinde (HttpOnly, SameSite=Strict, Path=/api, yayında Secure). XSS token'ı çalamaz, başka site çerezle istek atamaz. Çıkışta sunucu çerezi siler (`POST /auth/logout`).
 - **Yetki:** `/groups/{id}` altındaki her uç nokta üyeliği kontrol eder (403). Kişi ve harcama kimliklerinin o gruba ait olduğu ayrıca kontrol edilir.
-- **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; tür dosyanın ilk baytlarından belirlenir. İstek gövdesi 6 MB ile sınırlı.
+- **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; tür dosyanın ilk baytlarından belirlenir. İstek gövdesi 6 MB ile sınırlı. Toplam fiş alanı grup başına 50 MB, demo grubunda 5 MB, bütün uygulamada 250 MB (`Receipts__GroupBytes`, `Receipts__DemoBytes`, `Receipts__TotalBytes`).
+- **Yazma sınırı:** kullanıcı başına dakikada 60, günde 1000 yazma isteği (`RateLimit__WritesPerMinute`, `RateLimit__WritesPerDay`); okuma sınırsız.
 - **Başlıklar:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. Geliştirme dışında HSTS ve https yönlendirmesi açık.
 - **CORS:** `Cors:Origins` verilirse yalnız o adresler, verilmezse (geliştirme) hepsi. Token çerezde değil başlıkta gittiği için başka bir site kullanıcı adına istek atamaz.
 - **Veritabanı:** geliştirmede SQLite, yayında PostgreSQL (şifreli bağlantı zorunlu). Şema EF Core migrations ile açılışta uygulanır.
-- **Ters proxy:** Docker imajında `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`; deneme sınırı gerçek kullanıcı IP'sine göre işler.
+- **Ters proxy:** Docker imajında `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`; önünde birden çok proxy olan barındırıcıda gerçek IP'yi taşıyan başlık `RateLimit__IpHeader` ile verilir (Render: `CF-Connecting-IP`). Başlığı dışarıdan gelen istekte silmeyen bir barındırıcıda bu ayarı kullanmayın.
 
 Yapılacaklar: e-posta doğrulama.
 
@@ -138,7 +139,7 @@ Yapılacaklar: e-posta doğrulama.
 
 Uygulama tek bir Docker servisi olarak çalışır: web uygulaması kök adreste, API `/api` altında, aynı adreste (CORS gerekmez). Kökteki `Dockerfile` web paketini (`npx expo export -p web`) ve API'yi derler; Docker'ı destekleyen her barındırma servisinde çalışır.
 
-Sağlık denetimi: `GET /api/health` veritabanına ulaşılabiliyorsa 200, ulaşılamıyorsa 503 döner; `render.yaml` bunu `healthCheckPath` olarak kullanır.
+Sağlık denetimi: `GET /api/health` veritabanına ulaşılabiliyorsa 200, ulaşılamıyorsa 503 döner; `render.yaml` bunu `healthCheckPath` olarak kullanır. Yanıttaki `version` yayındaki commit'tir.
 
 Ortam değişkenleri:
 
@@ -151,6 +152,18 @@ Ortam değişkenleri:
 | `Email__From` | Gönderen e-posta adresi; Brevo'da doğrulanmış olmalı. Kendi alan adı gerekmez (Gmail adresi olursa Brevo, gönderen adresini kendi alan adıyla değiştirir). |
 | `App__Url` | Sıfırlama bağlantısının başındaki site adresi. Render'da verilmez (`RENDER_EXTERNAL_URL` kullanılır). |
 | `Demo__Enabled` | `true` ise "Demo olarak dene" çalışır (`render.yaml`de açık). |
+
+### Yedek
+
+Neon'un ücretsiz planı yalnız son 6 saate dönebilir; daha eskisi için yedek alın (Neon CLI'da oturum açık olmalı):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File api/araclar/yedek.ps1
+```
+
+Dosya `%USERPROFILE%\OrtakHesap-yedek` klasörüne yazılır, en yeni 30 yedek tutulur. İçinde kullanıcı verisi vardır: paylaşmayın, depoya koymayın.
+
+Geri yükleme yalnız boş bir veritabanına yapılır: Neon'da yeni bir veritabanı açın, API'yi `ConnectionStrings__Postgres` ona bakarken bir kez çalıştırın (şemayı kurar), sonra `DB_URL` aynı adresken `dotnet run api/araclar/yedek.cs -- yukle <dosya.zip>`.
 
 ### Telefon uygulaması (EAS)
 

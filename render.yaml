@@ -14,6 +14,8 @@ services:
         sync: false # Neon bağlantı adresi; kurulumda Render panelinde sorulur, depoya yazılmaz
       - key: Demo__Enabled
         value: "true" # giriş ekranındaki "Demo olarak dene": ziyaretçiye özel, 24 saatlik hesap
+      - key: RateLimit__IpHeader
+        value: CF-Connecting-IP # Render'ın önündeki Cloudflare ziyaretçinin gerçek IP'sini buraya yazar, taklit edilemez
       # Şifre sıfırlama e-postaları (brevo.com). İkisi de verilmezse e-posta gitmez, gerisi çalışır.
       - key: Email__BrevoApiKey
         sync: false

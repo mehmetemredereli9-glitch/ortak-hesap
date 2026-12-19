@@ -1,0 +1,80 @@
+#:package Npgsql@10.0.4
+// Yayındaki veritabanının yedeği ve geri yüklemesi (README, Yedek). Bağlantı adresi DB_URL ortam değişkeninden okunur.
+//   dotnet run yedek.cs -- al <klasör>          → <klasör>/ortakhesap-<zaman>.zip yazar, en yeni 30 yedeği tutar
+//   dotnet run yedek.cs -- yukle <dosya.zip>    → yalnız BOŞ bir veritabanına yükler; şemayı önce API kurar (bir kez çalıştırın)
+using System.IO.Compression;
+using Npgsql;
+
+if (args is not [var command, var path] || command is not ("al" or "yukle")) { Console.Error.WriteLine("Kullanım: al <klasör> | yukle <dosya.zip>"); return 1; }
+var url = new Uri(Environment.GetEnvironmentVariable("DB_URL") ?? throw new InvalidOperationException("DB_URL yok"));
+var login = url.UserInfo.Split(':', 2);
+await using var db = new NpgsqlConnection(new NpgsqlConnectionStringBuilder
+{
+    Host = url.Host, Port = url.Port > 0 ? url.Port : 5432, Database = url.AbsolutePath.Trim('/'),
+    Username = Uri.UnescapeDataString(login[0]), Password = Uri.UnescapeDataString(login[1]), SslMode = SslMode.VerifyFull, CommandTimeout = 300,
+}.ConnectionString);
+await db.OpenAsync();
+// Tek bir ana ait görüntü: yedek sürerken eklenen kayıt yarım girmesin.
+await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
+
+async Task<List<string>> Column(string sql)
+{
+    await using var r = await new NpgsqlCommand(sql, db, tx).ExecuteReaderAsync();
+    var list = new List<string>();
+    while (await r.ReadAsync()) list.Add(r.GetString(0));
+    return list;
+}
+static string Q(string name) => $"\"{name.Replace("\"", "\"\"")}\"";
+const string History = "__EFMigrationsHistory";
+var tables = await Column("SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' ORDER BY 1");
+// Önce bağlı olunan tablo (ör. Users, sonra People): geri yüklerken yabancı anahtar hatası çıkmasın.
+var links = (await Column("SELECT c.relname || '>' || p.relname FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_class p ON p.oid = k.confrelid WHERE k.contype = 'f' AND c.oid <> p.oid"))
+    .Select(x => x.Split('>')).ToList();
+var order = new List<string>();
+while (order.Count < tables.Count)
+{
+    var ready = tables.Except(order).Where(t => links.Where(l => l[0] == t).All(l => order.Contains(l[1]))).ToList();
+    if (ready.Count == 0) throw new InvalidOperationException("Tablolar birbirine döngüsel bağlı");
+    order.AddRange(ready);
+}
+
+if (command == "al")
+{
+    Directory.CreateDirectory(path);
+    var file = Path.Combine(path, $"ortakhesap-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+    using (var zip = ZipFile.Open(file + ".yarim", ZipArchiveMode.Create))
+        foreach (var t in order)
+        {
+            var cols = string.Join(", ", (await Column($"SELECT column_name::text FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '{t}' ORDER BY ordinal_position")).Select(Q));
+            await using var w = new StreamWriter(zip.CreateEntry($"{t}.csv").Open());
+            using var r = await db.BeginTextExportAsync($"COPY {Q(t)} ({cols}) TO STDOUT (FORMAT csv, HEADER)");
+            var buffer = new char[81920];
+            for (int n; (n = await r.ReadAsync(buffer)) > 0;) await w.WriteAsync(buffer.AsMemory(0, n));
+        }
+    File.Move(file + ".yarim", file); // yarıda kesilen yedek tam sanılmasın
+    foreach (var old in Directory.GetFiles(path, "ortakhesap-*.zip").OrderDescending().Skip(30)) File.Delete(old);
+    Console.WriteLine($"Yedek alındı: {file} ({new FileInfo(file).Length / 1024} KB, {order.Count} tablo)");
+    return 0;
+}
+
+using (var zip = ZipFile.OpenRead(path))
+{
+    string Read(string t) { using var r = new StreamReader((zip.GetEntry($"{t}.csv") ?? throw new InvalidOperationException($"Yedekte {t} yok")).Open()); return r.ReadToEnd(); }
+    var saved = Read(History).Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(l => l.Split(',')[0]).Order().ToList();
+    if (!saved.SequenceEqual((await Column($"SELECT \"MigrationId\"::text FROM {Q(History)}")).Order()))
+        throw new InvalidOperationException("Şema yedektekiyle aynı değil: API'nin yedeğin alındığı sürümünü bu veritabanında bir kez çalıştırın");
+    if (zip.Entries.FirstOrDefault(e => !tables.Contains(Path.GetFileNameWithoutExtension(e.Name))) is { } extra)
+        throw new InvalidOperationException($"Yedekteki {extra.Name} tablosu bu veritabanında yok");
+    foreach (var t in order.Where(t => t != History))
+    {
+        if ((await Column($"SELECT 'x' FROM {Q(t)} LIMIT 1")).Count > 0) throw new InvalidOperationException($"{t} boş değil; yedek yalnız boş veritabanına yüklenir");
+        using var r = new StreamReader(zip.GetEntry($"{t}.csv")!.Open());
+        var header = await r.ReadLineAsync();
+        await using var w = await db.BeginTextImportAsync($"COPY {Q(t)} ({string.Join(", ", header!.Split(',').Select(c => Q(c.Trim('"'))))}) FROM STDIN (FORMAT csv)");
+        var buffer = new char[81920];
+        for (int n; (n = await r.ReadAsync(buffer)) > 0;) await w.WriteAsync(buffer.AsMemory(0, n));
+    }
+}
+await tx.CommitAsync(); // hata olursa hiçbir şey yüklenmemiş kalır
+Console.WriteLine("Yedek yüklendi.");
+return 0;
