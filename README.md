@@ -139,7 +139,7 @@ Yapılacaklar: e-posta doğrulama.
 
 Uygulama tek bir Docker servisi olarak çalışır: web uygulaması kök adreste, API `/api` altında, aynı adreste (CORS gerekmez). Kökteki `Dockerfile` web paketini (`npx expo export -p web`) ve API'yi derler; Docker'ı destekleyen her barındırma servisinde çalışır.
 
-Sağlık denetimi: `GET /api/health` veritabanına ulaşılabiliyorsa 200, ulaşılamıyorsa 503 döner; `render.yaml` bunu `healthCheckPath` olarak kullanır. Yanıttaki `version` yayındaki commit'tir.
+Sağlık denetimi: `GET /api/health` sunucu açıksa 200 döner, veritabanına bakmaz (sürekli sorulduğu için Neon hiç uyumazdı); veritabanı yoksa sunucu zaten açılmaz. Render ücretsiz planda 15 dakika boş kalan sunucuyu uyutur: `KeepAwake.cs` 10 dakikada bir bu adrese istek atarak uyanık tutar. `render.yaml` bunu `healthCheckPath` olarak kullanır. Yanıttaki `version` yayındaki commit'tir.
 
 Ortam değişkenleri:
 

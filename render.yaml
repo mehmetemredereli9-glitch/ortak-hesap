@@ -6,7 +6,7 @@ services:
     plan: free
     region: frankfurt
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /api/health # veritabanına ulaşılamazsa 503; Render yeni sürümü trafiğe almaz
+    healthCheckPath: /api/health # veritabanı yoksa sunucu hiç açılmaz; Render yeni sürümü trafiğe almaz
     envVars:
       - key: Jwt__Key
         generateValue: true # Render rastgele, güçlü bir anahtar üretir; kimse görmeden saklanır

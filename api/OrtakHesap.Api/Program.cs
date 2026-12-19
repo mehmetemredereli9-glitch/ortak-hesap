@@ -57,6 +57,7 @@ builder.Services.AddAuthentication().AddJwtBearer(o =>
 });
 builder.Services.AddAuthorization();
 builder.Services.AddSingleton<Mailer>();
+builder.Services.AddHostedService<KeepAwake>();
 
 // Origin listesi verilmezse (geliştirme) her kaynak açık: token çerezde değil Authorization başlığında,
 // bu yüzden başka site kullanıcının adına istek atamaz. Yayında Cors:Origins ile daraltılır.
@@ -210,10 +211,10 @@ app.MapPost("/auth/logout", (HttpContext http) =>
     return Results.NoContent();
 });
 
-// Barındırıcının sağlık denetimi (Render healthCheckPath): veritabanına ulaşılamıyorsa 503, servis trafik almaz.
+// Barındırıcının sağlık denetimi (Render healthCheckPath). Veritabanına bakmaz: sürekli sorulur, Neon hiç uyumaz ve ücretsiz
+// aylık süresi biter. Veritabanı yoksa sunucu zaten açılmaz (yukarıda Migrate).
 // version: yayındaki kodun commit'i (Render verir); yeni sürümün gerçekten açıldığı buradan anlaşılır.
-app.MapGet("/health", async (AppDb db) =>
-    await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok", version = app.Configuration["RENDER_GIT_COMMIT"]?[..7] }) : Results.StatusCode(503));
+app.MapGet("/health", () => new { status = "ok", version = app.Configuration["RENDER_GIT_COMMIT"]?[..7] });
 
 app.MapPost("/auth/register", async (RegisterReq r, AppDb db, HttpContext http) =>
 {
