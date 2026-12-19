@@ -72,9 +72,13 @@ test('internetsiz eklenip düzenlenen harcama bağlantı gelince son hâliyle ka
   await context.setOffline(false);
   await page.goto('/');
   await expect(row).toContainText('150,00');
-  await page.evaluate(() => localStorage.clear()); // cihazdaki kopya değil, sunucudaki kayıt
-  await page.goto('/groups');
-  await page.getByRole('button', { name: /Demo Ev/ }).first().click().catch(() => {});
+  // Cihazdaki kopya değil, sunucudaki kayıt: tek kayıt ve son tutar.
+  const saved = async () => {
+    const [group] = await (await page.request.get('/api/groups')).json();
+    const { expenses } = await (await page.request.get('/api/groups/' + group.id)).json();
+    return expenses.filter((e: { title: string }) => e.title === 'E2E internetsiz').map((e: { amountCents: number }) => e.amountCents);
+  };
+  await expect.poll(saved).toEqual([15000]);
 });
 
 test('gizlilik sayfası giriş yapmadan okunur', async ({ page }) => {
