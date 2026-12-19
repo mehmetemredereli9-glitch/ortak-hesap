@@ -374,7 +374,8 @@ test('kişinin adı düzeltilir; son üye ayrılırken grubun silineceği söyle
 test('demodan kayda geçen kayıt formunu görür', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Demo olarak dene' }).click();
-  await page.getByRole('button', { name: 'Kayıt ol' }).click();
+  await expect(page.getByText('22 adet')).toBeVisible(); // giriş ekranında da "Kayıt ol" var, demo açılmadan ona basılmasın
+  await page.getByRole('button', { name: 'Kayıt ol', exact: true }).click();
   await expect(page.getByLabel('Adınız')).toBeVisible();
 });
 
