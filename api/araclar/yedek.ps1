@@ -17,12 +17,14 @@ function Get-Dal {
     @(($json | Out-String | ConvertFrom-Json) | ForEach-Object { $_.name } | Where-Object { $_ -match '^yedek-\d{8}$' } | Sort-Object -Descending)
 }
 
-function Invoke-Yedek {
+function Invoke-Arac($komut, $hedef) {
     $env:DB_URL = npx --yes neon@9.22.2 connection-string production --project-id $proje | Select-Object -Last 1
     if (-not $env:DB_URL) { throw 'Neon baglantisi alinamadi (internet yok ya da Neon oturumu bitmis: npx neon@9.22.2 auth)' }
-    try { dotnet run "$PSScriptRoot\yedek.cs" -- al $klasor | Out-Host; if ($LASTEXITCODE) { throw "yedek.cs hata verdi ($LASTEXITCODE)" } }
+    try { dotnet run "$PSScriptRoot\yedek.cs" -- $komut $hedef | Out-Host; if ($LASTEXITCODE) { throw "yedek.cs hata verdi ($LASTEXITCODE)" } }
     finally { $env:DB_URL = $null }
+}
 
+function New-NeonKopya {
     $bugun = "yedek-$(Get-Date -Format yyyyMMdd)"
     if ((Get-Dal) -notcontains $bugun) {
         npx --yes neon@9.22.2 branches create --project-id $proje --name $bugun --parent production --no-compute --no-secrets | Out-Null
@@ -32,8 +34,15 @@ function Invoke-Yedek {
     "Neon kopyalari: $((Get-Dal) -join ', ')" | Out-Host
 }
 
+# Adimlar ayri denenir: Neon kopyasi acilamazsa dosya yeniden yazilip eski yedekleri itmesin.
+$adimlar = @({ Invoke-Arac al $klasor }, { New-NeonKopya }, { Invoke-Arac isaretle son-yedek })
+$adim = 0
 for ($i = 1; $i -le 3; $i++) {
-    try { Invoke-Yedek; if (Test-Path $uyari) { Remove-Item $uyari }; exit 0 }
+    try {
+        while ($adim -lt $adimlar.Count) { & $adimlar[$adim]; $adim++ }
+        if (Test-Path $uyari) { Remove-Item $uyari }
+        exit 0
+    }
     catch { $hata = "$_"; if ($i -lt 3) { Start-Sleep -Seconds $Bekle } }
 }
 

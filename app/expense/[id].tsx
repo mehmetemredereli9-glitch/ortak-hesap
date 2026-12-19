@@ -89,8 +89,8 @@ export default function ExpenseDetail() {
         </View>
       ) : e.pending ? (
         <View style={[s.card, st.dispute]}>
-          <Text style={st.disputeTitle}>{e.error ? '⚠️ Gönderilemedi' : '⏳ Henüz gönderilmedi'}</Text>
-          <Text style={s.trSub}>{e.error ? `${e.error} Düzenleyip kaydedince yeniden gönderilir.` : 'İnternet yokken eklendi ya da değiştirildi; bağlantı gelince kendiliğinden gönderilir. İtiraz o zaman açılır.'}</Text>
+          <Text style={st.disputeTitle}>⏳ Henüz gönderilmedi</Text>
+          <Text style={s.trSub}>İnternet yokken eklendi ya da değiştirildi; bağlantı gelince kendiliğinden gönderilir. İtiraz o zaman açılır.</Text>
         </View>
       ) : !settlement && (
         <View style={[s.card, { gap: 8 }]}>

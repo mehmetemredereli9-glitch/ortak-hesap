@@ -6,6 +6,7 @@ name: Nabız
 on:
   schedule:
     - cron: '17 */3 * * *'
+    - cron: '47 9 * * *' # yedek yaşı, günde bir
   workflow_dispatch:
     inputs:
       ariza:
@@ -15,18 +16,30 @@ on:
 permissions: {}
 jobs:
   canli:
+    if: github.event.schedule != '47 9 * * *'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15 # 5 denemenin en uzun hâlinden fazla: süresi dolan iş "başarısız" değil "iptal" sayılır, e-posta gitmez
     steps:
       - name: Site ve veritabanı cevap veriyor mu
         env:
           SITE: https://ortak-hesap.onrender.com${{ inputs.ariza && '/sahte-ariza' || '' }}
         run: |
           for i in 1 2 3 4 5; do
-            kod=$(curl -s -m 60 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"email":"nabiz@ornek.invalid","password":"yok"}' "$SITE/api/auth/login" || true)
-            sayfa=$(curl -s -m 60 -o /dev/null -w '%{http_code}' "$SITE/login" || true)
+            kod=$(curl -s -m 30 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"email":"nabiz@ornek.invalid","password":"yok"}' "$SITE/api/auth/login" || true)
+            sayfa=$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$SITE/login" || true)
             echo "deneme $i: giriş $kod, sayfa $sayfa"
             if [ "$kod" = 401 ] && [ "$sayfa" = 200 ]; then exit 0; fi
             sleep 60
           done
           exit 1
+  # Yedeği sahibinin bilgisayarı alır; bilgisayar kapalı kalırsa ya da görev bozulursa oradan uyarı gelemez, burası söyler.
+  yedek:
+    if: github.event.schedule == '47 9 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.ariza)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Son yedek 3 günden yeni mi
+        run: |
+          son=$(curl -fsS -m 30 --retry 5 --retry-delay 20 --retry-all-errors https://ortak-hesap.onrender.com/api/health/backup | jq -r '.lastBackup')
+          echo "son yedek: $son"
+          test "$(date -d "$son" +%s)" -gt "$(date -d '3 days ago' +%s)"

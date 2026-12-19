@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { claimPerson, deletePerson, hasLeft, myUserId, removeMember, session, unlinkPerson } from '../../src/api';
+import { claimPerson, deletePerson, hasLeft, myUserId, removeMember, session, setLeft, unlinkPerson } from '../../src/api';
 import { useData } from '../../src/useData';
 import { formatCents, ledger, summarize, type LedgerRow } from '../../src/domain/settle';
 import { Avatar, Button, CategoryIcon, Loading, METHOD_LABEL, balanceColor, confirm, dayLabel, notify, s, signed, timeOf } from '../../src/ui';
@@ -95,6 +95,9 @@ export default function PersonDetail() {
       {!person.userId && me && <Button title="🔗 Bu kişi benim" secondary onPress={onClaim} />}
       {person.userId && (person === me || ownerId === myUserId()) && <Button title={person === me ? 'Bu kişi ben değilim' : 'Yanlış hesaba bağlı'} secondary onPress={onUnlink} />}
       {isMember && person !== me && ownerId === myUserId() && <Button title="Gruptan çıkar" danger onPress={onRemove} />}
+      {!person.userId && (hasLeft(person) || rows.length > 0) && <Button title={hasLeft(person) ? 'Geri döndü' : 'Gruptan ayrıldı'} secondary
+        onPress={() => hasLeft(person) ? act(() => setLeft(person.id, false), 'Kaydedilemedi')
+          : confirm(`${person.name} ayrıldı mı?`, 'Kayıtları ve borcu kalır, yeni harcamalarda kendiliğinden seçilmez.', 'Evet, ayrıldı', () => act(() => setLeft(person.id, true), 'Kaydedilemedi'))} />}
       {rows.length === 0 && !isMember && <Button title="Kişiyi sil" danger onPress={() => act(() => deletePerson(person.id), 'Silinemez')} />}
     </ScrollView>
   );

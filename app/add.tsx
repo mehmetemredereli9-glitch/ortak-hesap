@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { addExpense, hasLeft, myUserId, session, updateExpense } from '../src/api';
+import { addExpense, hasLeft, myUserId, rejected, session, updateExpense } from '../src/api';
 import { useData } from '../src/useData';
 import { DateField } from '../src/DateField';
 import { pickReceipt } from '../src/pickReceipt';
@@ -18,7 +18,10 @@ function AddExpenseScreen() {
   // ?id= verilirse aynı ekran mevcut harcamayı düzenler (fiş, harcamanın kendi sayfasından değişir).
   const { id } = useLocalSearchParams<{ id?: string }>();
   const [{ people, expenses }] = useData();
-  const editing = id ? expenses.find((x) => x.id === id) : undefined;
+  const saved = id ? expenses.find((x) => x.id === id) : undefined; // gruptaki hâli
+  // Sunucunun kabul etmediği kayıt, kullanıcının yazdığı hâliyle açılır. Sürüm gruptakinden: gördüğünün üstüne bilerek yazar.
+  const fix = id ? rejected().find((q) => q.body.id === id && q.groupId === session.groupId)?.body : undefined;
+  const editing = fix ? { ...fix, date: fix.date || saved?.date || '', version: saved?.version } : saved;
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [payerId, setPayerId] = useState(people[0]?.id ?? '');
@@ -74,7 +77,7 @@ function AddExpenseScreen() {
       return notify('Kişi başı tutarlar toplamı tutmuyor', remaining ? `${remaining > 0 ? 'Dağıtılmamış' : 'Fazla'}: ${formatCents(Math.abs(remaining))}` : 'Her kişi için geçerli bir tutar girin');
     // Gün değişmediyse tarih gönderilmez: düzenlemede eski saat, yeni kayıtta kaydetme anı kalır.
     const now = new Date();
-    const oldDate = editing ? new Date(editing.date) : now;
+    const oldDate = editing ? new Date((saved ?? editing).date) : now;
     const dayChanged = day !== dayKey(oldDate);
     if (dayChanged && !dayInRange(day, now)) return notify('Geçerli bir tarih seçin', 'Bugün ya da son bir yıl içinde bir gün olmalı.');
     setSaving(true);

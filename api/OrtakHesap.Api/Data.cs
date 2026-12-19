@@ -35,6 +35,7 @@ public class Person
     public Guid GroupId { get; set; }
     public Guid? UserId { get; set; }
     public required string Name { get; set; }
+    public bool Left { get; set; } // yalnız hesapsız kişide anlamlı: evden ayrıldı. Hesaplı kişide üyeliğe bakılır.
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

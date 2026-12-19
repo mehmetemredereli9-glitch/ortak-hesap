@@ -258,6 +258,7 @@ test.describe('sahte sunucu cevabıyla', () => {
     await page.goto('/');
     await expect(page.getByText('Gönderilemeyenler')).toBeVisible();
     await expect(page.getByText('E2E red · 77,00')).toBeVisible();
+    await expect(page.getByRole('button', { name: /E2E red/ })).toHaveCount(0); // listede ve bakiyede yok
     await page.unroute(/\/expenses$/);
     await page.getByRole('button', { name: 'Düzelt' }).click();
     await page.getByLabel('Tutar (TL)').last().fill('78');

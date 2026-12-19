@@ -130,6 +130,8 @@ if (File.Exists(Path.Combine(web, "index.html")))
         w.Run(c => // /groups gibi uygulama adresleri
         {
             c.Response.Headers.CacheControl = "no-cache";
+            // Olmayan paket dosyası yerine sayfa dönerse service worker onu paket diye saklar, site boş açılır.
+            if (Cache(c.Request.Path) != "no-cache") { c.Response.StatusCode = 404; return Task.CompletedTask; }
             c.Response.ContentType = "text/html; charset=utf-8";
             return c.Response.SendFileAsync(Path.Combine(web, "index.html"));
         });
@@ -218,6 +220,14 @@ app.MapPost("/auth/logout", (HttpContext http) =>
 // aylık süresi biter. Veritabanı yoksa sunucu zaten açılmaz (yukarıda Migrate).
 // version: yayındaki kodun commit'i (Render verir); yeni sürümün gerçekten açıldığı buradan anlaşılır.
 app.MapGet("/health", () => new { status = "ok", version = app.Configuration["RENDER_GIT_COMMIT"]?[..7] });
+
+// Son başarılı yedeğin zamanı; yedek betiği veritabanının açıklamasına yazar, nabiz.yml eskiyse uyarır.
+app.MapGet("/health/backup", async (AppDb db) =>
+{
+    if (!db.Database.IsNpgsql()) return Results.NotFound();
+    var note = await db.Database.SqlQueryRaw<string>("SELECT coalesce(shobj_description(oid, 'pg_database'), '') AS \"Value\" FROM pg_database WHERE datname = current_database()").SingleAsync();
+    return note.StartsWith("son-yedek ") ? Results.Ok(new { lastBackup = note["son-yedek ".Length..] }) : Results.NotFound();
+}).RequireRateLimiting("auth");
 
 static bool ValidEmail(string email) => email.Length <= 254 && MailAddress.TryCreate(email, out var addr) && addr.Address == email && email.Contains('.');
 
@@ -460,7 +470,7 @@ app.MapPost("/me/delete", async (PasswordOnlyReq r, ClaimsPrincipal u, AppDb db,
     foreach (var m in memberships) Log(db, m.GroupId, uid, "member_left");
     db.Members.RemoveRange(memberships);
     await using var tx = await db.Database.BeginTransactionAsync();
-    await db.People.Where(p => p.UserId == uid).ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)null));
+    await db.People.Where(p => p.UserId == uid).ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)null).SetProperty(p => p.Left, true));
     (user.Email, user.Name, user.PasswordHash) = ($"silindi-{uid:N}@silindi.invalid", "Silinmiş kullanıcı", "");
     user.TokensValidAfter = DateTime.UtcNow.AddYears(100);
     await db.SaveChangesAsync();
@@ -612,8 +622,8 @@ grp.MapGet("", async (Guid groupId, string? since, AppDb db) =>
     var ownerId = await Owner(db, groupId);
     var group = await db.Groups.FindAsync(groupId);
     var people = await db.People.Where(p => p.GroupId == groupId).OrderBy(p => p.CreatedAt)
-        // active: hesapsız kişi ya da hâlâ üye. Ayrılan kişi yeni harcamada kendiliğinden seçilmez.
-        .Select(p => new { p.Id, p.Name, p.UserId, Active = p.UserId == null || db.Members.Any(m => m.GroupId == groupId && m.UserId == p.UserId) }).ToListAsync();
+        // active: "ayrıldı" denmemiş hesapsız kişi ya da hâlâ üye. Ayrılan kişi yeni harcamada kendiliğinden seçilmez.
+        .Select(p => new { p.Id, p.Name, p.UserId, Active = p.UserId == null ? !p.Left : db.Members.Any(m => m.GroupId == groupId && m.UserId == p.UserId) }).ToListAsync();
     var expenses = await db.Expenses.Where(e => e.GroupId == groupId).OrderByDescending(e => e.Date)
         .Select(e => new
         {
@@ -752,6 +762,19 @@ grp.MapPost("/people/{id:guid}/remove", async (Guid groupId, Guid id, ClaimsPrin
     return Results.NoContent();
 });
 
+// Hesapsız kişi evden ayrıldı ya da döndü: kayıtları kalır, yeni harcamada kendiliğinden seçilmez.
+grp.MapPost("/people/{id:guid}/left", async (Guid groupId, Guid id, LeftReq r, ClaimsPrincipal u, AppDb db) =>
+{
+    var person = await db.People.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
+    if (person is null) return Results.NotFound();
+    if (person.UserId is not null) return Error("Hesabı olan kişi gruptan kendisi ayrılır ya da grubu kuran çıkarır", 409);
+    if (person.Left == r.Left) return Results.NoContent();
+    person.Left = r.Left;
+    Log(db, groupId, UserId(u), r.Left ? "person_left" : "person_returned", person.Name);
+    await db.SaveChangesAsync();
+    return Results.NoContent();
+});
+
 // Katılırken yanlış ada basan kişi düzeltsin: hesap o addan ayrılır, ad kayıtlarıyla birlikte sahipsiz kalır ve gerçek
 // sahibi seçebilir. Kendisi ya da grubu kuran yapabilir. Hâlâ üyeyse kendi adıyla yeni bir kişi açılır.
 grp.MapPost("/people/{id:guid}/unlink", async (Guid groupId, Guid id, ClaimsPrincipal u, AppDb db) =>
@@ -762,8 +785,9 @@ grp.MapPost("/people/{id:guid}/unlink", async (Guid groupId, Guid id, ClaimsPrin
     if (person?.UserId is not { } target) return Results.NotFound();
     if (target != uid && await Owner(db, groupId) != uid) return Error("Bunu yalnız kişinin kendisi ya da grubu kuran yapabilir", 403);
     // Aynı anda iki kez basılırsa iki yeni kişi açılmasın.
-    if (await db.People.Where(p => p.Id == id && p.UserId == target).ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)null)) == 0) return Results.NotFound();
-    if (await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId == target))
+    var member = await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId == target);
+    if (await db.People.Where(p => p.Id == id && p.UserId == target).ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)null).SetProperty(p => p.Left, !member)) == 0) return Results.NotFound();
+    if (member)
         db.People.Add(new Person { GroupId = groupId, UserId = target, Name = (await db.Users.FindAsync(target))!.Name });
     Log(db, groupId, uid, "person_unlinked", person.Name);
     await db.SaveChangesAsync();
@@ -1021,6 +1045,7 @@ static bool MatchesType(byte[] b, string type) => type switch
 
 record RegisterReq(string? Email, string? Password, string? Name);
 record LoginReq(string? Email, string? Password);
+record LeftReq(bool Left);
 record PasswordReq(string? Current, string? New);
 record PasswordOnlyReq(string? Password);
 record NameReq(string? Name);

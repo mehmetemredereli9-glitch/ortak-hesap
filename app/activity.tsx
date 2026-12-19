@@ -13,6 +13,8 @@ const KIND: Record<string, { icon: string; color: string; verb: string }> = {
   member_left_group: { icon: '🚪', color: colors.muted, verb: 'gruptan ayrıldı' },
   member_removed: { icon: '🚫', color: colors.minus, verb: 'üyeyi gruptan çıkardı' },
   person_claimed: { icon: '🔗', color: '#2563eb', verb: 'listedeki kişinin kendisi olduğunu belirtti' },
+  person_left: { icon: '👋', color: colors.muted, verb: 'ayrıldı olarak işaretledi' },
+  person_returned: { icon: '👋', color: colors.muted, verb: 'geri döndü olarak işaretledi' },
   person_unlinked: { icon: '✂️', color: colors.muted, verb: 'kişiyi hesabından ayırdı' },
   group_renamed: { icon: '✏️', color: colors.primary, verb: 'grubun adını değiştirdi' },
   person_added: { icon: '➕', color: '#7c3aed', verb: 'kişi ekledi' },

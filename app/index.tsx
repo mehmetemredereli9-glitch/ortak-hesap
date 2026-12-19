@@ -102,6 +102,7 @@ function GroupHome() {
       {failed.length > 0 && (
         <View style={[s.card, st.offline]}>
           <Text style={st.offlineTitle} accessibilityRole="header">⚠️ Gönderilemeyenler</Text>
+          <Text style={s.trSub}>Bakiyeye katılmaz; düzeltip yeniden gönder ya da vazgeç.</Text>
           {failed.map((q) => (
             <View key={q.body.id + q.op} style={{ gap: 6, marginTop: 6 }}>
               <Text style={s.trTitle}>{`${q.body.title} · ${formatCents(q.body.amountCents)}${q.op === 'edit' ? ' (düzenleme)' : ''}`}</Text>
@@ -109,7 +110,7 @@ function GroupHome() {
               <View style={[s.row, { justifyContent: 'flex-start' }]}>
                 {q.groupId === session.groupId && q.body.kind === 'expense' && (q.op !== 'edit' || expenses.some((e) => e.id === q.body.id)) &&
                   <Button small title="Düzelt" onPress={() => router.push(`/add?id=${q.body.id}`)} />}
-                <Button small secondary title="Vazgeç" onPress={() => confirm('Kayıt silinsin mi?', 'Sunucuya hiç gönderilmedi; silinirse geri gelmez.', 'Sil', () => { discardRejected(q.body.id); reload(); }, true)} />
+                <Button small secondary title="Vazgeç" onPress={() => confirm(q.op === 'edit' ? 'Düzenlemen silinsin mi?' : 'Kayıt silinsin mi?', q.op === 'edit' ? 'Harcama, gruptaki hâliyle kalır.' : 'Sunucuya hiç gönderilmedi; silinirse geri gelmez.', 'Sil', () => { discardRejected(q.body.id); reload(); }, true)} />
               </View>
             </View>
           ))}
@@ -239,7 +240,7 @@ function GroupHome() {
                   <View style={{ flex: 1 }}>
                     <Text style={s.trTitle} numberOfLines={1}>{settlement ? `${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])} ödeme` : e.title}</Text>
                     <Text style={s.trSub} numberOfLines={1}>{paidBy(nameOf(e.payerId), e.method)}</Text>
-                    <Text style={s.trSub}>{`🕒 ${timeOf(e.date)}${e.receiptUri ? ' · 🧾 fiş var' : ''}`}{e.dispute && <Text style={st.disputed}>{' · ⚠️ itiraz var'}</Text>}{e.pending && <Text style={st.disputed}>{e.error ? ' · ⚠️ gönderilemedi' : ' · ⏳ gönderilmedi'}</Text>}</Text>
+                    <Text style={s.trSub}>{`🕒 ${timeOf(e.date)}${e.receiptUri ? ' · 🧾 fiş var' : ''}`}{e.dispute && <Text style={st.disputed}>{' · ⚠️ itiraz var'}</Text>}{e.pending && <Text style={st.disputed}>{' · ⏳ gönderilmedi'}</Text>}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={s.trAmount}>{formatCents(e.amountCents)}</Text>

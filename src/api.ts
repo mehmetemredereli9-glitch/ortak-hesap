@@ -22,7 +22,7 @@ const INVITE = 'ortakhesap.invite';
 const WEB = Platform.OS === 'web';
 const COOKIE = 'cookie';
 
-// active: false = gruptan ayrılmış ya da çıkarılmış üye (eski sürümün sakladığı veride yok).
+// active: false = gruptan ayrılmış ya da çıkarılmış üye, "ayrıldı" denmiş hesapsız kişi (eski sürümün sakladığı veride yok).
 export type Member = Person & { userId: string | null; active?: boolean };
 export const hasLeft = (p: Member) => p.active === false;
 // ownerId: üye çıkarabilen kullanıcı. tag: verinin sürümü, değişmediyse sunucu listeyi yeniden göndermez.
@@ -187,12 +187,13 @@ export const rejected = () => readQueue().filter((q) => mine(q) && q.error);
 export const discardRejected = (id: string) => saveQueue(readQueue().filter((q) => !(mine(q) && q.error && q.body.id === id)));
 
 // Kuyruktaki değişiklikler sırayla sunucu verisinin üstüne uygulanır: eklenen görünür, düzenlenen güncel hâliyle, silinen gizli.
+// Reddedilen uygulanmaz: bakiyeye karışmasın (ör. aynı ödemeyi başkası da girmiş), ana ekranda ayrı durur.
 const withPending = (groupId: string, d: Data): Data => {
   let expenses = d.expenses;
-  for (const q of readQueue().filter((x) => mine(x) && x.groupId === groupId)) {
+  for (const q of readQueue().filter((x) => mine(x) && x.groupId === groupId && !x.error)) {
     const op = opOf(q);
-    if (op === 'add' && !expenses.some((e) => e.id === q.body.id)) expenses = [{ ...q.body, receiptUri: null, pending: true, error: q.error }, ...expenses];
-    if (op === 'edit' && !q.error) expenses = expenses.map((e) => (e.id === q.body.id ? { ...e, ...q.body, date: q.body.date || e.date, pending: true } : e));
+    if (op === 'add' && !expenses.some((e) => e.id === q.body.id)) expenses = [{ ...q.body, receiptUri: null, pending: true }, ...expenses];
+    if (op === 'edit') expenses = expenses.map((e) => (e.id === q.body.id ? { ...e, ...q.body, date: q.body.date || e.date, pending: true } : e));
     if (op === 'delete') expenses = expenses.filter((e) => e.id !== q.body.id);
   }
   return { ...d, expenses: [...expenses].sort((a, b) => b.date.localeCompare(a.date)) };
@@ -271,6 +272,7 @@ export const addPerson = (name: string) => request(`${g()}/people`, 'POST', { na
 export const deletePerson = (id: string) => request(`${g()}/people/${id}`, 'DELETE');
 export const removeMember = (id: string) => request(`${g()}/people/${id}/remove`, 'POST');
 export const unlinkPerson = (id: string) => request(`${g()}/people/${id}/unlink`, 'POST');
+export const setLeft = (id: string, left: boolean) => request(`${g()}/people/${id}/left`, 'POST', { left });
 export const claimPerson = (id: string) => request(`${g()}/people/${id}/claim`, 'POST');
 
 // Uyarı metni döner (ör. internetsiz kaydedildi); hata ise fırlatır.
@@ -299,7 +301,7 @@ const queuedAdd = (id: string) => readQueue().some((q) => mine(q) && q.body.id =
 
 // Uyarı metni döner (internetsiz kuyruğa alındıysa); hata ise fırlatır.
 export async function deleteExpense(e: Expense): Promise<string | null> {
-  const { receiptUri: _r, pending: _p, dispute: _d, error: _e, ...body } = e;
+  const { receiptUri: _r, pending: _p, dispute: _d, ...body } = e;
   const queued: Queued = { userId: myUserId(), groupId: session.groupId!, op: 'delete', body, receipt: null };
   if (queuedAdd(e.id)) {
     saveQueue(queueDelete(readQueue(), queued));

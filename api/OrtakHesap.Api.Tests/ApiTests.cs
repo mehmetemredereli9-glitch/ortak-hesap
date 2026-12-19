@@ -407,6 +407,35 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Person_without_account_can_be_marked_as_left()
+    {
+        var (a, b) = (await User("Ali"), await User("Bora"));
+        var g = await NewGroup(a);
+        var ali = FirstPerson(await Group(a, g));
+        var can = await AddPerson(a, g, "Can");
+        await Json(await AddExpense(a, g, ali, [ali, can]));
+        async Task<bool> Active(string id) => People(await Group(a, g)).Single(p => p.GetProperty("id").GetString() == id).GetProperty("active").GetBoolean();
+
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsJsonAsync($"/groups/{g}/people/{ali}/left", new { left = true })).StatusCode);
+        Assert.False((await b.PostAsJsonAsync($"/groups/{g}/people/{can}/left", new { left = true })).IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync($"/groups/{g}/people/{can}/left", new { left = true })).StatusCode);
+        Assert.False(await Active(can));
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync($"/groups/{g}/people/{can}/left", new { left = false })).StatusCode);
+        Assert.True(await Active(can));
+
+        // Ayrılmış üyenin adı hesabından ayrılınca, hesabını silen de: yeni harcamada seçili gelmez.
+        await Json(await b.PostAsJsonAsync("/groups/join", new { code = await Invite(a, g), personId = can }));
+        await b.PostAsync($"/groups/{g}/leave", null);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsync($"/groups/{g}/people/{can}/unlink", null)).StatusCode);
+        Assert.False(await Active(can));
+        await a.PostAsJsonAsync($"/groups/{g}/people/{can}/left", new { left = false });
+        await Json(await b.PostAsJsonAsync("/groups/join", new { code = await Invite(a, g), personId = can }));
+        Assert.True(await Active(can));
+        Assert.Equal(HttpStatusCode.NoContent, (await b.PostAsJsonAsync("/me/delete", new { password = Pw })).StatusCode);
+        Assert.False(await Active(can));
+    }
+
+    [Fact]
     public async Task Email_can_be_corrected_with_password()
     {
         var (a, email) = await UserWithEmail();

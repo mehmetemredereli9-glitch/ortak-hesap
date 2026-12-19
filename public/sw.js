@@ -24,10 +24,10 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 async function page(e) {
   const online = fetch(e.request).then((r) => {
     if (!r.ok) throw new Error(String(r.status));
-    e.waitUntil(keep(r.clone()).catch(() => {}));
     return r;
   });
-  online.catch(() => {}); // süre dolduktan sonra gelen hata
+  // Hemen kaydedilir: sayfa eski hâliyle açıldıktan sonra gelen yeni sürüm de saklansın.
+  e.waitUntil(online.then((r) => keep(r.clone())).catch(() => {}));
   try {
     return await Promise.race([online, new Promise((_, fail) => setTimeout(() => fail(new Error('yavaş')), NETWORK_MS))]);
   } catch {

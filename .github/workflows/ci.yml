@@ -77,5 +77,8 @@ jobs:
           unzip -q bir/*.zip -d bir/x && unzip -q iki/*.zip -d iki/x
           test "$(wc -l < bir/x/Expenses.csv)" -gt 20
           diff -r bir/x iki/x
+          DB_URL=postgresql://postgres:test@localhost/geri dotnet run api/araclar/yedek.cs -- isaretle son-yedek
+          docker start bos
+          curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8080/api/health/backup | grep lastBackup
       - if: failure()
         run: docker logs app

@@ -1,11 +1,12 @@
 #:package Npgsql@10.0.4
 // Yayındaki veritabanının yedeği ve geri yüklemesi (README, Yedek). Bağlantı adresi DB_URL ortam değişkeninden okunur.
 //   dotnet run yedek.cs -- al <klasör>          → <klasör>/ortakhesap-<zaman>.zip yazar, en yeni 30 yedeği tutar
+//   dotnet run yedek.cs -- isaretle son-yedek   → zamanı veritabanının açıklamasına yazar; /api/health/backup bunu gösterir
 //   dotnet run yedek.cs -- yukle <dosya.zip>    → yalnız BOŞ bir veritabanına yükler; şemayı önce API kurar (bir kez çalıştırın)
 using System.IO.Compression;
 using Npgsql;
 
-if (args is not [var command, var path] || command is not ("al" or "yukle")) { Console.Error.WriteLine("Kullanım: al <klasör> | yukle <dosya.zip>"); return 1; }
+if (args is not [var command, var path] || command is not ("al" or "isaretle" or "yukle")) { Console.Error.WriteLine("Kullanım: al <klasör> | isaretle son-yedek | yukle <dosya.zip>"); return 1; }
 var url = new Uri(Environment.GetEnvironmentVariable("DB_URL") ?? throw new InvalidOperationException("DB_URL yok"));
 var login = url.UserInfo.Split(':', 2);
 await using var db = new NpgsqlConnection(new NpgsqlConnectionStringBuilder
@@ -15,6 +16,12 @@ await using var db = new NpgsqlConnection(new NpgsqlConnectionStringBuilder
     CommandTimeout = 300,
 }.ConnectionString);
 await db.OpenAsync();
+if (command == "isaretle")
+{
+    await using var c = new NpgsqlCommand($"COMMENT ON DATABASE \"{db.Database.Replace("\"", "\"\"")}\" IS 'son-yedek {DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}'", db);
+    await c.ExecuteNonQueryAsync();
+    return 0;
+}
 // Tek bir ana ait görüntü: yedek sürerken eklenen kayıt yarım girmesin.
 await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
 
