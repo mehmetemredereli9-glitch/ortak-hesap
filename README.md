@@ -2,6 +2,12 @@
 
 Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması. Harcamaları girin; uygulama kimin ne ödediğini, payına ne düştüğünü ve kimin kime ne kadar ödemesi gerektiğini gösterir. Android ve iOS (Expo / React Native, TypeScript).
 
+**▶ Hemen deneyin: [ortak-hesap.onrender.com](https://ortak-hesap.onrender.com)** · "Demo olarak dene"ye basın, kayıt gerekmez.
+
+<p align="center">
+  <a href="https://ortak-hesap.onrender.com"><img src="docs/tanitim.gif" width="300" alt="Demo: kimin kime borçlu olduğu, harcama ekleme ve aylık istatistik"></a>
+</p>
+
 ## Özellikler
 
 - Kişi ekleme; harcamada geçen kişi silinemez.
