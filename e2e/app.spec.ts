@@ -67,7 +67,7 @@ test('internetsiz eklenip düzenlenen harcama bağlantı gelince son hâliyle ka
   await page.getByRole('button', { name: 'Düzenle' }).click();
   await page.getByLabel('Tutar (TL)').last().fill('150');
   await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
-  await expect(page.getByText(/^150,00\s₺$/).first()).toBeVisible();
+  await expect(page.getByText(/^150,00\s₺$/).filter({ visible: true }).first()).toBeVisible();
 
   await context.setOffline(false);
   await page.goto('/');
