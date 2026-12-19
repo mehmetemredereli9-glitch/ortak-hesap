@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -319,6 +320,13 @@ app.MapPost("/auth/register", async (RegisterReq r, AppDb db, HttpContext http) 
 
 string IpHash(Guid userId, HttpContext http) => LoginGuard.IpHash(signingKey.Key, userId, ClientIp.Key(http.Connection.RemoteIpAddress));
 
+static IResult TooManyTries(TimeSpan wait) =>
+    Error($"Çok fazla hatalı deneme. {Math.Ceiling(wait.TotalMinutes)} dakika sonra tekrar dene ya da şifreni sıfırla.", 429);
+
+// Kayıtlı olmayan e-postaya yapılan denemeler de kayıtlı olan gibi bekletilir: bekletmeden hesap varlığı anlaşılmasın.
+// shortcut: sayaç bellekte, sunucu yeniden başlayınca sıfırlanır; korunacak hesap olmadığı için yeter.
+var unknownTries = new MemoryCache(new MemoryCacheOptions { SizeLimit = 10_000 });
+
 app.MapPost("/auth/login", async (LoginReq r, AppDb db, ILogger<Program> log, HttpContext http) =>
 {
     var email = r.Email?.Trim().ToLowerInvariant() ?? "";
@@ -327,13 +335,18 @@ app.MapPost("/auth/login", async (LoginReq r, AppDb db, ILogger<Program> log, Ht
     var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
     if (user is null)
     {
+        var key = LoginGuard.IpHash(signingKey.Key, Guid.Empty, $"{email}|{ClientIp.Key(http.Connection.RemoteIpAddress)}");
+        var (now, tries) = (DateTime.UtcNow, unknownTries.Get(key) as (int Fails, DateTime Until)? ?? default);
+        if (tries.Until > now) return TooManyTries(tries.Until - now);
         // Kayıtlı olmayan e-postada da aynı süre harcanır: yanıt süresinden hesap varlığı anlaşılmasın.
         hasher.VerifyHashedPassword(dummyUser, dummyHash, password);
+        unknownTries.Set(key, (tries.Fails + 1, now + LoginGuard.Delay(tries.Fails + 1, LoginGuard.PerIp)),
+            new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(1) });
         return Error("E-posta veya şifre hatalı", 401);
     }
     var ip = IpHash(user.Id, http);
     if (await LoginGuard.Wait(db, user, ip) is { } wait)
-        return Error($"Çok fazla hatalı deneme. {Math.Ceiling(wait.TotalMinutes)} dakika sonra tekrar dene ya da şifreni sıfırla.", 429);
+        return TooManyTries(wait);
     var result = hasher.VerifyHashedPassword(user, user.PasswordHash, password);
     if (result == PasswordVerificationResult.Failed)
     {

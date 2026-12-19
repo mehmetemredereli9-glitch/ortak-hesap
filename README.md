@@ -10,7 +10,7 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 
 ## Özellikler
 
-- Kişi ekleme; harcamada geçen kişi silinemez.
+- Kişi ekleme (grupta en çok 50); harcamada geçen kişi silinemez. Kişinin gruptaki adı kişi ekranından düzeltilir; aynı adla katılan "Mehmet (2)" olur.
 - Harcama: açıklama, tutar, ödeyen, ödeme yöntemi (Kart / Nakit / Havale), kimler arasında eşit bölüneceği, fiş fotoğrafı (kamera veya galeri).
 - **Grup özeti:** her kişi için ödedi / payı / bakiye.
 - **Kişi detayı:** bakiyenin harcama harcama dökümü.
@@ -19,7 +19,7 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 - **Hesap ve gruplar (Faz 2a):** e-posta + şifreyle giriş, birden çok grup, davet koduyla katılma. Veriler kendi API'mizde (`api/`) durur; uygulama internet ister.
 - **Değişiklik geçmişi:** grupta kim neyi ne zaman ekledi veya sildi (grup, üye, kişi, harcama, ödeme, davet kodu). Silinen kaydın adı ve tutarı geçmişte kalır. Ana ekrandan "Değişiklik geçmişi".
 - **İnternetsiz çalışma:** son alınan grup verisi cihazda saklanır, internet yokken uygulama onunla açılır ve "📴 İnternet yok" der. İnternetsiz eklenen harcama ve ödeme cihazda kuyruğa girer, listede "⏳ gönderilmedi" görünür; bağlantı gelince sırayla gönderilir. Kimlik ve saat cihazda üretilir, sunucu aynı kaydı iki kez açmaz. İnternetsiz düzenleme ve silme de kuyruğa girer: liste hemen güncel hâli gösterir, bağlantı gelince sırayla gönderilir. Silinmiş bir kaydın silmesi sorun sayılmaz. İtiraz bağlantı ister. Çıkışta grup verisi cihazdan silinir; kuyruk kullanıcıya bağlıdır, aynı cihazda başka biri girerse öncekinin kayıtları onun adına gönderilmez.
-- **Grup ayarları:** ana ekranın altında grup adını değiştirme, dışa aktarma (Excel'de açılan CSV; web'de dosya iner, telefonda paylaşılır) ve gruptan ayrılma. Ayrılan kişinin harcamaları defterde kalır; davet koduyla dönerse eski kişisine bağlanır.
+- **Grup ayarları:** ana ekranın altında grup adını değiştirme, dışa aktarma (Excel'de açılan CSV; web'de dosya iner, telefonda paylaşılır) ve gruptan ayrılma. Ayrılan kişinin harcamaları defterde kalır; davet koduyla dönerse eski kişisine bağlanır. Son üye ayrılırken uyarılır ve grup kalıcı olarak silinir.
 - **Şifremi unuttum:** giriş ekranından e-posta yazılır, 30 dakika geçerli sıfırlama bağlantısı gider (`/reset?token=…`). Bağlantı tek kullanımlıktır, yeni şifre konunca açık oturumlar kapanır. E-postanın kayıtlı olup olmadığı yanıttan anlaşılmaz. Geliştirmede e-posta gönderilmez, bağlantı API çıktısına yazılır.
 - **Hesap güvenliği:** gruplar ekranında "Şifreyi değiştir" (mevcut şifre ister, diğer cihazlardaki oturumları kapatır) ve "Hesabı sil" (şifre ve onay ister; e-posta ve istenirse gruplardaki ad silinir, harcamalar diğer üyeler için kalır; başka üyesi olmayan grup bütünüyle silinir). "Açık cihazlar" listesinden istenen cihazın oturumu uzaktan kapatılır.
 - **Ortak cihaz:** web'de girişte "Bu ortak bir cihaz" seçilirse grup verisi yalnız sekmede durur, oturum tarayıcı kapanınca (en geç 12 saatte) biter. Normal cihazda da 7 gün kullanılmazsa yerel grup verisi silinir.
@@ -108,7 +108,7 @@ src/domain/settle.ts saf hesap mantığı: bölüşüm, bakiye, hesaplaşma (UI/
   groups.tsx         grup listesi, grup oluşturma, davet koduyla katılma
 src/api.ts           API istemcisi, token ve seçili grup
 src/storage(.web).ts oturum deposu: telefonda token expo-secure-store'da; web'de token httpOnly çerezde, burada yalnız giriş işareti
-src/receipt(.web).ts fişi yüklemeye hazırlar (web'de 1280 px JPEG'e küçültür)
+src/receipt(.web).ts fişi yüklemeye hazırlar (1280 px JPEG'e küçültür)
 api/OrtakHesap.Api   ASP.NET Core minimal API, EF Core (geliştirmede SQLite, yayında PostgreSQL), JWT
 api/OrtakHesap.Api.Tests  entegrasyon testleri
 src/useData.ts       ekran öne gelince seçili grubun verisini sunucudan çeken hook

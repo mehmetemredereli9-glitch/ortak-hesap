@@ -154,7 +154,7 @@ public class QuotaTests(SmallQuotaFactory f) : IClassFixture<SmallQuotaFactory>
         {
             var c = f.CreateClient();
             c.DefaultRequestHeaders.Add("X-Test-Ip", ip);
-            return (await c.PostAsJsonAsync("/auth/login", new { email = "yok@ornek.com", password = "Herhangi-1" })).StatusCode;
+            return (await c.PostAsJsonAsync("/auth/login", new { email = $"{Guid.NewGuid():N}@ornek.com", password = "Herhangi-1" })).StatusCode;
         }
         for (var i = 0; i < 20; i++) Assert.Equal(HttpStatusCode.Unauthorized, await Login($"2001:db8:1:1::{i + 1:x}")); // aynı /64
         Assert.Equal(HttpStatusCode.TooManyRequests, await Login("2001:db8:1:1:ffff::9"));
@@ -184,6 +184,16 @@ public class QuotaTests(SmallQuotaFactory f) : IClassFixture<SmallQuotaFactory>
         for (var ip = 10; ip < 15; ip++) for (var i = 0; i < 4; i++) Assert.Equal(HttpStatusCode.Unauthorized, await Login($"10.9.0.{ip}", "Yanlis-Sifre-9"));
         Assert.Equal(HttpStatusCode.TooManyRequests, await Login("10.9.0.99", "Guclu-Sifre-2026"));
         Assert.Equal(HttpStatusCode.OK, await Login("10.9.0.1", "Guclu-Sifre-2026"));
+    }
+
+    [Fact]
+    public async Task Unknown_email_waits_like_a_registered_one()
+    {
+        var c = f.CreateClient();
+        c.DefaultRequestHeaders.Add("X-Test-Ip", "10.9.1.1");
+        var body = new { email = $"{Guid.NewGuid():N}@ornek.com", password = "Yanlis-Sifre-9" };
+        for (var i = 0; i < 5; i++) Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/auth/login", body)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await c.PostAsJsonAsync("/auth/login", body)).StatusCode);
     }
 
     [Theory]
