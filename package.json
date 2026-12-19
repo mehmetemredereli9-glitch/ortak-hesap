@@ -26,6 +26,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "test": "node --test \"src/domain/*.test.ts\"",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 \"src/domain/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
     "e2e": "playwright test"

@@ -213,6 +213,106 @@ test('kuran ayrılınca yetki geçer; iki kayıtlı kişi birleşir', async ({ b
   await expect(zeynep.getByRole('button', { name: /Ayşe.*Ödedi/s })).toBeVisible();
 });
 
+// Kayıt olur; e-posta ve şifreyi de döner ki başka bir "cihazdan" girilebilsin.
+async function signUpWithPassword(browser: Browser) {
+  const page = await (await browser.newContext()).newPage();
+  const [email, password] = [`e2e-${crypto.randomUUID()}@ornek.com`, crypto.randomUUID()];
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Hesabım yok, kayıt ol' }).click();
+  await page.getByLabel('Adınız').fill('Ali');
+  await page.getByLabel('E-posta').fill(email);
+  await page.getByLabel('Şifre', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Kayıt ol', exact: true }).click();
+  await expect(page.getByText('Davet koduyla katıl')).toBeVisible();
+  return { page, email, password };
+}
+
+async function signIn(page: Page, email: string, password: string, shared = false) {
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/login');
+  await page.getByLabel('E-posta').fill(email);
+  await page.getByLabel('Şifre', { exact: true }).fill(password);
+  if (shared) await page.getByRole('checkbox', { name: 'Bu ortak bir cihaz' }).click();
+  await page.getByRole('button', { name: 'Giriş yap', exact: true }).click();
+  await expect(page.getByText('Davet koduyla katıl')).toBeVisible();
+}
+
+test('kaybolan cihaz listeden kapatılır, o cihaz girişe döner', async ({ browser }) => {
+  const { page, email, password } = await signUpWithPassword(browser);
+  const lost = await (await browser.newContext()).newPage();
+  await signIn(lost, email, password);
+  await page.getByRole('button', { name: 'Açık cihazlar' }).click();
+  await expect(page.getByText('(bu cihaz)')).toBeVisible();
+  await page.getByRole('button', { name: 'Çıkış yaptır' }).click();
+  await expect(page.getByRole('button', { name: 'Çıkış yaptır' })).toHaveCount(0);
+  await lost.reload();
+  await expect(lost.getByRole('button', { name: 'Giriş yap', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Davet koduyla katıl')).toBeVisible();
+});
+
+test('ortak cihazda iz kalmaz: veri yalnız sekmede durur, internetsiz kayıt kaybolmak yerine reddedilir', async ({ browser }) => {
+  const { page: own, email, password } = await signUpWithPassword(browser);
+  await createGroup(own, ['Bora']);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await signIn(page, email, password, true);
+  await page.getByRole('button', { name: 'E2E Ev' }).click();
+  await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
+  const kept = () => page.evaluate(() => [localStorage, sessionStorage].map((s) => Object.keys(s).filter((k) => k.startsWith('ortakhesap.cache.')).length));
+  await expect.poll(kept).toEqual([0, 1]);
+
+  await page.getByRole('button', { name: 'Harcama ekle' }).click();
+  await page.getByLabel('Tutar (TL)').fill('10');
+  await page.getByLabel('Açıklama').fill('İnternetsiz');
+  await context.setOffline(true);
+  const said = new Promise<string>((ok) => page.once('dialog', (d) => ok(d.message())));
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  expect(await said).toContain('Ortak cihazda kayıt saklanmaz');
+  await expect(page.getByLabel('Açıklama')).toHaveValue('İnternetsiz'); // yazılanlar ekranda durur
+  await context.setOffline(false);
+
+  await page.goto('/groups');
+  await page.getByRole('button', { name: 'Çıkış yap', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Giriş yap', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('ortakhesap.')))).toEqual([]);
+});
+
+test('7 gün kullanılmayan cihazdaki grup verisi silinir', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
+  const cached = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('ortakhesap.cache.')).length);
+  await expect.poll(cached).toBe(1);
+  await page.evaluate(() => localStorage.setItem('ortakhesap.seen', String(Date.now() - 8 * 86_400_000)));
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Giriş yap', exact: true })).toBeVisible();
+  expect(await cached()).toBe(0);
+});
+
+test('uzun liste parça parça çizilir, bakiye ve arama bütün kayıtlara bakar', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
+  // Demo hesabının bugüne eklediği 55 kayıt ilk parçayı doldurur; örnek kayıtlar sonraki parçada kalır.
+  await page.evaluate(async () => {
+    const id = localStorage.getItem('ortakhesap.group');
+    const { people } = await (await fetch(`/api/groups/${id}`)).json();
+    for (let i = 0; i < 55; i++)
+      await fetch(`/api/groups/${id}/expenses`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: `Kayıt ${i}`, amountCents: 100, payerId: people[0].id, participantIds: [people[0].id], kind: 'expense', method: 'cash', category: 'other' }) });
+  });
+  await page.reload();
+  await expect(page.getByText('77 adet')).toBeVisible(); // 22 örnek + 55
+  await expect(page.getByRole('button', { name: /Konser/ })).toHaveCount(0);
+  await page.getByLabel('Harcama ara').fill('konser');
+  await expect(page.getByRole('button', { name: /Konser/ })).toBeVisible();
+  await page.getByLabel('Harcama ara').fill('');
+  await page.getByRole('button', { name: /Daha eski harcamalar/ }).click();
+  await expect(page.getByRole('button', { name: /Konser/ })).toBeVisible();
+});
+
 test('gizlilik sayfası giriş yapmadan okunur', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Gizlilik' }).click();

@@ -21,7 +21,8 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 - **İnternetsiz çalışma:** son alınan grup verisi cihazda saklanır, internet yokken uygulama onunla açılır ve "📴 İnternet yok" der. İnternetsiz eklenen harcama ve ödeme cihazda kuyruğa girer, listede "⏳ gönderilmedi" görünür; bağlantı gelince sırayla gönderilir. Kimlik ve saat cihazda üretilir, sunucu aynı kaydı iki kez açmaz. İnternetsiz düzenleme ve silme de kuyruğa girer: liste hemen güncel hâli gösterir, bağlantı gelince sırayla gönderilir. Silinmiş bir kaydın silmesi sorun sayılmaz. İtiraz bağlantı ister. Çıkışta grup verisi cihazdan silinir; kuyruk kullanıcıya bağlıdır, aynı cihazda başka biri girerse öncekinin kayıtları onun adına gönderilmez.
 - **Grup ayarları:** ana ekranın altında grup adını değiştirme, dışa aktarma (Excel'de açılan CSV; web'de dosya iner, telefonda paylaşılır) ve gruptan ayrılma. Ayrılan kişinin harcamaları defterde kalır; davet koduyla dönerse eski kişisine bağlanır.
 - **Şifremi unuttum:** giriş ekranından e-posta yazılır, 30 dakika geçerli sıfırlama bağlantısı gider (`/reset?token=…`). Bağlantı tek kullanımlıktır, yeni şifre konunca açık oturumlar kapanır. E-postanın kayıtlı olup olmadığı yanıttan anlaşılmaz. Geliştirmede e-posta gönderilmez, bağlantı API çıktısına yazılır.
-- **Hesap güvenliği:** gruplar ekranında "Şifreyi değiştir" (mevcut şifre ister, diğer cihazlardaki oturumları kapatır) ve "Hesabı sil" (şifre ve onay ister; ad ve e-posta silinir, gruplardaki harcamalar diğer üyeler için kalır).
+- **Hesap güvenliği:** gruplar ekranında "Şifreyi değiştir" (mevcut şifre ister, diğer cihazlardaki oturumları kapatır) ve "Hesabı sil" (şifre ve onay ister; e-posta ve istenirse gruplardaki ad silinir, harcamalar diğer üyeler için kalır; başka üyesi olmayan grup bütünüyle silinir). "Açık cihazlar" listesinden istenen cihazın oturumu uzaktan kapatılır.
+- **Ortak cihaz:** web'de girişte "Bu ortak bir cihaz" seçilirse grup verisi yalnız sekmede durur, oturum tarayıcı kapanınca (en geç 12 saatte) biter. Normal cihazda da 7 gün kullanılmazsa yerel grup verisi silinir.
 - **Arama ve paylaşma:** ana ekranda harcama ya da kişi adıyla arama; hesaplaşma listesi "Paylaş" ile WhatsApp'a ya da telefonun paylaşım penceresine gider.
 - **Tutarla bölme:** harcama eklerken "Eşit" ya da "Tutarla" seçilir; tutarla bölmede her kişinin payı girilir, toplam tutmadan kaydedilmez.
 - **Düzenleme:** harcama detayında "✏️ Düzenle" ile ad, tutar, ödeyen, yöntem, kategori ve kişiler değiştirilir; tarih ve fiş korunur, eski ad ve tutar geçmişe yazılır.
@@ -73,7 +74,7 @@ Giriş ekranında **"Demo olarak dene"** düğmesi var: kayıt olmadan, örnek h
 
 ### Web (tarayıcıda)
 
-`npx expo start` çalışırken bilgisayarda `http://localhost:8081` adresinden açılır. Aynı Wi-Fi'daki bir telefonda bilgisayarın yerel IP adresiyle açılır (ör. `http://192.168.1.x:8081`). Web sürümünde giriş token'ı tarayıcının `localStorage`'ında, telefonda `expo-secure-store`'da durur.
+`npx expo start` çalışırken bilgisayarda `http://localhost:8081` adresinden açılır. Aynı Wi-Fi'daki bir telefonda bilgisayarın yerel IP adresiyle açılır (ör. `http://192.168.1.x:8081`). Web sürümünde giriş token'ı httpOnly çerezde, telefonda `expo-secure-store`'da durur.
 
 iPhone'da tarayıcıdan kamera (fiş çekme) yalnız `https` ile açılır; `http://192.168...` adresinde siyah ekran gelir. Geçici bir https linki için:
 
@@ -88,8 +89,9 @@ Link, komut çalıştığı sürece açıktır ve linki bilen herkes uygulamanı
 ## Test
 
 ```powershell
-npm test          # hesap mantığı (node:test)
+npm test          # hesap mantığı (node:test); kapsam: npm run test:coverage
 npm run typecheck # TypeScript
+npm run e2e       # tarayıcı testleri (Playwright; çalışan API + web gerekir)
 cd api; dotnet test # API entegrasyon testleri (xUnit + WebApplicationFactory)
 ```
 
@@ -122,14 +124,17 @@ Tasarım kararları:
 - **Yetki sunucuda:** `/groups/{id}` altındaki her uç nokta kullanıcının o grubun üyesi olduğunu kontrol eder, değilse 403. Ödeyen ve katılımcıların aynı grubun kişileri olduğu da sunucuda doğrulanır.
 - **Kişi ≠ kullanıcı:** grupta kayıtlı olmayan arkadaşlar isim olarak eklenebilir; gruba katılan kullanıcı için kendiliğinden bir kişi açılır. Grup üyesinin kişisi ve harcamada geçen kişi silinemez.
 - **Davet kodu** 10 haneli, rastgele (`RandomNumberGenerator`, ~50 bit), 7 gün geçerli. "Kodu yenile" eskisini hemen iptal eder.
+- **Harcamalar ay ay eşitlenir:** `GET /groups/{id}?byMonth=true` harcamaları değil her ayın kayıt sayısını ve içerik özetini verir; uygulama yalnız özeti değişen ayları `GET /groups/{id}/expenses?months=…` ile ister. Uzun geçmiş her değişiklikte baştan inmez, ama cihazda kayıtların hepsi bulunur: bakiye, istatistik, arama ve internetsiz kullanım eksik kayıtla hesap yapmaz. Ana ekran listeyi 50'şer çizer.
 - **Ekranlar 15 saniyede bir tazelenir:** başka üyenin eklediği harcama sayfa yenilenmeden görünür. Anlık güncelleme (realtime) Faz 3'te.
 
 ## Güvenlik
 
 - **Şifre:** ASP.NET `PasswordHasher` (PBKDF2, tuzlu). 8–128 karakter; yaygın şifreler, e-postanın kendisi ve çok az farklı karakterli şifreler reddedilir.
-- **Deneme yanılma:** giriş ve kayıt IP başına dakikada 10, davet koduyla katılma kullanıcı başına dakikada 10 istek. Aynı hesaba 5 hatalı şifre girilince hesap 15 dakika kilitlenir; bu sürede doğru şifre de reddedilir. Kayıtlı olmayan e-postada da şifre hash'i hesaplanır, yanıt süresinden hesabın varlığı anlaşılmaz.
+- **Deneme yanılma:** giriş ve kayıt IP başına dakikada 10, davet koduyla katılma kullanıcı başına dakikada 10 istek. Hatalı şifre hesabı değil, denemeyi yapan bağlantıyı bekletir (`LoginGuard.cs`): aynı hesaba aynı IP'den 5 hatadan sonra 1, 2, 4… en çok 15 dakika. E-postayı bilen biri hesabın sahibini dışarıda bırakamaz. Çok sayıda IP'den toplam 20 hata olursa hesap da bekletilir, ama sahibinin daha önce girdiği bağlantılar etkilenmez; şifre sıfırlamak beklemeyi kaldırır. Her hatalı giriş günlüğe yazılır, IP'nin kendisi değil anahtarlı özeti saklanır. Kayıtlı olmayan e-postada da şifre hash'i hesaplanır, yanıt süresinden hesabın varlığı anlaşılmaz.
 - **JWT:** HS256, imza anahtarı user-secrets'ta veya ortam değişkeninde (`Jwt__Key`, en az 32 bayt). Issuer, audience, süre (7 gün) ve algoritma doğrulanır.
-- **Oturum iptali:** `TokensValidAfter`; şifre değişince ve hesap silinince bu andan önce verilmiş token'lar her istekte reddedilir.
+- **Oturumlar:** her giriş `Sessions` tablosunda bir satırdır, token onun kimliğini (`sid`) taşır ve her istekte kontrol edilir. Çıkış satırı siler: kopyalanmış token işe yaramaz. `GET /me/sessions` açık cihazları listeler, `DELETE /me/sessions/{id}` birini, `DELETE /me/sessions` diğerlerinin hepsini kapatır.
+- **Çift ödeme:** aynı ödemenin iki kez yazılmasını engelleyen kontrol, veritabanı kilidi altında yapılır (`pg_advisory_xact_lock`); birden çok sunucu çalışsa da geçerlidir.
+- **Toplu oturum iptali:** `TokensValidAfter`; şifre değişince ve hesap silinince bu andan önce verilmiş token'lar her istekte reddedilir.
 - **Web oturumu:** token JavaScript'e verilmez; `oh_token` çerezinde (HttpOnly, SameSite=Strict, Path=/api, yayında Secure). XSS token'ı çalamaz, başka site çerezle istek atamaz. Çıkışta sunucu çerezi siler (`POST /auth/logout`).
 - **Yetki:** `/groups/{id}` altındaki her uç nokta üyeliği kontrol eder (403). Kişi ve harcama kimliklerinin o gruba ait olduğu ayrıca kontrol edilir.
 - **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; tür dosyanın ilk baytlarından belirlenir. İstek gövdesi 6 MB ile sınırlı. Toplam fiş alanı grup başına 50 MB, demo grubunda 5 MB, bütün uygulamada 250 MB (`Receipts__GroupBytes`, `Receipts__DemoBytes`, `Receipts__TotalBytes`).
@@ -169,9 +174,15 @@ powershell -ExecutionPolicy Bypass -File api/araclar/yedek.ps1
 
 Dosya `%USERPROFILE%\OrtakHesap-yedek` klasörüne yazılır, en yeni 30 yedek tutulur. Yedek alınamazsa Windows bildirimi çıkar ve klasörde `YEDEK-ALINAMADI.txt` oluşur. Yedek alıp geri yükleme her gönderimde CI'da denenir. Aynı görev Neon'da günlük bir kopya dalı (`yedek-YYYYAAGG`, en yeni 3'ü) açar: bilgisayar bozulursa Neon panelinden bu dala dönülür.
 
-Site ya da veritabanı çalışmazsa `.github/workflows/nabiz.yml` (3 saatte bir) başarısız olur ve GitHub depo sahibine e-posta atar. Aynı iş günde bir, son yedek 3 günden eskiyse de uyarır (`/api/health/backup`). Uyarının geldiğini denemek için: Actions > Nabız > Run workflow > Sahte arıza. Bunu yeni sürüm yayına çıktıktan sonra yapın: Render kırmızı işi olan sürümü yayına almaz. İçinde kullanıcı verisi vardır: paylaşmayın, depoya koymayın.
+Site ya da veritabanı çalışmazsa `.github/workflows/nabiz.yml` (3 saatte bir) başarısız olur ve GitHub depo sahibine e-posta atar. Aynı iş günde bir, son yedek 3 günden eskiyse de uyarır (`/api/health/backup`). Uyarının geldiğini denemek için: Actions > Nabız > Run workflow > Sahte arıza. Bunu yeni sürüm yayına çıktıktan sonra yapın: Render kırmızı işi olan sürümü yayına almaz. 
 
-Geri yükleme yalnız boş bir veritabanına yapılır: Neon'da yeni bir veritabanı açın, API'yi `ConnectionStrings__Postgres` ona bakarken bir kez çalıştırın (şemayı kurar), sonra `DB_URL` aynı adresken `dotnet run api/araclar/yedek.cs -- yukle <dosya.zip>`.
+Yedeklerin içinde kullanıcı verisi vardır; dosyalar AES-256-GCM ile şifrelidir (`.zip.sifreli`), şifresiz hâli diske yazılmaz. Anahtar ilk yedekte üretilir, yedeklerden ayrı durur (`%USERPROFILE%\.ortakhesap\yedek-anahtar.txt`) ve yalnız o Windows hesabıyla açılır. **Yedekleri başka bir yere kopyalıyorsanız ya da Windows'u yeniden kuracaksanız** anahtarı bir kez gösterip şifre yöneticinize kaydedin, yoksa o dosyalar açılamaz (Neon'daki kopyalar anahtar istemez):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File api/araclar/yedek.ps1 -AnahtariGoster
+```
+
+Geri yükleme yalnız boş bir veritabanına yapılır: Neon'da yeni bir veritabanı açın, API'yi `ConnectionStrings__Postgres` ona bakarken bir kez çalıştırın (şemayı kurar), sonra `DB_URL` aynı adresken `api/araclar/yedek.ps1 -Yukle <dosya.zip.sifreli>`. Başka bilgisayarda: `YEDEK_ANAHTAR` ortam değişkenine kaydettiğiniz anahtarı verip `dotnet run api/araclar/yedek.cs -- yukle <dosya>`.
 
 ### Telefon uygulaması (EAS)
 

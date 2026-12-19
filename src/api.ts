@@ -1,11 +1,11 @@
-import 'expo-sqlite/localStorage/install'; // telefonda da localStorage (SQLite üstünde); web'de tarayıcınınki
 import { useSyncExternalStore } from 'react';
 import { Platform, Share } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import type { Category, Expense, PaymentMethod, Person } from './domain/settle';
 import { onSendError, queueDelete, queueEdit, queueFix, queueReject } from './domain/queue';
-import { read, write } from './storage';
+import { keepCurrent, missing, type Hashes, type Month } from './domain/months';
+import { disk, isShared, read, setShared, write } from './storage';
 import { receiptBlob } from './receipt';
 
 // Web: API sayfanın kendi adresinde /api altında (geliştirmede metro.config.js aktarır).
@@ -17,6 +17,9 @@ const USER = 'ortakhesap.user';
 const DEMO = 'ortakhesap.demo';
 const RENEWED = 'ortakhesap.renewed';
 const INVITE = 'ortakhesap.invite';
+const SEEN = 'ortakhesap.seen'; // sunucudan son veri alınan an
+const LEAVING = 'ortakhesap.leaving'; // çıkış yapıldı ama sunucuya söylenemedi (internet yoktu)
+const IDLE_MS = 7 * 86_400_000; // oturumun ömrü kadar: oturum ölünce cihazdaki grup verisi de kalmasın
 // Web'de token JavaScript'e hiç verilmez: sunucu httpOnly çerez koyar, tarayıcı her API isteğinde kendisi gönderir.
 // session.token orada yalnız "giriş yapıldı" işaretidir. Telefonda gerçek token şifreli depoda durur.
 const WEB = Platform.OS === 'web';
@@ -26,7 +29,7 @@ const COOKIE = 'cookie';
 export type Member = Person & { userId: string | null; active?: boolean };
 export const hasLeft = (p: Member) => p.active === false;
 // ownerId: üye çıkarabilen kullanıcı. tag: verinin sürümü, değişmediyse sunucu listeyi yeniden göndermez.
-export type Data = { name: string; people: Member[]; expenses: Expense[]; ownerId?: string | null; tag?: string };
+export type Data = { name: string; people: Member[]; expenses: Expense[]; ownerId?: string | null; tag?: string; hashes?: Hashes };
 export type GroupInfo = { id: string; name: string };
 
 export const session = { token: read(TOKEN), groupId: read(GROUP) };
@@ -48,22 +51,55 @@ export function setGroup(id: string | null) {
   write(GROUP, id);
 }
 
-function setToken(auth: { token: string; userId: string } | null) {
+type Auth = { token: string; userId: string };
+
+function setToken(auth: Auth | null, shared = false) {
+  setShared(shared);
+  if (auth) localStorage.removeItem(LEAVING);
   session.token = auth && (WEB ? COOKIE : auth.token);
   write(TOKEN, session.token);
   write(USER, auth?.userId ?? null);
   write(DEMO, null);
   write(RENEWED, auth && String(Date.now()));
+  disk().setItem(SEEN, String(Date.now()));
   if (!auth) setGroup(null);
   watchers.forEach((f) => f());
 }
 
+// Grup verisi cihazda kalmasın. Gönderilmemiş kayıtlar silinmez, aynı kişi girince gönderilir.
+const clearCache = () => Object.keys(disk()).filter((k) => k.startsWith('ortakhesap.cache.')).forEach((k) => disk().removeItem(k));
+
+// Oturumu sunucuda da kapatır (web'de çerezi de siler). İnternet yoksa uygulama yeniden açılınca bir daha denenir.
+async function closeSession(token: string | null) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 15_000);
+  try {
+    const res = await fetch(BASE + '/auth/logout', { method: 'POST', signal: abort.signal, headers: token && !WEB ? { Authorization: `Bearer ${token}` } : {} });
+    if (res.ok) localStorage.removeItem(LEAVING);
+  } catch {
+    // LEAVING durur
+  } finally {
+    clearTimeout(timer);
+  }
+}
+// Yeni giriş bunu bekler: geç gelen çıkış cevabı yeni oturumun çerezini silmesin.
+let leaving: Promise<void> = Promise.resolve();
+
 export function logout() {
-  // Grup verisi cihazda kalmasın (ortak cihaz). Gönderilmemiş kayıtlar silinmez, aynı kişi girince gönderilir.
-  Object.keys(localStorage).filter((k) => k.startsWith('ortakhesap.cache.')).forEach((k) => localStorage.removeItem(k));
-  if (WEB) void fetch(BASE + '/auth/logout', { method: 'POST' }).catch(() => {}); // çerezi sunucu siler
+  const token = session.token;
+  clearCache();
   setToken(null);
+  if (WEB) localStorage.setItem(LEAVING, '1');
+  leaving = closeSession(token);
   router.replace('/login');
+}
+
+// 7 gündür sunucudan veri alınmadıysa oturum ölmüştür: cihazda unutulan grup verisi silinir, yeniden giriş istenir.
+const idle = () => Date.now() - Number(disk().getItem(SEEN) ?? Date.now()) > IDLE_MS;
+if (typeof localStorage !== 'undefined') {
+  if (!session.token || idle()) clearCache();
+  if (!disk().getItem(SEEN)) disk().setItem(SEEN, String(Date.now()));
+  if (WEB && !session.token && localStorage.getItem(LEAVING)) leaving = closeSession(null);
 }
 
 export class ApiError extends Error {
@@ -115,20 +151,23 @@ async function send<T>(path: string, method: string, body: unknown, signal: Abor
 
 const g = () => `/groups/${session.groupId}`;
 
-export async function register(email: string, password: string, name: string) {
-  setToken(await request<{ token: string; userId: string }>('/auth/register', 'POST', { email, password, name }));
+// shared: ortak cihaz (yalnız web). Oturum tarayıcı kapanınca, en geç 12 saatte biter; cihaza grup verisi yazılmaz.
+export async function register(email: string, password: string, name: string, shared = false) {
+  await leaving;
+  setToken(await request<Auth>('/auth/register', 'POST', { email, password, name, shared }), shared);
 }
 
-export async function login(email: string, password: string) {
-  setToken(await request<{ token: string; userId: string }>('/auth/login', 'POST', { email, password }));
+export async function login(email: string, password: string, shared = false) {
+  await leaving;
+  setToken(await request<Auth>('/auth/login', 'POST', { email, password, shared }), shared);
 }
 
 // Günde bir yeni token: uygulamayı kullanan kişi 7 günde bir yeniden giriş yapmasın. Olmazsa ertesi gün yine denenir.
 export async function renewSession() {
-  if (!session.token || isDemo() || Date.now() - Number(read(RENEWED) ?? 0) < 86_400_000) return;
+  if (!session.token || isDemo() || isShared() || Date.now() - Number(read(RENEWED) ?? 0) < 86_400_000) return;
   write(RENEWED, String(Date.now()));
   const user = myUserId();
-  const auth = await request<{ token: string; userId: string }>('/auth/renew', 'POST').catch(() => null);
+  const auth = await request<Auth>('/auth/renew', 'POST').catch(() => null);
   if (!auth) return;
   // Cevap beklenirken çıkış yapıldıysa sunucunun koyduğu yeni çerez cihazda kalmasın.
   if (!session.token || myUserId() !== user) return WEB ? logout() : undefined;
@@ -141,7 +180,8 @@ export const resetPassword = (token: string, password: string) => request<void>(
 
 // Sunucu ziyaretçiye özel, 24 saatlik bir demo hesabı açar.
 export async function demoLogin() {
-  setToken(await request<{ token: string; userId: string }>('/auth/demo', 'POST'));
+  await leaving;
+  setToken(await request<Auth>('/auth/demo', 'POST'));
   write(DEMO, '1');
 }
 
@@ -159,7 +199,8 @@ export const inviteCode = (renew = false) => request<{ code: string; expiresAt: 
 
 export type Activity = { id: string; kind: string; at: string; userId: string; actor: string; title: string | null; amountCents: number | null; detail: string | null };
 export const ACTIVITY_PAGE = 100; // sunucudaki sayfa boyutuyla aynı
-export const activity = (before?: string) => request<Activity[]>(`${g()}/activity${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+// last: eldeki en eski kayıt; ondan öncekiler gelir.
+export const activity = (last?: Activity) => request<Activity[]>(`${g()}/activity${last ? `?before=${encodeURIComponent(last.at)}&beforeId=${last.id}` : ''}`);
 
 type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
 
@@ -177,11 +218,20 @@ const OFFLINE = 'İnternet yok: değişiklik bu cihazda tutuldu, bağlantı geli
 const QUEUE = 'ortakhesap.queue';
 const cacheKey = (groupId: string) => `ortakhesap.cache.${groupId}`;
 
-const readQueue = (): Queued[] => JSON.parse(localStorage.getItem(QUEUE) ?? '[]');
-const saveQueue = (q: Queued[]) => localStorage.setItem(QUEUE, JSON.stringify(q));
+const readQueue = (): Queued[] => JSON.parse(disk().getItem(QUEUE) ?? '[]');
+const saveQueue = (q: Queued[]) => disk().setItem(QUEUE, JSON.stringify(q));
+// İnternet yokken değişikliği cihazda tutar. Ortak cihazda tutmaz: sekme kapanınca sessizce kaybolurdu, kullanıcıya söylenir.
+function keepForLater(next: () => Queued[]): string {
+  if (isShared()) throw new ApiError('İnternet yok. Ortak cihazda kayıt saklanmaz; bağlantı gelince yeniden dene.', 0);
+  saveQueue(next());
+  return OFFLINE;
+}
 // Kuyruk kullanıcıya bağlı: aynı cihazda başka biri giriş yaparsa öncekinin kayıtları onun adına gönderilmez.
 const mine = (q: Queued) => q.userId === myUserId();
 export const pendingCount = () => readQueue().filter(mine).length;
+// Giriş ekranı: kimse girmemişken cihazda bekleyen kayıtlar unutulmasın; sahibi girer ya da siler.
+export const waitingOnDevice = () => (session.token ? 0 : readQueue().length);
+export const discardWaiting = () => saveQueue([]);
 // Sunucunun kabul etmediği kayıtlar: kullanıcı düzeltene ya da vazgeçene kadar durur.
 export const rejected = () => readQueue().filter((q) => mine(q) && q.error);
 export const discardRejected = (id: string) => saveQueue(readQueue().filter((q) => !(mine(q) && q.error && q.body.id === id)));
@@ -251,16 +301,43 @@ async function sendQueue(): Promise<string[]> {
   return problems;
 }
 
+type Summary = Omit<Data, 'expenses' | 'hashes'> & { tag: string; months: Month[] };
+
+// Cihazdaki veriyi sunucununkiyle eşitler: yalnız değişen ayların harcamaları iner. null: hiç değişiklik yok.
+async function sync(groupId: string, saved: Data | null): Promise<Data | null> {
+  let expenses = saved?.hashes ? saved.expenses : []; // özetsiz veri eski sürümden kalmıştır
+  let hashes: Hashes = saved?.hashes ?? {};
+  for (let round = 1; ; round++) {
+    const since = round === 1 && saved?.hashes && saved.tag ? `&since=${encodeURIComponent(saved.tag)}` : '';
+    const d = await request<Summary | undefined>(`/groups/${groupId}?byMonth=true${since}`);
+    if (!d) return null;
+    expenses = keepCurrent(d.months, hashes, expenses);
+    let steady = true;
+    for (const part of missing(d.months, hashes)) {
+      const r = await request<{ tag: string; expenses: ExpenseDto[] }>(`/groups/${groupId}/expenses?months=${part.join(',')}`);
+      // receiptUri: fişin API yolu; görüntü receiptDataUrl ile token'lı çekilir.
+      expenses = [...expenses, ...r.expenses.map(({ hasReceipt, ...e }) => ({ ...e, receiptUri: hasReceipt ? `/groups/${groupId}/expenses/${e.id}/receipt` : null }))];
+      steady = steady && r.tag === d.tag;
+    }
+    hashes = Object.fromEntries(d.months.map((m) => [m.month, m.hash]));
+    // Parçalar inerken biri değişiklik yaptıysa liste iki ana ait olabilir: özetler yeniden sorulur. Çok yoğun grupta
+    // 3 turdan sonra eldeki gösterilir, tag saklanmaz; 15 saniye sonraki yoklama tamamlar.
+    if (steady || round === 3) return { name: d.name, people: d.people, expenses, ownerId: d.ownerId, tag: steady ? d.tag : undefined, hashes };
+  }
+}
+
 // offline: sunucuya ulaşılamadı, cihazdaki son veri gösteriliyor.
 export async function load(groupId: string): Promise<Data & { offline: boolean }> {
-  const saved: Data | null = JSON.parse(localStorage.getItem(cacheKey(groupId)) ?? 'null');
+  if (idle()) {
+    logout();
+    throw new ApiError('Uzun süredir kullanılmadı. Yeniden giriş yap.', 401);
+  }
+  const saved: Data | null = JSON.parse(disk().getItem(cacheKey(groupId)) ?? 'null');
   try {
-    const d = await request<(Omit<Data, 'expenses'> & { expenses: ExpenseDto[] }) | undefined>(`/groups/${groupId}${saved?.tag ? `?since=${encodeURIComponent(saved.tag)}` : ''}`);
-    if (!d) return { ...withPending(groupId, saved!), offline: false }; // son alınandan beri değişiklik yok
-    // receiptUri: fişin API yolu; görüntü receiptDataUrl ile token'lı çekilir.
-    const expenses = d.expenses.map(({ hasReceipt, ...e }) => ({ ...e, receiptUri: hasReceipt ? `/groups/${groupId}/expenses/${e.id}/receipt` : null }));
-    const data: Data = { name: d.name, people: d.people, expenses, ownerId: d.ownerId, tag: d.tag };
-    localStorage.setItem(cacheKey(groupId), JSON.stringify(data));
+    const data = await sync(groupId, saved);
+    if (session.token) disk().setItem(SEEN, String(Date.now()));
+    if (!data) return { ...withPending(groupId, saved!), offline: false }; // son alınandan beri değişiklik yok
+    if (session.token) disk().setItem(cacheKey(groupId), JSON.stringify(data)); // cevap beklenirken çıkış yapıldıysa yazma
     return { ...withPending(groupId, data), offline: false };
   } catch (err) {
     if ((err as ApiError).status !== 0 || !saved) throw err;
@@ -283,8 +360,7 @@ export async function addExpense(e: NewExpense, receiptTempUri: string | null): 
     await request(`/groups/${groupId}/expenses`, 'POST', body);
   } catch (err) {
     if ((err as ApiError).status !== 0) throw err;
-    saveQueue([...readQueue(), { userId: myUserId(), groupId, op: 'add', body, receipt: receiptTempUri }]);
-    return OFFLINE;
+    return keepForLater(() => [...readQueue(), { userId: myUserId(), groupId, op: 'add', body, receipt: receiptTempUri }]);
   }
   if (receiptTempUri) {
     try {
@@ -313,8 +389,7 @@ export async function deleteExpense(e: Expense): Promise<string | null> {
     return null;
   } catch (err) {
     if ((err as ApiError).status !== 0) throw err;
-    saveQueue(queueDelete(readQueue(), queued));
-    return OFFLINE;
+    return keepForLater(() => queueDelete(readQueue(), queued));
   }
 }
 
@@ -336,8 +411,7 @@ export async function updateExpense(id: string, e: NewExpense): Promise<string |
     return null;
   } catch (err) {
     if ((err as ApiError).status !== 0) throw err;
-    saveQueue(queueEdit(readQueue(), queued));
-    return OFFLINE;
+    return keepForLater(() => queueEdit(readQueue(), queued));
   }
 }
 
@@ -362,14 +436,19 @@ export async function receiptDataUrl(path: string): Promise<string> {
 
 // Diğer cihazlardaki oturumlar kapanır; bu cihaz yeni token (web'de yeni çerez) alır.
 export async function changePassword(current: string, next: string) {
-  setToken(await request<{ token: string; userId: string }>('/me/password', 'POST', { current, new: next }));
+  setToken(await request<Auth>('/me/password', 'POST', { current, new: next }), isShared());
 }
 
 export const changeEmail = (email: string, password: string) => request<void>('/me/email', 'POST', { email, password });
 
-// Hesap kalıcı olarak silinir; bu kullanıcının gönderilmemiş kayıtları da cihazdan atılır.
-export async function deleteAccount(password: string) {
-  await request('/me/delete', 'POST', { password });
+// Açık oturumlar: istenen cihaz uzaktan kapatılır. id verilmezse bu cihaz dışındakilerin hepsi.
+export type DeviceSession = { id: string; device: string; shared: boolean; current: boolean; lastSeenAt: string; createdAt: string };
+export const sessions = () => request<DeviceSession[]>('/me/sessions');
+export const endSession = (id?: string) => request<void>(`/me/sessions${id ? `/${id}` : ''}`, 'DELETE');
+
+// Hesap kalıcı olarak silinir; bu kullanıcının gönderilmemiş kayıtları da cihazdan atılır. removeName: gruplardaki adı da gider.
+export async function deleteAccount(password: string, removeName: boolean) {
+  await request('/me/delete', 'POST', { password, removeName });
   saveQueue(readQueue().filter((q) => !mine(q)));
   logout();
 }
@@ -382,7 +461,7 @@ export async function leaveGroup() {
 }
 // Artık üyesi olunmayan grubun verisi cihazda kalmasın.
 export function forgetGroup(groupId: string) {
-  localStorage.removeItem(cacheKey(groupId));
+  disk().removeItem(cacheKey(groupId));
   if (session.groupId === groupId) setGroup(null);
 }
 

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { changeEmail, changePassword, createGroup, deleteAccount, groups as fetchGroups, isDemo, joinGroup, joinPeople, logout, me, pendingCount, saveInvite, savedInvite, session, setGroup, type GroupInfo } from '../src/api';
+import { changeEmail, changePassword, createGroup, deleteAccount, endSession, sessions, type DeviceSession, groups as fetchGroups, isDemo, joinGroup, joinPeople, logout, me, pendingCount, saveInvite, savedInvite, session, setGroup, type GroupInfo } from '../src/api';
 import type { Person } from '../src/domain/settle';
-import { Avatar, Button, colors, confirm, notify, s } from '../src/ui';
+import { Avatar, Button, Check, colors, confirm, dayLabel, notify, s, timeOf } from '../src/ui';
 
 export default function Groups() {
   const [list, setList] = useState<GroupInfo[]>([]);
@@ -113,13 +113,38 @@ export default function Groups() {
   );
 }
 
-// Şifre değiştirme ve hesap silme; ikisi de mevcut şifreyi ister.
+// Hesabın açık olduğu cihazlar. Kaybolan telefon ya da açık unutulan bilgisayar buradan kapatılır.
+function Devices() {
+  const [list, setList] = useState<DeviceSession[] | null>(null);
+  const reload = useCallback(() => { sessions().then(setList).catch((e: Error) => notify('Cihazlar alınamadı', e.message)); }, []);
+  useEffect(reload, [reload]);
+  const end = (id?: string) => endSession(id).catch((e: Error) => notify('Çıkış yaptırılamadı', e.message)).then(reload);
+  return (
+    <View style={st.form}>
+      {list === null && <Text style={s.muted}>Yükleniyor…</Text>}
+      {list?.map((d) => (
+        <View key={d.id} style={[s.row, { gap: 10 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.trTitle}>{d.current ? `${d.device} (bu cihaz)` : d.device}</Text>
+            <Text style={s.trSub}>{`Son kullanım: ${dayLabel(d.lastSeenAt)} ${timeOf(d.lastSeenAt)}${d.shared ? ' · ortak cihaz' : ''}`}</Text>
+          </View>
+          {!d.current && <Button small secondary title="Çıkış yaptır" onPress={() => end(d.id)} />}
+        </View>
+      ))}
+      {(list?.length ?? 0) > 2 && <Button small danger title="Diğer bütün cihazlardan çık" onPress={() => end()} />}
+    </View>
+  );
+}
+
+// Şifre, e-posta, açık cihazlar ve hesap silme. Cihazlar dışında hepsi mevcut şifreyi ister.
+type Mode = 'password' | 'email' | 'devices' | 'delete';
 function AccountSecurity({ onEmail }: { onEmail: (email: string) => void }) {
-  const [mode, setMode] = useState<'password' | 'email' | 'delete' | null>(null);
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [removeName, setRemoveName] = useState(true);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [busy, setBusy] = useState(false);
-  const toggle = (m: 'password' | 'email' | 'delete') => {
+  const toggle = (m: Mode) => {
     setMode(mode === m ? null : m);
     setCurrent('');
     setNext('');
@@ -153,10 +178,10 @@ function AccountSecurity({ onEmail }: { onEmail: (email: string) => void }) {
   };
 
   const remove = () =>
-    confirm('Hesap silinsin mi?', 'Hesabın ve e-postan silinir, geri getirilemez. Gruplardaki kişi adın ve harcamalar diğer üyeler için kalır.', 'Hesabı sil', async () => {
+    confirm('Hesap silinsin mi?', `Hesabın ve e-postan silinir, geri getirilemez. ${removeName ? 'Gruplarda adının yerine "Silinen üye" yazılır' : 'Gruplardaki adın kalır'}; harcamalar diğer üyeler için kalır. Senden başka üyesi olmayan gruplar bütünüyle silinir.`, 'Hesabı sil', async () => {
       setBusy(true);
       try {
-        await deleteAccount(current);
+        await deleteAccount(current, removeName);
       } catch (e) {
         setBusy(false);
         notify('Hesap silinemedi', (e as Error).message);
@@ -189,6 +214,11 @@ function AccountSecurity({ onEmail }: { onEmail: (email: string) => void }) {
             <Button title={busy ? 'Kaydediliyor…' : 'E-postayı değiştir'} onPress={saveEmail} disabled={busy || !current || !next.trim()} />
           </View>
         )}
+        <Pressable style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={() => toggle('devices')} accessibilityRole="button">
+          <Text style={[s.trTitle, { flex: 1 }]}>📱 Açık cihazlar</Text>
+          <Text style={st.chevron}>{mode === 'devices' ? '⌄' : '›'}</Text>
+        </Pressable>
+        {mode === 'devices' && <Devices />}
         <Pressable style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={() => toggle('delete')} accessibilityRole="button">
           <Text style={[s.trTitle, { flex: 1, color: colors.minus }]}>🗑️ Hesabı sil</Text>
           <Text style={st.chevron}>{mode === 'delete' ? '⌄' : '›'}</Text>
@@ -197,6 +227,7 @@ function AccountSecurity({ onEmail }: { onEmail: (email: string) => void }) {
           <View style={st.form}>
             <Text style={s.trSub}>Onaylamak için şifreni yaz. Bu işlem geri alınamaz.</Text>
             <TextInput style={s.input} placeholder="Şifre" accessibilityLabel="Şifre" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
+            <Check label="Gruplardaki adımı da sil" checked={removeName} onChange={setRemoveName} />
             <Button title="Hesabı kalıcı olarak sil" danger onPress={remove} disabled={busy || !current} />
           </View>
         )}

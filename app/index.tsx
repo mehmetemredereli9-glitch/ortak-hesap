@@ -14,7 +14,8 @@ export default function Home() {
   return <GroupHome />;
 }
 
-// shortcut: ScrollView tüm listeyi çizer; yüzlerce harcamada FlatList'e geçilecek.
+const PAGE = 50; // harcama listesi parça parça çizilir; hesaplar ve arama her zaman bütün kayıtlara bakar
+
 function GroupHome() {
   const [{ name: groupName, people, expenses }, reload, offline] = useData();
   const failed = rejected();
@@ -23,6 +24,7 @@ function GroupHome() {
   const [code, setCode] = useState<string | null>(null);
   const [raw, setRaw] = useState('');
   const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(PAGE);
   // Grubun adı boş olamaz: boşsa veri henüz gelmedi. "0,00 ₺" göstermek hesap silinmiş sanılmasına yol açar.
   if (!groupName) return <Loading onRetry={reload} />;
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '?';
@@ -77,13 +79,16 @@ function GroupHome() {
   // Arama: açıklama, ödeyen ya da katılan kişi adında geçenler (Türkçe büyük-küçük harf duyarsız).
   const q = query.trim().toLocaleLowerCase('tr');
   const shown = q ? expenses.filter((e) => [e.title, nameOf(e.payerId), ...e.participantIds.map(nameOf)].some((t) => t.toLocaleLowerCase('tr').includes(q))) : expenses;
-  const days: { label: string; total: number; items: typeof expenses }[] = [];
+  const allDays: { label: string; total: number; items: typeof expenses }[] = [];
   for (const e of shown) {
     const label = dayLabel(e.date);
-    if (days.at(-1)?.label !== label) days.push({ label, total: 0, items: [] });
-    days.at(-1)!.items.push(e);
-    if (e.kind === 'expense') days.at(-1)!.total += e.amountCents;
+    if (allDays.at(-1)?.label !== label) allDays.push({ label, total: 0, items: [] });
+    allDays.at(-1)!.items.push(e);
+    if (e.kind === 'expense') allDays.at(-1)!.total += e.amountCents;
   }
+  // Gün bölünmez: başlıktaki toplam, altındaki satırlarla tutsun.
+  let drawn = 0;
+  const days = allDays.filter((d) => (drawn < limit ? (drawn += d.items.length, true) : false));
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"
@@ -256,6 +261,7 @@ function GroupHome() {
           </View>
         </View>
       ))}
+      {days.length < allDays.length && <Button secondary title={`Daha eski harcamalar (${shown.length - drawn})`} onPress={() => setLimit(drawn + PAGE)} />}
       {days.length === 0 && people.length > 0 && (
         <View style={[s.card, { alignItems: 'center', paddingVertical: 28, gap: 6 }]}>
           <Text style={{ fontSize: 32 }}>🧾</Text>

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { demoLogin, forgotPassword, groups, login, register, setGroup } from '../src/api';
-import { Button, colors, notify, s } from '../src/ui';
+import { demoLogin, discardWaiting, forgotPassword, groups, login, register, setGroup, waitingOnDevice } from '../src/api';
+import { Button, Check, colors, confirm, notify, s } from '../src/ui';
 
 export default function Login() {
   const [isRegister, setIsRegister] = useState(false);
@@ -11,6 +11,8 @@ export default function Login() {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
+  const [shared, setShared] = useState(false);
+  const [waiting, setWaiting] = useState(waitingOnDevice);
 
   // Kayıtlı olsun olmasın aynı mesaj: sunucu da e-postanın kayıtlı olup olmadığını söylemez.
   const sendReset = async () => {
@@ -29,8 +31,8 @@ export default function Login() {
     if (isRegister && password.length < 8) return notify('Şifre en az 8 karakter olmalı');
     setBusy(true);
     try {
-      if (isRegister) await register(email, password, name);
-      else await login(email, password);
+      if (isRegister) await register(email, password, name, shared);
+      else await login(email, password, shared);
       router.replace('/groups');
     } catch (e) {
       notify(isRegister ? 'Kayıt olunamadı' : 'Giriş yapılamadı', (e as Error).message);
@@ -59,6 +61,14 @@ export default function Login() {
         <Text style={st.appName}>Ortak Hesap</Text>
         <Text style={[s.muted, { textAlign: 'center' }]}>Ev arkadaşları ve gruplar için ortak harcama takibi</Text>
       </View>
+
+      {waiting > 0 && (
+        <View style={[s.card, { gap: 8 }]}>
+          <Text style={s.trTitle}>{`⏳ Bu cihazda gönderilmemiş ${waiting} kayıt var`}</Text>
+          <Text style={s.trSub}>İnternetsiz eklenmişti; ekleyen kişi giriş yapınca kendiliğinden gönderilir.</Text>
+          <Button small secondary title="Bu kayıtları sil" onPress={() => confirm('Kayıtlar silinsin mi?', 'Sunucuya hiç gönderilmediler; silinirse geri gelmezler.', 'Sil', () => { discardWaiting(); setWaiting(0); }, true)} />
+        </View>
+      )}
 
       {!forgot && (
         <View style={[s.card, { gap: 8 }]}>
@@ -93,6 +103,12 @@ export default function Login() {
         <Text style={s.label}>Şifre</Text>
         <TextInput style={s.input} placeholder="En az 8 karakter" accessibilityLabel="Şifre" value={password} onChangeText={setPassword} secureTextEntry
           autoComplete={isRegister ? 'new-password' : 'current-password'} onSubmitEditing={submit} />
+        {Platform.OS === 'web' && (
+          <>
+            <Check label="Bu ortak bir cihaz" checked={shared} onChange={setShared} />
+            {shared && <Text style={[s.trSub, { marginTop: 0 }]}>Sekmeyi kapatınca bilgiler bu cihazdan silinir, oturum en geç 12 saatte biter. İnternetsiz kayıt yapılamaz.</Text>}
+          </>
+        )}
         <View style={{ marginTop: 6 }}>
           <Button title={busy ? 'Bekleyin…' : isRegister ? 'Kayıt ol' : 'Giriş yap'} onPress={submit}
             disabled={busy || !email.trim() || !password || (isRegister && !name.trim())} />

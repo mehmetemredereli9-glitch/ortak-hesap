@@ -9,7 +9,8 @@ const sections: [string, string[]][] = [
   ['Hangi bilgiler saklanır?', [
     'Hesap: adın, e-posta adresin ve şifrenin geri çevrilemeyen özeti. Şifrenin kendisi saklanmaz.',
     'Gruplar: grup ve kişi adları, harcamalar, ödemeler, itiraz notları, eklediğin fiş fotoğrafları ve değişiklik geçmişi.',
-    'Güvenlik: deneme yanılma saldırılarını durdurmak için IP adresin kısa süre bellekte tutulur. Hesap kilitlenirse IP adresi sunucu kayıtlarına yazılır.',
+    'Güvenlik: deneme yanılma saldırılarını durdurmak için IP adresin kısa süre bellekte tutulur. Giriş yaptığın ve hatalı şifre girilen bağlantıların IP adresi değil, geri çevrilemeyen özeti saklanır: hatalı denemelerinki en çok 1 gün sonraki girişine, giriş yaptıklarınınki 90 gün sonraki girişine kadar.',
+    'Açık cihazlar: hesabının açık olduğu her cihaz için tarayıcı ve sistem adı (ör. "Chrome · Windows"), giriş ve son kullanım zamanı. Bunları yalnız sen görürsün, istediğin cihazdan çıkış yaptırabilirsin.',
     'Kart ya da banka bilgisi istenmez ve saklanmaz. "Kart" ve "Havale" yalnız bir etikettir.',
   ]],
   ['Ne için kullanılır?', [
@@ -18,17 +19,19 @@ const sections: [string, string[]][] = [
   ['Kim görür?', [
     'Grubundaki üyeler adını ve gruba yazılan her şeyi görür. E-posta adresini görmezler.',
     'Bilgilerinden siteyi bireysel olarak işleten kişi sorumludur (KVKK\'daki adıyla veri sorumlusu); adresi bu sayfanın sonunda. Bakım ve yedek için veritabanına erişebilir.',
-    'Yedekler bu kişinin kendi bilgisayarında ve Neon\'da durur. Bilgisayardaki dosyalar ayrıca şifrelenmez; içlerinde adlar, e-postalar, harcamalar ve fişler vardır.',
+    'Yedekler bu kişinin kendi bilgisayarında ve Neon\'da durur. İçlerinde adlar, e-postalar, harcamalar ve fişler vardır. Bilgisayardaki dosyalar şifrelidir, anahtarı yedeklerle aynı klasörde durmaz.',
     'Altyapı hizmetleri: Render (sunucu, Almanya), Neon (veritabanı) ve Brevo (yalnız şifre sıfırlama e-postası). Bu yüzden bilgilerin yurt dışında işlenir.',
   ]],
   ['Telefonunda ne saklanır?', [
-    'Oturum için bir çerez (uygulamayı son kullandığın günden sonra 7 gün) ve internet yokken de açılması için grubunun son hali. Çıkış yapınca ikisi de silinir; internet yokken çıkarsan çerez tarayıcıda 7 güne kadar kalabilir.',
+    'Oturum için bir çerez (uygulamayı son kullandığın günden sonra 7 gün) ve internet yokken de açılması için grubunun son hali. Çıkış yapınca ikisi de silinir ve oturum sunucuda da kapanır; internet yokken çıkarsan bu, site bağlantı varken yeniden açılınca yapılır. 7 gün kullanılmayan cihazda grup verisi, uygulama bir daha açıldığında silinir.',
+    'Bu bilgiler tarayıcıda ayrıca şifrelenmez: cihazı kullanan başka biri görebilir. Başkalarıyla paylaştığın bilgisayarda girişte "Bu ortak bir cihaz"ı seç; bilgiler yalnız o sekmede durur, sekme kapanınca silinir, oturum en geç 12 saatte biter.',
     'Sitenin kendi dosyaları da internetsiz açılabilsin diye tarayıcıda durur; bunlarda kişisel bilgi yoktur.',
-    'İnternetsiz eklediğin ve henüz gönderilmemiş kayıtlar çıkışta silinmez, aynı hesapla girince gönderilir. Hesabını silersen onlar da silinir.',
+    'İnternetsiz eklediğin ve henüz gönderilmemiş kayıtlar çıkışta silinmez, aynı hesapla girince gönderilir; giriş ekranından da silebilirsin. Hesabını silersen onlar da silinir.',
   ]],
   ['Ne zaman silinir?', [
     'Hesabını "Gruplar" ekranından silebilirsin. Adın, e-postan ve şifren hesaptan hemen silinir.',
-    'Gruptaki kişi adın, harcamalar, fişler ve geçmiş silinmez; diğer üyelerin hesabı bozulmasın diye kalır. Grupta başka üye kalmasa da bu kayıtlar kendiliğinden silinmez, silinmesini aşağıdaki adresten isteyebilirsin.',
+    'Silerken "Gruplardaki adımı da sil" seçiliyse (baştan seçilidir) gruplarda ve değişiklik geçmişinde adının yerine "Silinen üye" yazılır. Seçimi kaldırırsan adın, kimin kime borçlu olduğu anlaşılsın diye gruplarda kalır.',
+    'Harcamalar, fişler ve geçmiş diğer üyelerin hesabı bozulmasın diye kalır. Harcama açıklamasına ya da itiraz notuna elle yazılmış adlar değişmez. Senden başka üyesi olmayan gruplar bütün kayıtları ve fişleriyle hemen silinir.',
     'Silinen bilgiler günlük yedeklerde bir süre daha durur: bilgisayarda en yeni 30, Neon\'da en yeni 3 yedek tutulur.',
     'Demo hesapları 24 saatten sonra, yeni bir demo açıldığında silinir.',
   ]],

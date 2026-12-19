@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using OrtakHesap.Api;
@@ -20,8 +21,6 @@ var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
 
 const int ActivityPage = 100;
 const string Issuer = "ortakhesap-api", Audience = "ortakhesap-app", AuthCookie = "oh_token";
-const int MaxFailedLogins = 5;
-var lockout = TimeSpan.FromMinutes(15);
 
 // Yayında ConnectionStrings__Postgres verilir (PostgreSQL); verilmezse geliştirmedeki gibi SQLite dosyası.
 var pg = builder.Configuration.GetConnectionString("Postgres");
@@ -48,10 +47,15 @@ builder.Services.AddAuthentication().AddJwtBearer(o =>
         // ValidFrom (nbf) token'ın verildiği saniye; TokensValidAfter da saniyeye yuvarlanır, yeni token geçerli kalır.
         OnTokenValidated = async c =>
         {
-            var uid = Guid.Parse(c.Principal!.FindFirstValue("sub")!);
-            var u = await c.HttpContext.RequestServices.GetRequiredService<AppDb>().Users
-                .Where(x => x.Id == uid).Select(x => new { x.TokensValidAfter }).FirstOrDefaultAsync();
-            if (u is null || (u.TokensValidAfter is { } after && c.SecurityToken.ValidFrom < after)) c.Fail("Oturum kapatılmış");
+            // Oturum (sid) silinmişse de reddet: çıkış yapılan ya da listeden kapatılan cihaz içeride kalmasın.
+            var db = c.HttpContext.RequestServices.GetRequiredService<AppDb>();
+            if (!Guid.TryParse(c.Principal!.FindFirstValue("sub"), out var uid) || !Guid.TryParse(c.Principal!.FindFirstValue("sid"), out var sid)) { c.Fail("Oturum yok"); return; }
+            var s = await db.Sessions.Where(x => x.Id == sid && x.UserId == uid)
+                .Join(db.Users, x => x.UserId, x => x.Id, (x, usr) => new { usr.TokensValidAfter, x.LastSeenAt }).FirstOrDefaultAsync();
+            if (s is null || (s.TokensValidAfter is { } after && c.SecurityToken.ValidFrom < after)) { c.Fail("Oturum kapatılmış"); return; }
+            var now = DateTime.UtcNow;
+            if (s.LastSeenAt < now.AddHours(-1)) // her istekte yazma
+                await db.Sessions.Where(x => x.Id == sid).ExecuteUpdateAsync(x => x.SetProperty(y => y.LastSeenAt, now));
         },
     };
 });
@@ -182,36 +186,66 @@ string[] kinds = ["expense", "settlement"], methods = ["card", "cash", "transfer
     categories = ["market", "food", "bills", "rent", "transport", "fun", "other"],
     imageTypes = ["image/jpeg", "image/png", "image/webp", "image/heic"];
 const int MaxReceiptBytes = 5 * 1024 * 1024;
+const string RemovedName = "Silinen üye";
 const long MaxAmountCents = 100_000_000_000; // 1 milyar ₺; JS'in güvenli tam sayı sınırının çok altında
 
 static IResult Error(string message, int status = 400) => Results.Json(new { error = message }, statusCode: status);
 static Guid UserId(ClaimsPrincipal u) => Guid.Parse(u.FindFirstValue("sub")!);
+static Guid SessionId(ClaimsPrincipal u) => Guid.Parse(u.FindFirstValue("sid")!);
 
-string Token(User u) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+// Aynı anahtarla gelen işler sırayla yapılır; kilit veritabanında olduğu için birden çok sunucuda da geçerlidir ve işlem
+// bitince kendiliğinden bırakılır. SQLite'ta (geliştirme) yazma işlemi zaten bütün veritabanını kilitler (BEGIN IMMEDIATE).
+static async Task<IDbContextTransaction> OneAtATime(AppDb db, string key)
 {
-    Claims = new Dictionary<string, object> { ["sub"] = u.Id.ToString() },
+    var tx = await db.Database.BeginTransactionAsync();
+    if (db.Database.IsNpgsql()) await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))");
+    return tx;
+}
+
+string Token(Session s) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+{
+    Claims = new Dictionary<string, object> { ["sub"] = s.UserId.ToString(), ["sid"] = s.Id.ToString() },
     Issuer = Issuer, Audience = Audience,
-    Expires = DateTime.UtcNow.AddDays(7),
+    Expires = s.ExpiresAt,
     SigningCredentials = new(signingKey, SecurityAlgorithms.HmacSha256),
 });
 
+// Yeni cihaz oturumu açar. Süresi geçmiş oturumlar listede birikmesin.
+async Task<IResult> SignIn(HttpContext http, AppDb db, User u, bool shared = false)
+{
+    var now = DateTime.UtcNow;
+    await db.Sessions.Where(s => s.UserId == u.Id && s.ExpiresAt < now).ExecuteDeleteAsync();
+    var session = new Session { UserId = u.Id, Shared = shared, Device = Session.DeviceName(http.Request.Headers.UserAgent.ToString()) };
+    session.ExpiresAt = now + session.Lifetime;
+    db.Sessions.Add(session);
+    await db.SaveChangesAsync();
+    return SendToken(http, session);
+}
+
 // Giriş: token gövdede (telefon uygulaması saklar) ve httpOnly çerezde (web; JavaScript okuyamaz, XSS'te çalınamaz).
 // SameSite=Strict: başka siteden gelen istekte çerez gitmez, CSRF olmaz. Path=/api: yalnız API isteklerine gider.
-IResult SignIn(HttpContext http, User u)
+// Ortak cihazda çerezin süresi yoktur: tarayıcı kapanınca silinir.
+IResult SendToken(HttpContext http, Session session)
 {
-    var token = Token(u);
+    var token = Token(session);
     http.Response.Cookies.Append(AuthCookie, token, new CookieOptions
     {
-        HttpOnly = true, SameSite = SameSiteMode.Strict, Path = "/api", MaxAge = TimeSpan.FromDays(7),
+        HttpOnly = true, SameSite = SameSiteMode.Strict, Path = "/api", MaxAge = session.Shared ? null : session.Lifetime,
         Secure = http.Request.IsHttps || !app.Environment.IsDevelopment(),
     });
-    return Results.Ok(new { token, userId = u.Id });
+    return Results.Ok(new { token, userId = session.UserId });
 }
 
 // ---- Hesap ----
 
-app.MapPost("/auth/logout", (HttpContext http) =>
+// Oturum sunucuda da kapanır: kopyalanmış bir token çıkıştan sonra işe yaramaz.
+app.MapPost("/auth/logout", async (HttpContext http, AppDb db) =>
 {
+    if (http.User.FindFirstValue("sid") is not null)
+    {
+        var sid = SessionId(http.User);
+        await db.Sessions.Where(s => s.Id == sid).ExecuteDeleteAsync();
+    }
     http.Response.Cookies.Delete(AuthCookie, new CookieOptions { Path = "/api" });
     return Results.NoContent();
 });
@@ -243,8 +277,11 @@ app.MapPost("/auth/register", async (RegisterReq r, AppDb db, HttpContext http) 
     user.PasswordHash = hasher.HashPassword(user, r.Password!);
     db.Users.Add(user);
     await db.SaveChangesAsync();
-    return SignIn(http, user);
+    await LoginGuard.Succeeded(db, user.Id, IpHash(user.Id, http));
+    return await SignIn(http, db, user, r.Shared);
 }).RequireRateLimiting("auth");
+
+string IpHash(Guid userId, HttpContext http) => LoginGuard.IpHash(signingKey.Key, userId, ClientIp.Key(http.Connection.RemoteIpAddress));
 
 app.MapPost("/auth/login", async (LoginReq r, AppDb db, ILogger<Program> log, HttpContext http) =>
 {
@@ -258,18 +295,13 @@ app.MapPost("/auth/login", async (LoginReq r, AppDb db, ILogger<Program> log, Ht
         hasher.VerifyHashedPassword(dummyUser, dummyHash, password);
         return Error("E-posta veya şifre hatalı", 401);
     }
-    if (user.LockedUntil > DateTime.UtcNow) return Error("Çok fazla hatalı deneme. Hesap 15 dakika kilitli.", 429);
+    var ip = IpHash(user.Id, http);
+    if (await LoginGuard.Wait(db, user, ip) is { } wait)
+        return Error($"Çok fazla hatalı deneme. {Math.Ceiling(wait.TotalMinutes)} dakika sonra tekrar dene ya da şifreni sıfırla.", 429);
     var result = hasher.VerifyHashedPassword(user, user.PasswordHash, password);
     if (result == PasswordVerificationResult.Failed)
     {
-        user.FailedLogins++;
-        if (user.FailedLogins >= MaxFailedLogins)
-        {
-            user.LockedUntil = DateTime.UtcNow + lockout;
-            user.FailedLogins = 0;
-            log.LogWarning("Hesap kilitlendi: {UserId}, IP {Ip}", user.Id, http.Connection.RemoteIpAddress);
-        }
-        await db.SaveChangesAsync();
+        await LoginGuard.Failed(db, user, ip, log);
         return Error("E-posta veya şifre hatalı", 401);
     }
     // Hasher eski bir algoritma sürümü bildirirse şifre güncel ayarla yeniden saklanır.
@@ -277,7 +309,8 @@ app.MapPost("/auth/login", async (LoginReq r, AppDb db, ILogger<Program> log, Ht
     user.FailedLogins = 0;
     user.LockedUntil = null;
     await db.SaveChangesAsync();
-    return SignIn(http, user);
+    await LoginGuard.Succeeded(db, user.Id, ip);
+    return await SignIn(http, db, user, r.Shared);
 }).RequireRateLimiting("auth");
 
 // Şifre sıfırlama. Bağlantıdaki token 30 dakika geçerli, ayrı audience taşır (giriş token'ı yerine geçemez)
@@ -342,6 +375,8 @@ app.MapPost("/auth/reset", async (ResetReq r, AppDb db) =>
     user.FailedLogins = 0;
     user.LockedUntil = null;
     await db.SaveChangesAsync();
+    await db.Sessions.Where(s => s.UserId == uid).ExecuteDeleteAsync();
+    await db.LoginTries.Where(t => t.UserId == uid).ExecuteDeleteAsync(); // şifresini yenileyen kişi beklemesin
     return Results.NoContent();
 }).RequireRateLimiting("auth");
 
@@ -377,7 +412,7 @@ if (app.Configuration.GetValue("Demo:Enabled", false))
         db.Activities.Add(new Activity { GroupId = group.Id, UserId = user.Id, Kind = "group_created", Title = group.Name, At = list.Min(e => e.Date).AddDays(-1) });
         db.Activities.AddRange(list.Select(e => new Activity { GroupId = group.Id, UserId = user.Id, Kind = "expense_added", Title = e.Title, AmountCents = e.AmountCents, At = e.Date }));
         await db.SaveChangesAsync();
-        return SignIn(http, user);
+        return await SignIn(http, db, user);
     }).RequireRateLimiting("auth");
 }
 
@@ -423,7 +458,35 @@ app.MapGet("/me", async (ClaimsPrincipal u, AppDb db) =>
 // Uygulamayı kullanan kişi 7 günde bir yeniden giriş yapmasın: istemci günde bir yeni token alır. Şifre değişirse eski
 // token buraya da giremez (OnTokenValidated), çalınmış oturum kendini yenileyemez.
 app.MapPost("/auth/renew", async (ClaimsPrincipal u, AppDb db, HttpContext http) =>
-    await db.Users.FindAsync(UserId(u)) is { } user ? SignIn(http, user) : Results.Unauthorized()).RequireAuthorization();
+{
+    if (await db.Sessions.FindAsync(SessionId(u)) is not { } session) return Results.Unauthorized();
+    session.ExpiresAt = DateTime.UtcNow + session.Lifetime;
+    await db.SaveChangesAsync();
+    return SendToken(http, session);
+}).RequireAuthorization();
+
+// ---- Oturumlar: hangi cihazlarda açık, istenen kapatılır ----
+
+app.MapGet("/me/sessions", async (ClaimsPrincipal u, AppDb db) =>
+{
+    var (uid, sid, now) = (UserId(u), SessionId(u), DateTime.UtcNow);
+    return (await db.Sessions.Where(s => s.UserId == uid && s.ExpiresAt > now).OrderByDescending(s => s.LastSeenAt).ToListAsync())
+        .Select(s => new { s.Id, s.Device, s.Shared, Current = s.Id == sid, LastSeenAt = DateTime.SpecifyKind(s.LastSeenAt, DateTimeKind.Utc), CreatedAt = DateTime.SpecifyKind(s.CreatedAt, DateTimeKind.Utc) });
+}).RequireAuthorization();
+
+app.MapDelete("/me/sessions/{id:guid}", async (Guid id, ClaimsPrincipal u, AppDb db) =>
+{
+    var uid = UserId(u);
+    return await db.Sessions.Where(s => s.Id == id && s.UserId == uid).ExecuteDeleteAsync() == 0 ? Results.NotFound() : Results.NoContent();
+}).RequireAuthorization();
+
+// Bu cihaz dışındaki bütün oturumlar.
+app.MapDelete("/me/sessions", async (ClaimsPrincipal u, AppDb db) =>
+{
+    var (uid, sid) = (UserId(u), SessionId(u));
+    await db.Sessions.Where(s => s.UserId == uid && s.Id != sid).ExecuteDeleteAsync();
+    return Results.NoContent();
+}).RequireAuthorization();
 
 DateTime NowSeconds() { var n = DateTime.UtcNow; return n.AddTicks(-(n.Ticks % TimeSpan.TicksPerSecond)); }
 
@@ -438,7 +501,10 @@ app.MapPost("/me/password", async (PasswordReq r, ClaimsPrincipal u, AppDb db, H
     user.PasswordHash = hasher.HashPassword(user, r.New!);
     user.TokensValidAfter = NowSeconds();
     await db.SaveChangesAsync();
-    return SignIn(http, user);
+    var sid = SessionId(u);
+    var shared = await db.Sessions.Where(s => s.Id == sid).Select(s => s.Shared).FirstOrDefaultAsync();
+    await db.Sessions.Where(s => s.UserId == uid).ExecuteDeleteAsync();
+    return await SignIn(http, db, user, shared);
 }).RequireAuthorization().RequireRateLimiting("auth");
 
 // Kayıtta yanlış yazılan e-posta düzeltilebilsin; yoksa şifresini unutan kişi hesabına giremez. Şifre ister.
@@ -458,9 +524,10 @@ app.MapPost("/me/email", async (LoginReq r, ClaimsPrincipal u, AppDb db) =>
 }).RequireAuthorization().RequireRateLimiting("auth");
 
 // Hesabı sil (KVKK / mağaza kuralı). Kişisel bilgiler silinir, hesap bir daha açılamaz; grubun hesabı bozulmasın diye
-// harcamalar ve gruptaki kişi adı kalır, kişi artık hiçbir hesaba bağlı değildir. Tüm oturumlar kapanır.
-// shortcut: üyesi kalmayan grup silinmez, kimse erişemez; gerekirse temizlik işi eklenir.
-app.MapPost("/me/delete", async (PasswordOnlyReq r, ClaimsPrincipal u, AppDb db, HttpContext http) =>
+// harcamalar kalır, kişi artık hiçbir hesaba bağlı değildir. removeName: gruplardaki adı da "Silinen üye" olur, geçmiş
+// kayıtlarının içindekiler dahil (göndermeyen eski uygulamada ad kalır, ekranında öyle yazıyor). Başka üyesi kalmayan grup
+// bütün kayıtları ve fişleriyle silinir: ona bir daha kimse erişemezdi. Tüm oturumlar kapanır.
+app.MapPost("/me/delete", async (DeleteReq r, ClaimsPrincipal u, AppDb db, HttpContext http) =>
 {
     var uid = UserId(u);
     var user = await db.Users.FirstAsync(x => x.Id == uid);
@@ -470,10 +537,30 @@ app.MapPost("/me/delete", async (PasswordOnlyReq r, ClaimsPrincipal u, AppDb db,
     foreach (var m in memberships) Log(db, m.GroupId, uid, "member_left");
     db.Members.RemoveRange(memberships);
     await using var tx = await db.Database.BeginTransactionAsync();
+    if (r.RemoveName)
+        foreach (var p in await db.People.Where(p => p.UserId == uid).ToListAsync())
+        {
+            var names = new[] { p.Name, user.Name }.Distinct().Select(System.Text.RegularExpressions.Regex.Escape);
+            var pattern = $@"(?<![\p{{L}}\d])({string.Join('|', names)})(?![\p{{L}}\d])"; // "Ali", "Alişan"ın içinde değişmesin
+            var taken = await db.People.CountAsync(x => x.GroupId == p.GroupId && x.Name.StartsWith(RemovedName));
+            p.Name = taken == 0 ? RemovedName : $"{RemovedName} {taken + 1}";
+            foreach (var a in await db.Activities.Where(a => a.GroupId == p.GroupId && (a.Detail != null || a.Kind.StartsWith("person_") || a.Kind == "member_removed")).ToListAsync())
+            {
+                if (a.Detail is not null) a.Detail = System.Text.RegularExpressions.Regex.Replace(a.Detail, pattern, p.Name);
+                if (a.Title is not null && (a.Kind.StartsWith("person_") || a.Kind == "member_removed")) a.Title = System.Text.RegularExpressions.Regex.Replace(a.Title, pattern, p.Name);
+            }
+        }
+    await db.SaveChangesAsync();
     await db.People.Where(p => p.UserId == uid).ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)null).SetProperty(p => p.Left, true));
     (user.Email, user.Name, user.PasswordHash) = ($"silindi-{uid:N}@silindi.invalid", "Silinmiş kullanıcı", "");
     user.TokensValidAfter = DateTime.UtcNow.AddYears(100);
     await db.SaveChangesAsync();
+    await db.Sessions.Where(s => s.UserId == uid).ExecuteDeleteAsync();
+    await db.LoginTries.Where(t => t.UserId == uid).ExecuteDeleteAsync();
+    var left = memberships.Select(m => m.GroupId).ToList();
+    var empty = await db.Groups.Where(g => left.Contains(g.Id) && !g.Members.Any()).Select(g => g.Id).ToListAsync();
+    await db.Expenses.Where(e => empty.Contains(e.GroupId)).ExecuteDeleteAsync(); // önce: harcamadaki kişi silinemez
+    await db.Groups.Where(g => empty.Contains(g.Id)).ExecuteDeleteAsync();
     await tx.CommitAsync();
     http.Response.Cookies.Delete(AuthCookie, new CookieOptions { Path = "/api" });
     return Results.NoContent();
@@ -614,8 +701,53 @@ var build = app.Configuration["RENDER_GIT_COMMIT"] ?? "dev";
 async Task<string> Tag(Guid groupId, AppDb db) =>
     $"{build}-{await db.Activities.CountAsync(a => a.GroupId == groupId)}-{await db.Expenses.CountAsync(e => e.GroupId == groupId && e.Receipt != null)}";
 
+static async Task<IEnumerable<object>> ExpenseList(IQueryable<Expense> list, AppDb db) => await list.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id)
+    .Select(e => new
+    {
+        e.Id, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category, e.Version,
+        Date = DateTime.SpecifyKind(e.Date, DateTimeKind.Utc), // SQLite Kind'ı kaybeder; istemci yerel saat sanmasın
+        HasReceipt = e.Receipt != null,
+        Dispute = e.DisputedBy == null ? null : new
+        {
+            UserId = e.DisputedBy,
+            Name = db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
+            Note = e.DisputeNote,
+            At = DateTime.SpecifyKind(e.DisputedAt!.Value, DateTimeKind.Utc),
+        },
+        ParticipantIds = e.Participants.OrderBy(p => p.Pos).Select(p => p.PersonId).ToList(),
+        Shares = e.Participants.Any(p => p.ShareCents != null) ? e.Participants.OrderBy(p => p.Pos).Select(p => p.ShareCents ?? 0).ToList() : null,
+    }).ToListAsync();
+
+// Grubun ayları (UTC): kaç kayıt var ve içeriğin özeti ne. İstemci yalnız özeti değişen ayların harcamalarını ister; yıllarca
+// biriken liste her değişiklikte baştan inmez, ama cihazda hepsi bulunur: bakiye, istatistik ve arama eksiksizdir.
+async Task<IEnumerable<object>> Months(Guid groupId, AppDb db) =>
+    (await db.Expenses.Where(e => e.GroupId == groupId).Select(e => new
+    {
+        e.Id, e.Date, e.Version, HasReceipt = e.Receipt != null, e.DisputedAt,
+        By = e.DisputedBy == null ? null : db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
+    }).ToListAsync())
+    .GroupBy(e => e.Date.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)).OrderByDescending(m => m.Key).Select(m => new
+    {
+        Month = m.Key, Count = m.Count(),
+        Hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(build + string.Join('\n', m.OrderBy(e => e.Id)
+            .Select(e => $"{e.Id} {e.Date.Ticks} {e.Version} {e.HasReceipt} {e.DisputedAt?.Ticks} {e.By}")))))[..16],
+    });
+
+// Seçilen ayların harcamaları: ?months=2026-12,2026-11. tag, özetle aynı değilse arada değişiklik olmuştur; istemci baştan başlar.
+grp.MapGet("/expenses", async (Guid groupId, string? months, AppDb db) =>
+{
+    var wanted = new List<int>();
+    foreach (var m in (months ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+        if (DateTime.TryParseExact(m, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)) wanted.Add(d.Year * 100 + d.Month);
+        else return Error("Ay 2026-12 biçiminde olmalı");
+    if (wanted.Count is 0 or > 120) return Error("1 ile 120 arasında ay istenebilir");
+    var tag = await Tag(groupId, db);
+    return Results.Ok(new { tag, expenses = await ExpenseList(db.Expenses.Where(e => e.GroupId == groupId && wanted.Contains(e.Date.Year * 100 + e.Date.Month)), db) });
+});
+
 // since: istemcinin elindeki tag. Değişiklik yoksa 204; 15 saniyede bir bütün liste inmesin.
-grp.MapGet("", async (Guid groupId, string? since, AppDb db) =>
+// byMonth: harcamalar yerine ayların özeti döner. Göndermeyen eski uygulama bütün listeyi alır.
+grp.MapGet("", async (Guid groupId, string? since, bool? byMonth, AppDb db) =>
 {
     var tag = await Tag(groupId, db); // listeden önce: arada değişirse istemci bir sonrakinde yenisini alır
     if (since == tag) return Results.NoContent();
@@ -624,23 +756,8 @@ grp.MapGet("", async (Guid groupId, string? since, AppDb db) =>
     var people = await db.People.Where(p => p.GroupId == groupId).OrderBy(p => p.CreatedAt)
         // active: "ayrıldı" denmemiş hesapsız kişi ya da hâlâ üye. Ayrılan kişi yeni harcamada kendiliğinden seçilmez.
         .Select(p => new { p.Id, p.Name, p.UserId, Active = p.UserId == null ? !p.Left : db.Members.Any(m => m.GroupId == groupId && m.UserId == p.UserId) }).ToListAsync();
-    var expenses = await db.Expenses.Where(e => e.GroupId == groupId).OrderByDescending(e => e.Date)
-        .Select(e => new
-        {
-            e.Id, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category, e.Version,
-            Date = DateTime.SpecifyKind(e.Date, DateTimeKind.Utc), // SQLite Kind'ı kaybeder; istemci yerel saat sanmasın
-            HasReceipt = e.Receipt != null,
-            Dispute = e.DisputedBy == null ? null : new
-            {
-                UserId = e.DisputedBy,
-                Name = db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
-                Note = e.DisputeNote,
-                At = DateTime.SpecifyKind(e.DisputedAt!.Value, DateTimeKind.Utc),
-            },
-            ParticipantIds = e.Participants.OrderBy(p => p.Pos).Select(p => p.PersonId).ToList(),
-            Shares = e.Participants.Any(p => p.ShareCents != null) ? e.Participants.OrderBy(p => p.Pos).Select(p => p.ShareCents ?? 0).ToList() : null,
-        }).ToListAsync();
-    return Results.Ok(new { group!.Id, group.Name, ownerId, tag, people, expenses });
+    if (byMonth == true) return Results.Ok(new { group!.Id, group.Name, ownerId, tag, people, months = await Months(groupId, db) });
+    return Results.Ok(new { group!.Id, group.Name, ownerId, tag, people, expenses = await ExpenseList(db.Expenses.Where(e => e.GroupId == groupId), db) });
 });
 
 // Grubun bir geçerli kodu olur; tekrar istenince aynısı döner. renew=true eskisini iptal edip yenisini üretir (kod sızdıysa).
@@ -850,17 +967,16 @@ async Task<IResult?> Invalid(Guid groupId, ExpenseReq r, AppDb db)
 }
 
 // Ödeyen ve alan aynı anda "Ödendi"ye basarsa ödeme iki kez kaydedilip bakiye ters dönmesin: kontrol ve kayıt sırayla yapılır.
-// shortcut: kilit tek sunucu içinde geçerli; birden çok sunucuya çıkılırsa veritabanı kilidine (pg_advisory_xact_lock) geçilmeli.
-var settlementLock = new SemaphoreSlim(1, 1);
 var sameSettlement = TimeSpan.FromMinutes(10);
 
 grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, ClaimsPrincipal u, AppDb db) =>
 {
     if (await Invalid(groupId, r, db) is { } bad) return bad;
     if (r.Kind != "settlement") return await AddExpense(groupId, r, u, db);
-    await settlementLock.WaitAsync();
-    try { return await AddExpense(groupId, r, u, db); }
-    finally { settlementLock.Release(); }
+    await using var tx = await OneAtATime(db, $"odeme-{groupId}");
+    var result = await AddExpense(groupId, r, u, db);
+    await tx.CommitAsync();
+    return result;
 });
 
 static bool ValidDate(DateTime utc) => utc <= DateTime.UtcNow.AddMinutes(5) && utc >= DateTime.UtcNow.AddDays(-366);
@@ -969,12 +1085,13 @@ grp.MapDelete("/expenses/{id:guid}/dispute", async (Guid groupId, Guid id, Claim
 
 // ---- Değişiklik geçmişi ----
 
-// Sayfalı: en yeni 100 kayıt; ?before=<son kaydın zamanı> ile daha eskiler.
-// shortcut: imleç yalnız zaman; aynı tick'te iki kayıt sayfa sınırına düşerse biri atlanabilir, gerekirse (zaman, id) imlecine geçilir.
-grp.MapGet("/activity", async (Guid groupId, DateTime? before, AppDb db) =>
+// Sayfalı: en yeni 100 kayıt; ?before=<son kaydın zamanı>&beforeId=<kimliği> ile daha eskiler. Kimlik, aynı anda yazılmış
+// kayıtlar sayfa sınırına düşünce atlanmasın ya da iki kez gelmesin diye (göndermeyen eski uygulamada yalnız zamana bakılır).
+grp.MapGet("/activity", async (Guid groupId, DateTime? before, Guid? beforeId, AppDb db) =>
     await (from a in db.Activities
-           where a.GroupId == groupId && (before == null || a.At < before.Value.ToUniversalTime())
-           orderby a.At descending
+           where a.GroupId == groupId && (before == null || a.At < before.Value.ToUniversalTime()
+               || beforeId != null && a.At == before.Value.ToUniversalTime() && a.Id.CompareTo(beforeId.Value) < 0)
+           orderby a.At descending, a.Id descending
            join usr in db.Users on a.UserId equals usr.Id
            select new { a.Id, a.Kind, At = DateTime.SpecifyKind(a.At, DateTimeKind.Utc), a.UserId, Actor = usr.Name, a.Title, a.AmountCents, a.Detail })
         .Take(ActivityPage).ToListAsync());
@@ -985,7 +1102,6 @@ grp.MapGet("/activity", async (Guid groupId, DateTime? before, AppDb db) =>
 var receiptTotal = app.Configuration.GetValue("Receipts:TotalBytes", 250L * 1024 * 1024);
 var receiptPerGroup = app.Configuration.GetValue("Receipts:GroupBytes", 50L * 1024 * 1024);
 var receiptPerDemo = app.Configuration.GetValue("Receipts:DemoBytes", 5L * 1024 * 1024);
-var receiptLock = new SemaphoreSlim(1, 1); // aynı anda gelen yüklemeler sınırı birlikte aşmasın
 
 grp.MapPut("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpRequest req, ClaimsPrincipal u, AppDb db) =>
 {
@@ -1001,8 +1117,7 @@ grp.MapPut("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpRequ
     // Tür içerikten belirlenir: telefon PNG'yi de image/jpeg diye gönderebiliyor, bildirilen türe güvenilmez.
     type = imageTypes.FirstOrDefault(t => MatchesType(bytes, t));
     if (type is null) return Error("Dosya geçerli bir resim değil");
-    await receiptLock.WaitAsync();
-    try
+    await using (var tx = await OneAtATime(db, "fis")) // aynı anda gelen yüklemeler sınırı birlikte aşmasın
     {
         var others = db.Expenses.Where(x => x.Receipt != null && x.Id != id); // değiştirilen fişin eskisi sayılmaz
         var demo = await Demo.Users(db).AnyAsync(x => db.Members.Any(m => m.GroupId == groupId && m.UserId == x.Id));
@@ -1015,8 +1130,8 @@ grp.MapPut("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpRequ
         e.Receipt = bytes;
         e.ReceiptType = type;
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
     }
-    finally { receiptLock.Release(); }
     return Results.NoContent();
 });
 
@@ -1043,11 +1158,11 @@ static bool MatchesType(byte[] b, string type) => type switch
     _ => false,
 };
 
-record RegisterReq(string? Email, string? Password, string? Name);
-record LoginReq(string? Email, string? Password);
+record RegisterReq(string? Email, string? Password, string? Name, bool Shared = false);
+record LoginReq(string? Email, string? Password, bool Shared = false);
 record LeftReq(bool Left);
 record PasswordReq(string? Current, string? New);
-record PasswordOnlyReq(string? Password);
+record DeleteReq(string? Password, bool RemoveName = false);
 record NameReq(string? Name);
 record CodeReq(string? Code, Guid? PersonId = null);
 record EmailReq(string? Email);

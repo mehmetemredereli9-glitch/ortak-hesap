@@ -49,7 +49,7 @@ function ActivityList() {
   const older = async () => {
     setLoadingMore(true);
     try {
-      const l = await activity(list!.at(-1)!.at);
+      const l = await activity(list!.at(-1));
       setList([...list!, ...l]);
       setMore(l.length === ACTIVITY_PAGE);
     } catch (e) {

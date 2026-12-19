@@ -97,6 +97,18 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
   );
 }
 
+export function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <Pressable onPress={() => onChange(!checked)} accessibilityRole="checkbox" accessibilityState={{ checked }} aria-checked={checked} accessibilityLabel={label}
+      style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }, pressed && s.pressed]}>
+      <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: colors.primary, backgroundColor: checked ? colors.primary : '#fff', alignItems: 'center', justifyContent: 'center' }}>
+        {checked && <Text style={{ color: '#fff', fontSize: 14, fontWeight: '800', lineHeight: 18 }}>✓</Text>}
+      </View>
+      <Text style={{ flex: 1, fontSize: 15, color: '#374151' }}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export function Button({ title, onPress, disabled, danger, secondary, small }:
   { title: string; onPress: () => void; disabled?: boolean; danger?: boolean; secondary?: boolean; small?: boolean }) {
   return (

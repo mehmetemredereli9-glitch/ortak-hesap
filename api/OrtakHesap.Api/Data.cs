@@ -8,7 +8,7 @@ public class User
     public required string Email { get; set; } // küçük harfe çevrilmiş, benzersiz
     public required string Name { get; set; }
     public string PasswordHash { get; set; } = "";
-    // Art arda hatalı giriş sayısı; sınır aşılınca hesap LockedUntil'e kadar kilitlenir.
+    // Bütün bağlantılardan gelen hatalı girişler; çok artarsa tanınmayan bağlantılar LockedUntil'e kadar bekletilir (LoginGuard).
     public int FailedLogins { get; set; }
     public DateTime? LockedUntil { get; set; }
     // Bu andan önce verilmiş token'lar geçersiz: şifre değişince ve hesap silinince eski oturumlar kapanır.
@@ -103,10 +103,16 @@ public class AppDb(DbContextOptions options) : DbContext(options)
     public DbSet<ExpenseParticipant> Participants => Set<ExpenseParticipant>();
     public DbSet<InviteCode> Invites => Set<InviteCode>();
     public DbSet<Activity> Activities => Set<Activity>();
+    public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<LoginTry> LoginTries => Set<LoginTry>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<User>().HasIndex(u => u.Email).IsUnique();
+        b.Entity<Session>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
+        b.Entity<Session>().Ignore(x => x.Lifetime);
+        b.Entity<LoginTry>().HasKey(x => new { x.UserId, x.Ip });
+        b.Entity<LoginTry>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
         b.Entity<GroupMember>().HasKey(m => new { m.GroupId, m.UserId });
         b.Entity<GroupMember>().HasOne<User>().WithMany().HasForeignKey(m => m.UserId);
         b.Entity<Person>().HasOne<Group>().WithMany().HasForeignKey(p => p.GroupId);

@@ -188,6 +188,31 @@ namespace OrtakHesap.Api.Migrations
                     b.ToTable("Invites");
                 });
 
+            modelBuilder.Entity("OrtakHesap.Api.LoginTry", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Ip")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Fails")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Known")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("LockedUntil")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("UserId", "Ip");
+
+                    b.ToTable("LoginTries");
+                });
+
             modelBuilder.Entity("OrtakHesap.Api.Person", b =>
                 {
                     b.Property<Guid>("Id")
@@ -217,6 +242,38 @@ namespace OrtakHesap.Api.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("People");
+                });
+
+            modelBuilder.Entity("OrtakHesap.Api.Session", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Device")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastSeenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Shared")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Sessions");
                 });
 
             modelBuilder.Entity("OrtakHesap.Api.User", b =>
@@ -323,6 +380,15 @@ namespace OrtakHesap.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OrtakHesap.Api.LoginTry", b =>
+                {
+                    b.HasOne("OrtakHesap.Api.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OrtakHesap.Api.Person", b =>
                 {
                     b.HasOne("OrtakHesap.Api.Group", null)
@@ -334,6 +400,15 @@ namespace OrtakHesap.Api.Migrations
                     b.HasOne("OrtakHesap.Api.User", null)
                         .WithMany()
                         .HasForeignKey("UserId");
+                });
+
+            modelBuilder.Entity("OrtakHesap.Api.Session", b =>
+                {
+                    b.HasOne("OrtakHesap.Api.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("OrtakHesap.Api.Expense", b =>

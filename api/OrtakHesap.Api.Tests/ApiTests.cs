@@ -15,6 +15,7 @@ namespace OrtakHesap.Api.Tests;
 
 public class Factory : WebApplicationFactory<Program>
 {
+    readonly string pgName = $"test_{Guid.NewGuid():N}"; // ikinci sunucu (WithWebHostBuilder) aynı veritabanını açsın
     readonly string dbPath = Path.Combine(Path.GetTempPath(), $"ortakhesap-test-{Guid.NewGuid()}.db");
 
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
@@ -23,7 +24,7 @@ public class Factory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Db", $"Data Source={dbPath};Pooling=False");
         // CI'da testler yayındaki gibi PostgreSQL'de de koşar; her fabrika kendi boş veritabanını açar.
         if (Environment.GetEnvironmentVariable("TEST_POSTGRES") is { Length: > 0 } pg)
-            builder.UseSetting("ConnectionStrings:Postgres", $"{pg};Database=test_{Guid.NewGuid():N}");
+            builder.UseSetting("ConnectionStrings:Postgres", $"{pg};Database={pgName}");
         builder.UseSetting("RateLimit:AuthPerMinute", AuthPerMinute.ToString());
         builder.UseSetting("RateLimit:JoinPerMinute", "1000");
         builder.UseSetting("RateLimit:WritesPerMinute", "1000");
@@ -159,6 +160,40 @@ public class QuotaTests(SmallQuotaFactory f) : IClassFixture<SmallQuotaFactory>
         Assert.Equal(HttpStatusCode.TooManyRequests, await Login("2001:db8:1:1:ffff::9"));
         Assert.Equal(HttpStatusCode.Unauthorized, await Login("2001:db8:1:2::1"));
     }
+
+    [Fact]
+    public async Task Attacker_cannot_lock_the_owner_out()
+    {
+        var email = $"{Guid.NewGuid():N}@ornek.com";
+        async Task<HttpStatusCode> Login(string ip, string password)
+        {
+            var c = f.CreateClient();
+            c.DefaultRequestHeaders.Add("X-Test-Ip", ip);
+            return (await c.PostAsJsonAsync("/auth/login", new { email, password })).StatusCode;
+        }
+        var owner = f.CreateClient();
+        owner.DefaultRequestHeaders.Add("X-Test-Ip", "10.9.0.1");
+        Assert.Equal(HttpStatusCode.OK, (await owner.PostAsJsonAsync("/auth/register", new { email, password = "Guclu-Sifre-2026", name = "Ali" })).StatusCode);
+
+        // Tek bağlantıdan 5 hata yalnız o bağlantıyı bekletir; sahibi başka bir yerden de girebilir.
+        for (var i = 0; i < 5; i++) Assert.Equal(HttpStatusCode.Unauthorized, await Login("10.9.0.2", "Yanlis-Sifre-9"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await Login("10.9.0.2", "Guclu-Sifre-2026"));
+        Assert.Equal(HttpStatusCode.OK, await Login("10.9.0.3", "Guclu-Sifre-2026"));
+
+        // Çok sayıda bağlantıdan gelen saldırı: tanınmayan bağlantı bekler, sahibinin önceden girdiği bağlantı beklemez.
+        for (var ip = 10; ip < 15; ip++) for (var i = 0; i < 4; i++) Assert.Equal(HttpStatusCode.Unauthorized, await Login($"10.9.0.{ip}", "Yanlis-Sifre-9"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await Login("10.9.0.99", "Guclu-Sifre-2026"));
+        Assert.Equal(HttpStatusCode.OK, await Login("10.9.0.1", "Guclu-Sifre-2026"));
+    }
+
+    [Theory]
+    [InlineData(4, 0)]
+    [InlineData(5, 1)]
+    [InlineData(6, 2)]
+    [InlineData(8, 8)]
+    [InlineData(9, 15)]
+    [InlineData(5000, 15)]
+    public void Wait_doubles_up_to_fifteen_minutes(int fails, int minutes) => Assert.Equal(minutes, LoginGuard.Delay(fails, LoginGuard.PerIp).TotalMinutes);
 }
 
 public class DemoFactory : Factory
@@ -621,6 +656,167 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Activities_at_the_same_instant_are_neither_skipped_nor_repeated()
+    {
+        var a = await User();
+        var g = await NewGroup(a);
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+            var (gid, at) = (Guid.Parse(g), DateTime.UtcNow.AddMinutes(-1));
+            var uid = await db.Members.Where(m => m.GroupId == gid).Select(m => m.UserId).SingleAsync();
+            for (var i = 0; i < 249; i++) db.Activities.Add(new Activity { GroupId = gid, UserId = uid, Kind = "person_added", At = at });
+            await db.SaveChangesAsync();
+        }
+        var seen = new List<string>();
+        for (var url = $"/groups/{g}/activity"; ;)
+        {
+            var page = (await Json(await a.GetAsync(url))).EnumerateArray().ToList();
+            seen.AddRange(page.Select(x => x.GetProperty("id").GetString()!));
+            if (page.Count < 100) break;
+            url = $"/groups/{g}/activity?before={Uri.EscapeDataString(page[^1].GetProperty("at").GetString()!)}&beforeId={page[^1].GetProperty("id").GetString()}";
+        }
+        Assert.Equal(250, seen.Count);
+        Assert.Equal(250, seen.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Expenses_are_listed_by_month_and_only_the_changed_month_gets_a_new_hash()
+    {
+        var a = await User();
+        var g = await NewGroup(a);
+        var me = FirstPerson(await Group(a, g));
+        var now = DateTime.UtcNow;
+        string M(int back) => now.AddDays(-32 * back).ToString("yyyy-MM");
+        for (var back = 0; back < 3; back++)
+            for (var i = 0; i < 2; i++)
+                await Json(await a.PostAsJsonAsync($"/groups/{g}/expenses", new { title = $"M{back}-{i}", amountCents = 100, payerId = me, participantIds = new[] { me }, kind = "expense", method = "card", category = "market", date = now.AddDays(-32 * back) }));
+        async Task<JsonElement> Months() => await Json(await a.GetAsync($"/groups/{g}?byMonth=true"));
+        static Dictionary<string, string> Hashes(JsonElement d) => d.GetProperty("months").EnumerateArray().ToDictionary(m => m.GetProperty("month").GetString()!, m => m.GetProperty("hash").GetString()!);
+
+        var first = await Months();
+        Assert.False(first.TryGetProperty("expenses", out _));
+        Assert.Equal([M(0), M(1), M(2)], first.GetProperty("months").EnumerateArray().Select(m => m.GetProperty("month").GetString()));
+        Assert.All(first.GetProperty("months").EnumerateArray(), m => Assert.Equal(2, m.GetProperty("count").GetInt32()));
+
+        var old = await Json(await a.GetAsync($"/groups/{g}/expenses?months={M(1)}"));
+        Assert.Equal(first.GetProperty("tag").GetString(), old.GetProperty("tag").GetString());
+        Assert.All(old.GetProperty("expenses").EnumerateArray(), e => Assert.StartsWith("M1-", e.GetProperty("title").GetString()));
+        var all = await Json(await a.GetAsync($"/groups/{g}/expenses?months={M(0)},{M(1)},{M(2)}"));
+        Assert.Equal((await Group(a, g)).GetProperty("expenses").GetRawText(), all.GetProperty("expenses").GetRawText()); // bütün listeyle aynı
+
+        // Orta aydaki bir kayıt düzenlenir, itiraz edilir, fişi eklenir: her seferinde yalnız o ayın özeti değişir.
+        var id = old.GetProperty("expenses")[0].GetProperty("id").GetString();
+        var receipt = new ByteArrayContent([0xFF, 0xD8, 0xFF, 1]);
+        receipt.Headers.ContentType = new("image/jpeg");
+        var before = Hashes(first);
+        foreach (var change in new Func<Task<HttpResponseMessage>>[]
+        {
+            () => a.PutAsJsonAsync($"/groups/{g}/expenses/{id}", new { title = "M1-yeni", amountCents = 250, payerId = me, participantIds = new[] { me }, kind = "expense", method = "card", category = "market" }),
+            () => a.PostAsJsonAsync($"/groups/{g}/expenses/{id}/dispute", new { note = "Yanlış" }),
+            () => a.PutAsync($"/groups/{g}/expenses/{id}/receipt", receipt),
+            () => a.DeleteAsync($"/groups/{g}/expenses/{id}"),
+        })
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await change()).StatusCode);
+            var after = Hashes(await Months());
+            Assert.Equal([M(1)], after.Where(x => before[x.Key] != x.Value).Select(x => x.Key));
+            before = after;
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.GetAsync($"/groups/{g}/expenses?months=2026")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.GetAsync($"/groups/{g}/expenses")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await User("B")).GetAsync($"/groups/{g}/expenses?months={M(0)}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Each_device_has_its_own_session_that_can_be_closed()
+    {
+        var (phone, email) = await UserWithEmail();
+        async Task<HttpClient> SignIn(string agent)
+        {
+            var c = f.CreateClient();
+            c.DefaultRequestHeaders.UserAgent.ParseAdd(agent);
+            var token = (await Json(await c.PostAsJsonAsync("/auth/login", new { email, password = Pw }))).GetProperty("token").GetString();
+            c.DefaultRequestHeaders.Authorization = new("Bearer", token);
+            return c;
+        }
+        var laptop = await SignIn("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36");
+        var tablet = await SignIn("okhttp/4.12.0");
+
+        var list = (await Json(await laptop.GetAsync("/me/sessions"))).EnumerateArray().ToList();
+        Assert.Equal(3, list.Count);
+        Assert.Equal("Chrome · Windows", Assert.Single(list, s => s.GetProperty("current").GetBoolean()).GetProperty("device").GetString());
+        var lost = list.Single(s => s.GetProperty("device").GetString() == "Telefon uygulaması · Android").GetProperty("id").GetString();
+
+        // Başkasının oturumu kapatılamaz.
+        Assert.Equal(HttpStatusCode.NotFound, (await (await User("B")).DeleteAsync($"/me/sessions/{lost}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await laptop.DeleteAsync($"/me/sessions/{lost}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await tablet.GetAsync("/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await tablet.PostAsync("/auth/renew", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await phone.GetAsync("/me")).StatusCode); // diğerleri açık kalır
+
+        // Çıkış yapılan cihazın token'ı sunucuda da ölür.
+        Assert.Equal(HttpStatusCode.NoContent, (await phone.PostAsync("/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await phone.GetAsync("/me")).StatusCode);
+
+        var other = await SignIn("okhttp/4.12.0");
+        Assert.Equal(HttpStatusCode.NoContent, (await laptop.DeleteAsync("/me/sessions")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await other.GetAsync("/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await laptop.GetAsync("/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Shared_device_gets_a_short_session_and_a_cookie_that_ends_with_the_browser()
+    {
+        var (_, email) = await UserWithEmail();
+        var c = f.CreateClient();
+        async Task<string> Cookie(bool shared) => (await c.PostAsJsonAsync("/api/auth/login", new { email, password = Pw, shared })).Headers.GetValues("Set-Cookie").Single();
+        Assert.Contains("max-age=604800", await Cookie(false));
+        Assert.DoesNotContain("max-age", await Cookie(true)); // c artık ortak oturumda (çerezle)
+        Assert.DoesNotContain("max-age", (await c.PostAsync("/api/auth/renew", null)).Headers.GetValues("Set-Cookie").Single());
+        Assert.DoesNotContain("max-age", (await c.PostAsJsonAsync("/api/me/password", new { current = Pw, @new = "Yeni-Sifre-2026" })).Headers.GetValues("Set-Cookie").Single());
+        var session = Assert.Single((await Json(await c.GetAsync("/api/me/sessions"))).EnumerateArray());
+        Assert.True(session.GetProperty("shared").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Deleted_account_can_take_its_name_out_of_the_group_too()
+    {
+        var (a, _) = await UserWithEmail("Ali");
+        var b = await User("Bora");
+        var g = await NewGroup(a);
+        var code = (await Json(await a.PostAsync($"/groups/{g}/invite", null))).GetProperty("code").GetString();
+        await b.PostAsJsonAsync("/groups/join", new { code });
+        var ali = FirstPerson(await Group(a, g));
+        var alisan = await AddPerson(a, g, "Alişan");
+        await Json(await AddExpense(a, g, ali, [ali, alisan]));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync("/me/delete", new { password = Pw, removeName = true })).StatusCode);
+
+        var after = await Group(b, g);
+        Assert.Equal("Silinen üye", after.GetProperty("people").EnumerateArray().Single(p => p.GetProperty("id").GetString() == ali).GetProperty("name").GetString());
+        Assert.Equal(1, after.GetProperty("expenses").GetArrayLength()); // defter bozulmadı
+        var log = await (await b.GetAsync($"/groups/{g}/activity")).Content.ReadAsStringAsync();
+        Assert.DoesNotMatch(@"\bAli\b", System.Text.RegularExpressions.Regex.Unescape(log));
+        Assert.Contains("Alişan", System.Text.RegularExpressions.Regex.Unescape(log)); // benzer adlı başkası değişmez
+    }
+
+    [Fact]
+    public async Task Group_without_members_is_deleted_with_the_last_account()
+    {
+        var (a, _) = await UserWithEmail("Ali");
+        var g = await NewGroup(a);
+        var me = FirstPerson(await Group(a, g));
+        await Json(await AddExpense(a, g, me, [me]));
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync("/me/delete", new { password = Pw })).StatusCode);
+        using var scope = f.Services.CreateScope();
+        var (db, gid) = (scope.ServiceProvider.GetRequiredService<AppDb>(), Guid.Parse(g));
+        Assert.False(await db.Groups.AnyAsync(x => x.Id == gid));
+        Assert.False(await db.Expenses.AnyAsync(x => x.GroupId == gid));
+        Assert.False(await db.Activities.AnyAsync(x => x.GroupId == gid));
+    }
+
+    [Fact]
     public async Task Activity_is_paged_without_overlap()
     {
         var a = await User();
@@ -734,11 +930,19 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         var codes = (await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Pay(bora, me, 5000)))).Select(r => r.StatusCode).ToList();
         Assert.Single(codes, HttpStatusCode.OK);
         Assert.Equal(4, codes.Count(c => c == HttpStatusCode.Conflict));
+        // Aynı veritabanına bağlı iki ayrı sunucuya aynı anda gelse de bir kez yazılır: kilit sunucuda değil veritabanındadır.
+        using var second = f.WithWebHostBuilder(_ => { });
+        var a2 = second.CreateClient();
+        a2.DefaultRequestHeaders.Authorization = a.DefaultRequestHeaders.Authorization;
+        var both = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => (i % 2 == 0 ? a : a2).PostAsJsonAsync($"/groups/{g}/expenses",
+            new { id = Guid.NewGuid(), title = "Ödeme", amountCents = 7000, payerId = bora, participantIds = new[] { me }, kind = "settlement", method = "transfer", category = "other" })));
+        Assert.Single(both, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.Equal(9, both.Count(r => r.StatusCode == HttpStatusCode.Conflict));
         // Farklı tutar, ters yön ve eski tarihli aynı ödeme ayrı ödemelerdir.
         Assert.Equal(HttpStatusCode.OK, (await Pay(bora, me, 5001)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Pay(me, bora, 5000)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Pay(bora, me, 5000, DateTime.UtcNow.AddHours(-1))).StatusCode);
-        Assert.Equal(4, (await Group(a, g)).GetProperty("expenses").GetArrayLength());
+        Assert.Equal(5, (await Group(a, g)).GetProperty("expenses").GetArrayLength());
     }
 
     [Fact]
@@ -1010,19 +1214,19 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
-    public async Task Account_locks_after_five_wrong_passwords()
+    public async Task Login_waits_after_five_wrong_passwords()
     {
         var c = f.CreateClient();
         var email = $"{Guid.NewGuid():N}@ornek.com";
         await Json(await c.PostAsJsonAsync("/auth/register", new { email, password = Pw, name = "X" }));
         for (var i = 0; i < 5; i++)
             Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/auth/login", new { email, password = "Yanlis-Sifre-9" })).StatusCode);
-        // Doğru şifre de kilit süresince reddedilir.
+        // Doğru şifre de bekleme süresince reddedilir.
         Assert.Equal(HttpStatusCode.TooManyRequests, (await c.PostAsJsonAsync("/auth/login", new { email, password = Pw })).StatusCode);
 
         using (var scope = f.Services.CreateScope())
-            await scope.ServiceProvider.GetRequiredService<AppDb>().Users.Where(u => u.Email == email)
-                .ExecuteUpdateAsync(s => s.SetProperty(u => u.LockedUntil, DateTime.UtcNow.AddMinutes(-1)));
+            await scope.ServiceProvider.GetRequiredService<AppDb>().LoginTries.Where(t => t.LockedUntil != null)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.LockedUntil, DateTime.UtcNow.AddMinutes(-1)));
         Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync("/auth/login", new { email, password = Pw })).StatusCode);
     }
 

@@ -12,7 +12,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm test
+      # Hesap mantığının kapsamı bu oranların altına düşerse iş kırmızı olur; tablo iş çıktısında.
+      - run: npm run test:coverage
   api:
     runs-on: ubuntu-latest
     services:
@@ -27,7 +28,18 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test api/OrtakHesap.slnx
+      - run: dotnet test api/OrtakHesap.slnx --collect:"XPlat Code Coverage" --results-directory kapsam -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByFile='**/Migrations/**'
+      - name: API kapsam raporu (satır en az %90, dal en az %70)
+        run: |
+          xml=$(ls kapsam/*/coverage.cobertura.xml)
+          oran() { grep -m1 '<coverage' "$xml" | sed -E "s/.* $1=\"([0-9.]+)\".*/\1/"; }
+          satir=$(oran line-rate); dal=$(oran branch-rate)
+          awk -v s="$satir" -v d="$dal" 'BEGIN { printf "API test kapsamı: satır %%%.1f, dal %%%.1f\n", s*100, d*100; exit !(s >= 0.90 && d >= 0.70) }' | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-kapsam
+          path: kapsam/*/coverage.cobertura.xml
       - name: Aynı testler PostgreSQL'de
         run: dotnet test api/OrtakHesap.slnx --no-build
         env:
@@ -67,13 +79,18 @@ jobs:
       # Yedek gerçekten geri yüklenebiliyor mu: testlerin doldurduğu veritabanı boş bir veritabanına taşınır, ikisinin yedeği aynı olmalı.
       - name: Yedek al, geri yükle, karşılaştır
         run: |
+          export YEDEK_ANAHTAR=$(openssl rand -base64 32)
           docker stop app
           docker run -d --name bos --network host -e Jwt__Key=yalniz-ci-icin-en-az-32-bayt-uzunlukta-anahtar -e "ConnectionStrings__Postgres=Host=localhost;Username=postgres;Password=test;Database=geri" ortak-hesap
           curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8080/api/health
           docker stop bos
           DB_URL=postgresql://postgres:test@localhost/e2e dotnet run api/araclar/yedek.cs -- al bir
-          DB_URL=postgresql://postgres:test@localhost/geri dotnet run api/araclar/yedek.cs -- yukle bir/*.zip
+          DB_URL=postgresql://postgres:test@localhost/geri dotnet run api/araclar/yedek.cs -- yukle bir/*.sifreli
           DB_URL=postgresql://postgres:test@localhost/geri dotnet run api/araclar/yedek.cs -- al iki
+          if unzip -l bir/*.sifreli; then echo "Yedek şifresiz okunabiliyor"; exit 1; fi
+          if YEDEK_ANAHTAR=$(openssl rand -base64 32) dotnet run api/araclar/yedek.cs -- coz bir/*.sifreli; then echo "Yanlış anahtar yedeği açtı"; exit 1; fi
+          dotnet run api/araclar/yedek.cs -- coz bir/*.sifreli
+          dotnet run api/araclar/yedek.cs -- coz iki/*.sifreli
           unzip -q bir/*.zip -d bir/x && unzip -q iki/*.zip -d iki/x
           test "$(wc -l < bir/x/Expenses.csv)" -gt 20
           diff -r bir/x iki/x
