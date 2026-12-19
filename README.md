@@ -163,7 +163,7 @@ powershell -ExecutionPolicy Bypass -File api/araclar/yedek.ps1
 
 Dosya `%USERPROFILE%\OrtakHesap-yedek` klasörüne yazılır, en yeni 30 yedek tutulur. Yedek alınamazsa Windows bildirimi çıkar ve klasörde `YEDEK-ALINAMADI.txt` oluşur. Yedek alıp geri yükleme her gönderimde CI'da denenir. Aynı görev Neon'da günlük bir kopya dalı (`yedek-YYYYAAGG`, en yeni 3'ü) açar: bilgisayar bozulursa Neon panelinden bu dala dönülür.
 
-Site ya da veritabanı çalışmazsa `.github/workflows/nabiz.yml` (3 saatte bir) başarısız olur ve GitHub depo sahibine e-posta atar. Aynı iş günde bir, son yedek 3 günden eskiyse de uyarır (`/api/health/backup`). Uyarının geldiğini denemek için: Actions > Nabız > Run workflow > Sahte arıza. İçinde kullanıcı verisi vardır: paylaşmayın, depoya koymayın.
+Site ya da veritabanı çalışmazsa `.github/workflows/nabiz.yml` (3 saatte bir) başarısız olur ve GitHub depo sahibine e-posta atar. Aynı iş günde bir, son yedek 3 günden eskiyse de uyarır (`/api/health/backup`). Uyarının geldiğini denemek için: Actions > Nabız > Run workflow > Sahte arıza. Bunu yeni sürüm yayına çıktıktan sonra yapın: Render kırmızı işi olan sürümü yayına almaz. İçinde kullanıcı verisi vardır: paylaşmayın, depoya koymayın.
 
 Geri yükleme yalnız boş bir veritabanına yapılır: Neon'da yeni bir veritabanı açın, API'yi `ConnectionStrings__Postgres` ona bakarken bir kez çalıştırın (şemayı kurar), sonra `DB_URL` aynı adresken `dotnet run api/araclar/yedek.cs -- yukle <dosya.zip>`.
 

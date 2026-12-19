@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       ariza:
-        description: 'Sahte arıza: yanlış adrese bakar, iş başarısız olur; uyarı e-postası geliyor mu diye denemek için'
+        description: 'Sahte arıza: yanlış adrese bakar, iş başarısız olur; uyarı e-postası geliyor mu diye denemek için. Yeni sürüm yayına çıktıktan sonra çalıştırın: Render, kırmızı işi olan sürümü yayına almaz'
         type: boolean
         default: false
 permissions: {}
