@@ -155,7 +155,7 @@ Ortam değişkenleri:
 
 ### Yedek
 
-Neon'un ücretsiz planı yalnız son 6 saate dönebilir; daha eskisi için yedek alın (Neon CLI'da oturum açık olmalı):
+Neon'un ücretsiz planı yalnız son 6 saate dönebilir; daha eskisi için yedek alın (önce bir kez `npx neon@9.22.2 auth`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File api/araclar/yedek.ps1
