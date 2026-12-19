@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { addExpense, hasLeft, myUserId, rejected, session, updateExpense } from '../src/api';
 import { useData } from '../src/useData';
@@ -7,6 +7,7 @@ import { DateField } from '../src/DateField';
 import { pickReceipt } from '../src/pickReceipt';
 import { atDay, dayInRange, dayKey } from '../src/domain/date';
 import { formatCents, parseAmount, type Category, type PaymentMethod } from '../src/domain/settle';
+import { Screen } from '../src/Screen';
 import { Avatar, Button, CATEGORY, Chip, METHOD_LABEL, colors, notify, s } from '../src/ui';
 
 export default function AddExpense() {
@@ -110,7 +111,7 @@ function AddExpenseScreen() {
   const remaining = cents !== null && shares ? cents - shares.reduce((t, x) => t + x, 0) : 0;
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <Screen>
       {id && <Stack.Screen options={{ title: 'Harcamayı düzenle' }} />}
       <View style={[s.card, { gap: 10, paddingVertical: 18 }]}>
         <Text style={s.label}>Tutar</Text>
@@ -165,7 +166,7 @@ function AddExpenseScreen() {
             <View key={p.id} style={[s.tr, s.trBorder]}>
               <Pressable style={({ pressed }) => [st.pick, pressed && s.pressed]} onPress={() => toggle(p.id)}
                 accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={p.name}>
-                <View style={[st.check, on && st.checkOn]}><Text style={st.checkMark}>{on ? '✓' : ''}</Text></View>
+                <View style={[st.check, on && st.checkOn]}><Text allowFontScaling={false} style={st.checkMark}>{on ? '✓' : ''}</Text></View>
                 <Avatar name={p.name} index={i} size={32} />
                 <Text style={[s.trTitle, { flex: 1 }, !on && { color: colors.muted }]}>{hasLeft(p) ? `${p.name} (ayrıldı)` : p.name}</Text>
               </Pressable>
@@ -189,7 +190,7 @@ function AddExpenseScreen() {
       </View>}
 
       <Button title={saving ? 'Kaydediliyor…' : id ? 'Değişiklikleri kaydet' : 'Harcamayı kaydet'} onPress={save} disabled={saving} />
-    </ScrollView>
+    </Screen>
   );
 }
 

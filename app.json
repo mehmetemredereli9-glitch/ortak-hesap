@@ -32,7 +32,9 @@
         }
       ],
       "expo-secure-store",
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-system-ui",
+      "@react-native-community/datetimepicker"
     ],
     "scheme": "ortakhesap"
   }

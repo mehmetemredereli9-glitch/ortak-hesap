@@ -8,7 +8,7 @@ export async function pickReceipt(camera: boolean): Promise<string | null> {
     notify('İzin gerekli', camera ? 'Fiş çekmek için kamera izni verin.' : 'Fiş seçmek için galeri izni verin.');
     return null;
   }
-  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6 };
+  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 }; // gönderirken küçültülür (receipt.ts)
   // Arka kamera: web'de standart capture="environment" olur (kütüphanenin varsayılanı standart dışı "camera").
   const res = camera
     ? await ImagePicker.launchCameraAsync({ ...opts, cameraType: ImagePicker.CameraType.back })

@@ -2,11 +2,9 @@ import 'expo-sqlite/localStorage/install'; // telefonda localStorage (SQLite üs
 import * as SecureStore from 'expo-secure-store';
 
 // Telefonda token şifreli depoda durur. Web karşılığı storage.web.ts.
-export const read = (key: string) => SecureStore.getItem(key);
-export const write = (key: string, value: string | null) => {
-  if (value === null) void SecureStore.deleteItemAsync(key);
-  else SecureStore.setItem(key, value);
-};
+// Silme, boş yazıyla yapılır: kütüphanenin silmesi arka planda bitiyor, hemen ardından yazılan yeni değeri silebilirdi.
+export const read = (key: string) => SecureStore.getItem(key) || null;
+export const write = (key: string, value: string | null) => SecureStore.setItem(key, value ?? '');
 
 // Grup verisi ve gönderilmemiş kayıtlar. "Ortak cihaz" yalnız web'de var.
 export const disk = (): Storage => localStorage;

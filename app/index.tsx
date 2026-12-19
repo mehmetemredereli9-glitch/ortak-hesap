@@ -1,17 +1,19 @@
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router } from 'expo-router';
-import { addPerson, discardRejected, hasLeft, inviteCode, inviteLink, isDemo, logout, myUserId, pendingCount, rejected, session, useSignedIn } from '../src/api';
+import { addPerson, discardRejected, hasLeft, inviteCode, inviteLink, isDemo, logout, myUserId, pendingCount, rejected, session, useGroupId, useSignedIn } from '../src/api';
 import { useData } from '../src/useData';
 import { GroupSettings } from '../src/GroupSettings';
 import { formatCents, ledger, settle, summarize } from '../src/domain/settle';
+import { Screen } from '../src/Screen';
 import { Avatar, Button, CategoryIcon, Loading, balanceColor, colors, confirm, dayLabel, notify, paidBy, s, shareText, signed, timeOf } from '../src/ui';
 
 export default function Home() {
   const signedIn = useSignedIn();
+  const groupId = useGroupId();
   if (!signedIn) return <Redirect href="/login" />;
-  if (!session.groupId) return <Redirect href="/groups" />;
-  return <GroupHome />;
+  if (!groupId) return <Redirect href="/groups" />;
+  return <GroupHome key={groupId} />; // grup değişince baştan: açık davet kodu, yarım yazı eski gruptan kalmasın
 }
 
 const PAGE = 50; // harcama listesi parça parça çizilir; hesaplar ve arama her zaman bütün kayıtlara bakar
@@ -91,7 +93,7 @@ function GroupHome() {
   const days = allDays.filter((d) => (drawn < limit ? (drawn += d.items.length, true) : false));
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"
+    <Screen
       refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
       <Stack.Screen options={{ title: groupName || 'Ortak Hesap' }} />
       {(offline || waiting > 0) && (
@@ -125,7 +127,7 @@ function GroupHome() {
       {isDemo() && (
         <View style={[s.card, s.row]}>
           <Text style={[s.trSub, { flex: 1, marginTop: 0 }]}>👀 Demo hesabı. Açıldıktan 24 saat sonra eklediklerinle birlikte silinir.</Text>
-          <Button small secondary title="Kayıt ol" onPress={logout} />
+          <Button small secondary title="Kayıt ol" onPress={() => logout({ register: true })} />
         </View>
       )}
 
@@ -244,7 +246,7 @@ function GroupHome() {
                   <CategoryIcon category={e.category} settlement={settlement} />
                   <View style={{ flex: 1 }}>
                     <Text style={s.trTitle} numberOfLines={1}>{settlement ? `${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])} ödeme` : e.title}</Text>
-                    <Text style={s.trSub} numberOfLines={1}>{paidBy(nameOf(e.payerId), e.method)}</Text>
+                    <Text style={s.trSub} numberOfLines={2}>{paidBy(nameOf(e.payerId), e.method)}</Text>
                     <Text style={s.trSub}>{`🕒 ${timeOf(e.date)}${e.receiptUri ? ' · 🧾 fiş var' : ''}`}{e.dispute && <Text style={st.disputed}>{' · ⚠️ itiraz var'}</Text>}{e.pending && <Text style={st.disputed}>{' · ⏳ gönderilmedi'}</Text>}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
@@ -270,8 +272,8 @@ function GroupHome() {
         </View>
       )}
 
-      <GroupSettings name={groupName} myBalance={myBalance} onChanged={reload} />
-    </ScrollView>
+      <GroupSettings name={groupName} myBalance={myBalance} alone={people.every((p) => !p.userId || p.userId === myUserId() || hasLeft(p))} onChanged={reload} />
+    </Screen>
   );
 }
 

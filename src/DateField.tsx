@@ -1,19 +1,26 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { dayInRange, dayKey, shiftDay } from './domain/date';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { Platform, View } from 'react-native';
+import { MAX_DAYS_BACK, dayInRange, dayKey, shiftDay } from './domain/date';
 import { Button, dayLabel, s } from './ui';
 
-// Telefon uygulaması: gün gün ileri geri. Web karşılığı (tarayıcının takvimi) DateField.web.tsx.
-// shortcut: uzak tarihe çok dokunuş gerekir; gerekirse yerel takvim modülü eklenir (yeni uygulama derlemesi ister).
+const noon = (day: string) => new Date(`${day}T12:00:00`);
+
+// Telefon uygulaması: oklarla gün gün, ortadaki düğmeyle takvimden. Web karşılığı DateField.web.tsx.
 export function DateField({ day, onChange }: { day: string; onChange: (day: string) => void }) {
   const [prev, next] = [shiftDay(day, -1), shiftDay(day, 1)];
   const now = new Date();
+  const today = dayKey(now);
+  const options = {
+    value: noon(day), minimumDate: noon(shiftDay(today, -MAX_DAYS_BACK)), maximumDate: noon(today),
+    onValueChange: (_: unknown, d: Date) => onChange(dayKey(d)),
+  };
   return (
     <View style={s.row}>
-      <Button small secondary title="‹ Önceki" onPress={() => onChange(prev)} disabled={!dayInRange(prev, now)} />
-      <Text style={[s.trTitle, st.label]}>{dayLabel(`${day}T12:00:00`)}</Text>
-      <Button small secondary title="Sonraki ›" onPress={() => onChange(next)} disabled={next > dayKey(now)} />
+      <Button small secondary title="‹" label="Önceki gün" onPress={() => onChange(prev)} disabled={!dayInRange(prev, now)} />
+      {Platform.OS === 'ios'
+        ? <DateTimePicker mode="date" display="compact" locale="tr-TR" {...options} />
+        : <View style={{ flex: 1 }}><Button small secondary title={`📅 ${dayLabel(`${day}T12:00:00`)}`} onPress={() => DateTimePickerAndroid.open({ mode: 'date', ...options })} /></View>}
+      <Button small secondary title="›" label="Sonraki gün" onPress={() => onChange(next)} disabled={next > today} />
     </View>
   );
 }
-
-const st = StyleSheet.create({ label: { flex: 1, textAlign: 'center' } });

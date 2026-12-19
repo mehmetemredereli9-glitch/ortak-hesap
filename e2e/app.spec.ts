@@ -59,6 +59,7 @@ test('oturumu geçersiz kalan kişi boş grup değil giriş ekranını görür',
   await context.clearCookies();
   await page.goto('/');
   await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText('Oturumun kapandı')).toBeVisible();
 });
 
 test('internetsiz eklenip düzenlenen harcama bağlantı gelince son hâliyle kaydedilir', async ({ page, context }) => {
@@ -311,6 +312,80 @@ test('uzun liste parça parça çizilir, bakiye ve arama bütün kayıtlara baka
   await page.getByLabel('Harcama ara').fill('');
   await page.getByRole('button', { name: /Daha eski harcamalar/ }).click();
   await expect(page.getByRole('button', { name: /Konser/ })).toBeVisible();
+});
+
+// Gerçek sunucuda yeni grup açar; ekrandaki grubu değiştirmez.
+const newGroup = (page: Page, name: string) => page.evaluate(async (n) => (await (await fetch('/api/groups', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: n }) })).json()).id as string, name);
+
+test('grup değişince eski grubun davet kodu ve verisi ekranda kalmaz', async ({ browser }) => {
+  const page = await signUp(browser, '/login', 'Ali');
+  const code = await createGroup(page, ['Zeynep']);
+  const id = await newGroup(page, 'Tatil');
+  let release = () => {};
+  const wait = new Promise<void>((r) => { release = r; });
+  await page.route(new RegExp(`/api/groups/${id}\\?`), async (r) => { await wait; await r.continue(); });
+  await page.getByRole('button', { name: 'Gruplar' }).click();
+  await page.getByRole('button', { name: 'Tatil' }).click();
+  await expect(page.getByText('Yükleniyor…')).toBeVisible();
+  await expect(page.getByText(/Zeynep/).filter({ visible: true })).toHaveCount(0); // eski grup yenisiymiş gibi görünmez
+  release();
+  await expect(page.getByRole('button', { name: 'Arkadaş davet et' })).toBeVisible();
+  await expect(page.getByText(code)).toHaveCount(0);
+  await expect(page.getByText('1 kişi')).toBeVisible();
+});
+
+test('internet yokken de grup değiştirilir', async ({ browser }) => {
+  const page = await signUp(browser, '/login', 'Ali');
+  await createGroup(page, ['Zeynep']);
+  await newGroup(page, 'Tatil');
+  const go = async (name: string) => {
+    await page.getByRole('button', { name: 'Gruplar' }).click();
+    await page.getByRole('button', { name }).click();
+  };
+  await go('Tatil');
+  await expect(page.getByText('1 kişi')).toBeVisible();
+  await page.context().setOffline(true);
+  await go('E2E Ev');
+  await expect(page.getByText('İnternet yok')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Zeynep/ })).toBeVisible();
+  await go('Tatil');
+  await expect(page.getByText('1 kişi')).toBeVisible();
+});
+
+test('kişinin adı düzeltilir; son üye ayrılırken grubun silineceği söylenir', async ({ browser }) => {
+  const page = await signUp(browser, '/login', 'Ali');
+  await createGroup(page, ['Zeynp']);
+  await page.getByRole('button', { name: /Zeynp/ }).click();
+  await page.getByLabel('Yeni ad').fill('Zeynep');
+  await page.getByRole('button', { name: 'Adı kaydet' }).click();
+  await expect(page.getByText('Zeynep').filter({ visible: true }).first()).toBeVisible();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Grup ayarları' }).click();
+  const said = new Promise<string>((ok) => page.once('dialog', (d) => ok(d.message())));
+  await page.getByRole('button', { name: 'Gruptan ayrıl' }).click();
+  expect(await said).toContain('kalıcı olarak silinir');
+  await expect(page).toHaveURL(/\/groups$/);
+  await expect(page.getByRole('button', { name: 'E2E Ev' })).toHaveCount(0);
+});
+
+test('demodan kayda geçen kayıt formunu görür', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await page.getByRole('button', { name: 'Kayıt ol' }).click();
+  await expect(page.getByLabel('Adınız')).toBeVisible();
+});
+
+test('tarayıcının deposu doluyken de veri görünür', async ({ page }) => {
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (k.startsWith('ortakhesap.cache.')) throw new DOMException('dolu', 'QuotaExceededError');
+      set.call(this, k, v);
+    };
+  });
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await expect(page.getByText('22 adet')).toBeVisible();
 });
 
 test('gizlilik sayfası giriş yapmadan okunur', async ({ page }) => {

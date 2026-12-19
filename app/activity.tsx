@@ -18,6 +18,7 @@ const KIND: Record<string, { icon: string; color: string; verb: string }> = {
   person_unlinked: { icon: '✂️', color: colors.muted, verb: 'kişiyi hesabından ayırdı' },
   group_renamed: { icon: '✏️', color: colors.primary, verb: 'grubun adını değiştirdi' },
   person_added: { icon: '➕', color: '#7c3aed', verb: 'kişi ekledi' },
+  person_renamed: { icon: '✏️', color: '#7c3aed', verb: 'kişinin adını değiştirdi' },
   person_deleted: { icon: '➖', color: '#6b7280', verb: 'kişiyi sildi' },
   expense_added: { icon: '🧾', color: colors.plus, verb: 'harcama ekledi' },
   expense_deleted: { icon: '🗑️', color: colors.minus, verb: 'harcamayı sildi' },

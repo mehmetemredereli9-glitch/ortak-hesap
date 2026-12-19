@@ -17,6 +17,7 @@ const USER = 'ortakhesap.user';
 const DEMO = 'ortakhesap.demo';
 const RENEWED = 'ortakhesap.renewed';
 const INVITE = 'ortakhesap.invite';
+const GROUPS = 'ortakhesap.groups'; // grup listesinin son hâli: internet yokken de grup değiştirilebilsin
 const SEEN = 'ortakhesap.seen'; // sunucudan son veri alınan an
 const LEAVING = 'ortakhesap.leaving'; // çıkış yapıldı ama sunucuya söylenemedi (internet yoktu)
 const IDLE_MS = 7 * 86_400_000; // oturumun ömrü kadar: oturum ölünce cihazdaki grup verisi de kalmasın
@@ -39,6 +40,12 @@ const watchers = new Set<() => void>();
 const subscribe = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
 const signedIn = () => session.token !== null;
 export const useSignedIn = () => useSyncExternalStore(subscribe, signedIn, signedIn);
+const currentGroup = () => session.groupId;
+export const useGroupId = () => useSyncExternalStore(subscribe, currentGroup, currentGroup);
+
+// Giriş ekranının nasıl açılacağı: oturum neden kapandı, kayıt formu mu isteniyor (demodan gelen).
+type LoginHint = { reason?: string; register?: boolean };
+export let loginHint: LoginHint = {};
 
 // 24 saatlik demo hesabı mı? Yalnız ekran için.
 export const isDemo = (): boolean => read(DEMO) !== null;
@@ -49,6 +56,7 @@ export const myUserId = (): string | null => read(USER);
 export function setGroup(id: string | null) {
   session.groupId = id;
   write(GROUP, id);
+  watchers.forEach((f) => f());
 }
 
 type Auth = { token: string; userId: string };
@@ -67,7 +75,7 @@ function setToken(auth: Auth | null, shared = false) {
 }
 
 // Grup verisi cihazda kalmasın. Gönderilmemiş kayıtlar silinmez, aynı kişi girince gönderilir.
-const clearCache = () => Object.keys(disk()).filter((k) => k.startsWith('ortakhesap.cache.')).forEach((k) => disk().removeItem(k));
+const clearCache = () => Object.keys(disk()).filter((k) => k.startsWith('ortakhesap.cache.') || k === GROUPS).forEach((k) => disk().removeItem(k));
 
 // Oturumu sunucuda da kapatır (web'de çerezi de siler). İnternet yoksa uygulama yeniden açılınca bir daha denenir.
 async function closeSession(token: string | null) {
@@ -85,7 +93,8 @@ async function closeSession(token: string | null) {
 // Yeni giriş bunu bekler: geç gelen çıkış cevabı yeni oturumun çerezini silmesin.
 let leaving: Promise<void> = Promise.resolve();
 
-export function logout() {
+export function logout(hint: LoginHint = {}) {
+  loginHint = hint;
   const token = session.token;
   clearCache();
   setToken(null);
@@ -141,14 +150,15 @@ async function send<T>(path: string, method: string, body: unknown, signal: Abor
     throw typeof own?.error === 'string' ? new ApiError(own.error, res.status) : new ApiError('Sunucuya ulaşılamadı', 0);
   }
   // Süresi dolmuş veya geçersiz token: girişe dön.
-  if (res.status === 401 && session.token) logout();
+  if (res.status === 401 && session.token) logout({ reason: SIGNED_OUT });
   if (!res.ok) {
     const err = await res.json().catch(() => null);
-    throw new ApiError(err?.error ?? (res.status === 403 ? 'Artık bu grubun üyesi değilsin.' : `Sunucu hatası (${res.status})`), res.status);
+    throw new ApiError(err?.error ?? (res.status === 401 ? SIGNED_OUT : res.status === 403 ? 'Artık bu grubun üyesi değilsin.' : `Sunucu hatası (${res.status})`), res.status);
   }
   return (res.status === 204 ? undefined : path.endsWith('/receipt') ? res.blob() : (res.headers.get('content-type') ?? '').startsWith('text/csv') ? res.text() : res.json()) as T;
 }
 
+const SIGNED_OUT = 'Oturumun kapandı. Yeniden giriş yap.';
 const g = () => `/groups/${session.groupId}`;
 
 // shared: ortak cihaz (yalnız web). Oturum tarayıcı kapanınca, en geç 12 saatte biter; cihaza grup verisi yazılmaz.
@@ -186,7 +196,17 @@ export async function demoLogin() {
 }
 
 export const me = () => request<{ email: string; name: string }>('/me');
-export const groups = () => request<GroupInfo[]>('/groups');
+export async function groups(): Promise<GroupInfo[]> {
+  try {
+    const list = await request<GroupInfo[]>('/groups');
+    if (session.token) keep(GROUPS, list);
+    return list;
+  } catch (err) {
+    const saved = disk().getItem(GROUPS);
+    if ((err as ApiError).status !== 0 || !saved) throw err;
+    return JSON.parse(saved);
+  }
+}
 export const createGroup = (name: string) => request<GroupInfo>('/groups', 'POST', { name });
 // Katılmadan önce: grupta adı yazılı, hesabı olmayan kişiler. personId verilirse katılan o kişi olur (eski kayıtları onundur).
 export const joinPeople = (code: string) => request<Person[]>('/groups/join/people', 'POST', { code });
@@ -217,6 +237,15 @@ const opOf = (q: Queued) => q.op ?? 'add';
 const OFFLINE = 'İnternet yok: değişiklik bu cihazda tutuldu, bağlantı gelince kendiliğinden gönderilecek.';
 const QUEUE = 'ortakhesap.queue';
 const cacheKey = (groupId: string) => `ortakhesap.cache.${groupId}`;
+
+// Cihazdaki kopya. Depo doluysa yazılmadan devam edilir: gelen veri yine gösterilsin, yalnız internetsiz açılışta eskisi görünür.
+function keep(key: string, value: unknown) {
+  try {
+    disk().setItem(key, JSON.stringify(value));
+  } catch (e) {
+    console.warn('Cihaza kaydedilemedi', e);
+  }
+}
 
 const readQueue = (): Queued[] => JSON.parse(disk().getItem(QUEUE) ?? '[]');
 const saveQueue = (q: Queued[]) => disk().setItem(QUEUE, JSON.stringify(q));
@@ -332,15 +361,16 @@ async function sync(groupId: string, saved: Data | null): Promise<Data | null> {
 // offline: sunucuya ulaşılamadı, cihazdaki son veri gösteriliyor.
 export async function load(groupId: string): Promise<Data & { offline: boolean }> {
   if (idle()) {
-    logout();
-    throw new ApiError('Uzun süredir kullanılmadı. Yeniden giriş yap.', 401);
+    const reason = 'Uzun süredir kullanılmadı. Yeniden giriş yap.';
+    logout({ reason });
+    throw new ApiError(reason, 401);
   }
   const saved: Data | null = JSON.parse(disk().getItem(cacheKey(groupId)) ?? 'null');
   try {
     const data = await sync(groupId, saved);
     if (session.token) disk().setItem(SEEN, String(Date.now()));
     if (!data) return { ...withPending(groupId, saved!), offline: false }; // son alınandan beri değişiklik yok
-    if (session.token) disk().setItem(cacheKey(groupId), JSON.stringify(data)); // cevap beklenirken çıkış yapıldıysa yazma
+    if (session.token) keep(cacheKey(groupId), data); // cevap beklenirken çıkış yapıldıysa yazma
     return { ...withPending(groupId, data), offline: false };
   } catch (err) {
     if ((err as ApiError).status !== 0 || !saved) throw err;
@@ -349,6 +379,7 @@ export async function load(groupId: string): Promise<Data & { offline: boolean }
 }
 
 export const addPerson = (name: string) => request(`${g()}/people`, 'POST', { name: name.trim() });
+export const renamePerson = (id: string, name: string) => request(`${g()}/people/${id}`, 'PUT', { name: name.trim() });
 export const deletePerson = (id: string) => request(`${g()}/people/${id}`, 'DELETE');
 export const removeMember = (id: string) => request(`${g()}/people/${id}/remove`, 'POST');
 export const unlinkPerson = (id: string) => request(`${g()}/people/${id}/unlink`, 'POST');
@@ -458,13 +489,15 @@ export async function deleteAccount(password: string, removeName: boolean) {
 
 // ---- Grup ayarları ----
 export const renameGroup = (name: string) => request(g(), 'PUT', { name: name.trim() });
-export async function leaveGroup() {
-  await request(`${g()}/leave`, 'POST');
+// deleteGroup: son üye ayrılıyor, grup kayıtlarıyla silinsin. Verilmezse sunucu son üyenin ayrılmasını reddeder.
+export async function leaveGroup(deleteGroup: boolean) {
+  await request(`${g()}/leave${deleteGroup ? '?deleteGroup=true' : ''}`, 'POST');
   forgetGroup(session.groupId!);
 }
 // Artık üyesi olunmayan grubun verisi cihazda kalmasın.
 export function forgetGroup(groupId: string) {
   disk().removeItem(cacheKey(groupId));
+  disk().removeItem(GROUPS);
   if (session.groupId === groupId) setGroup(null);
 }
 

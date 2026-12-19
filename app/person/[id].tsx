@@ -1,13 +1,16 @@
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { claimPerson, deletePerson, hasLeft, myUserId, removeMember, session, setLeft, unlinkPerson } from '../../src/api';
+import { claimPerson, deletePerson, hasLeft, myUserId, removeMember, renamePerson, session, setLeft, unlinkPerson } from '../../src/api';
 import { useData } from '../../src/useData';
 import { formatCents, ledger, summarize, type LedgerRow } from '../../src/domain/settle';
+import { Screen } from '../../src/Screen';
 import { Avatar, Button, CategoryIcon, Loading, METHOD_LABEL, balanceColor, confirm, dayLabel, notify, s, signed, timeOf } from '../../src/ui';
 
 export default function PersonDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [{ name, people, expenses, ownerId }, reload] = useData();
+  const [draft, setDraft] = useState('');
   if (!session.token || !session.groupId) return <Redirect href={session.token ? '/groups' : '/login'} />;
   if (!name) return <Loading onRetry={reload} />;
   const person = people.find((p) => p.id === id);
@@ -35,6 +38,15 @@ export default function PersonDetail() {
       notify(fail, (e as Error).message);
     }
   };
+  const rename = async () => {
+    try {
+      await renamePerson(person.id, draft);
+      setDraft('');
+      reload();
+    } catch (e) {
+      notify('Ad değiştirilemedi', (e as Error).message);
+    }
+  };
   const onRemove = () => confirm(`${person.name} gruptan çıkarılsın mı?`,
     'Grubu artık göremez, davet kodu da yenilenir. Harcamaları defterde kalır.', 'Çıkar', () => act(() => removeMember(person.id), 'Çıkarılamadı'), true);
   const iHaveRecords = !!me && ledger(me.id, expenses).length > 0;
@@ -46,7 +58,7 @@ export default function PersonDetail() {
       : 'Bu kişinin bütün kayıtları senin olur.', 'Evet, benim', () => act(() => claimPerson(person.id), 'Bağlanamadı'));
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+    <Screen>
       <Stack.Screen options={{ title: person.name }} />
       <View style={s.hero}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -92,6 +104,15 @@ export default function PersonDetail() {
         </View>
       )}
 
+      {(!person.userId || person === me || ownerId === myUserId()) && (
+        <View style={[s.card, { gap: 8 }]}>
+          <Text style={s.label}>Bu gruptaki adı</Text>
+          <View style={s.row}>
+            <TextInput style={[s.input, { flex: 1 }]} placeholder={person.name} value={draft} onChangeText={setDraft} maxLength={50} accessibilityLabel="Yeni ad" onSubmitEditing={() => draft.trim() && rename()} />
+            <Button small title="Kaydet" label="Adı kaydet" onPress={rename} disabled={!draft.trim()} />
+          </View>
+        </View>
+      )}
       {!person.userId && me && <Button title="🔗 Bu kişi benim" secondary onPress={onClaim} />}
       {person.userId && (person === me || ownerId === myUserId()) && <Button title={person === me ? 'Bu kişi ben değilim' : 'Yanlış hesaba bağlı'} secondary onPress={onUnlink} />}
       {isMember && person !== me && ownerId === myUserId() && <Button title="Gruptan çıkar" danger onPress={onRemove} />}
@@ -99,6 +120,6 @@ export default function PersonDetail() {
         onPress={() => hasLeft(person) ? act(() => setLeft(person.id, false), 'Kaydedilemedi')
           : confirm(`${person.name} ayrıldı mı?`, 'Kayıtları ve borcu kalır, yeni harcamalarda kendiliğinden seçilmez.', 'Evet, ayrıldı', () => act(() => setLeft(person.id, true), 'Kaydedilemedi'))} />}
       {rows.length === 0 && !isMember && <Button title="Kişiyi sil" danger onPress={() => act(() => deletePerson(person.id), 'Silinemez')} />}
-    </ScrollView>
+    </Screen>
   );
 }

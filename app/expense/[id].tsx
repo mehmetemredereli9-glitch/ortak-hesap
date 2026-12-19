@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { deleteExpense, disputeExpense, receiptDataUrl, resolveDispute, session, uploadReceipt } from '../../src/api';
 import { useData } from '../../src/useData';
 import { pickReceipt } from '../../src/pickReceipt';
 import { formatCents, sharesOf } from '../../src/domain/settle';
+import { Screen } from '../../src/Screen';
 import { Avatar, Button, CATEGORY, CategoryIcon, Loading, METHOD_LABEL, confirm, notify, paidBy, s, timeOf } from '../../src/ui';
 
 export default function ExpenseDetail() {
@@ -70,7 +71,7 @@ export default function ExpenseDetail() {
   ];
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+    <Screen>
       <Stack.Screen options={{ title: settlement ? 'Ödeme' : e.title }} />
       <View style={[s.card, st.top]}>
         <CategoryIcon category={e.category} settlement={settlement} />
@@ -105,8 +106,8 @@ export default function ExpenseDetail() {
       <View style={[s.card, s.table]}>
         {info.map(([k, v], i) => (
           <View key={k} style={[s.tr, i > 0 && s.trBorder]}>
-            <Text style={[s.muted, { flex: 1 }]}>{k}</Text>
-            <Text style={s.trTitle}>{v}</Text>
+            <Text style={s.muted}>{k}</Text>
+            <Text style={[s.trTitle, { flex: 1, textAlign: 'right' }]}>{v}</Text>
           </View>
         ))}
       </View>
@@ -152,7 +153,7 @@ export default function ExpenseDetail() {
 
       {!settlement && <Button title="✏️ Düzenle" secondary onPress={() => router.push(`/add?id=${e.id}`)} />}
       <Button title="Kaydı sil" danger onPress={onDelete} />
-    </ScrollView>
+    </Screen>
   );
 }
 

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { changeEmail, changePassword, createGroup, deleteAccount, endSession, sessions, type DeviceSession, groups as fetchGroups, isDemo, joinGroup, joinPeople, logout, me, pendingCount, saveInvite, savedInvite, session, setGroup, type GroupInfo } from '../src/api';
+import { ApiError, changeEmail, changePassword, createGroup, deleteAccount, endSession, sessions, type DeviceSession, groups as fetchGroups, isDemo, joinGroup, joinPeople, logout, me, pendingCount, saveInvite, savedInvite, session, setGroup, type GroupInfo } from '../src/api';
 import type { Person } from '../src/domain/settle';
+import { Screen } from '../src/Screen';
 import { Avatar, Button, Check, colors, confirm, dayLabel, notify, s, timeOf } from '../src/ui';
 
 export default function Groups() {
@@ -20,7 +21,7 @@ export default function Groups() {
 
   useFocusEffect(useCallback(() => {
     if (!session.token) return;
-    fetchGroups().then(setList).catch((e: Error) => notify('Gruplar alınamadı', e.message));
+    fetchGroups().then(setList).catch((e: ApiError) => e.status !== 401 && notify('Gruplar alınamadı', e.message)); // 401: giriş ekranı söyler
     me().then((u) => setEmail(u.email)).catch(() => {});
   }, []));
 
@@ -52,7 +53,7 @@ export default function Groups() {
   };
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <Screen>
       {list.length > 0 && <Text style={s.section} accessibilityRole="header">{`Gruplarım · ${list.length}`}</Text>}
       {list.length > 0 && (
         <View style={[s.card, s.table]}>
@@ -102,14 +103,14 @@ export default function Groups() {
           <Text style={[s.muted, { flex: 1 }]}>Giriş yapılan</Text>
           <Text style={s.trTitle} numberOfLines={1}>{isDemo() ? 'Demo hesabı' : email}</Text>
         </View>
-        <Pressable style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={() => (pendingCount() ? confirm('Çıkış yapılsın mı?', `${pendingCount()} kayıt henüz gönderilmedi. Bu cihazda saklanır, tekrar giriş yapınca gönderilir.`, 'Çıkış yap', logout) : logout())} accessibilityRole="button">
+        <Pressable style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={() => (pendingCount() ? confirm('Çıkış yapılsın mı?', `${pendingCount()} kayıt henüz gönderilmedi. Bu cihazda saklanır, tekrar giriş yapınca gönderilir.`, 'Çıkış yap', () => logout()) : logout())} accessibilityRole="button">
           <Text style={[s.trTitle, { color: colors.minus }]}>Çıkış yap</Text>
         </Pressable>
       </View>
 
       {/* Demo hesabının şifresi yok, 24 saat sonra kendiliğinden silinir. */}
       {!isDemo() && <AccountSecurity onEmail={setEmail} />}
-    </ScrollView>
+    </Screen>
   );
 }
 

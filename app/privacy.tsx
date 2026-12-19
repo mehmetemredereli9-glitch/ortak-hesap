@@ -31,7 +31,7 @@ const sections: [string, string[]][] = [
   ['Ne zaman silinir?', [
     'Hesabını "Gruplar" ekranından silebilirsin. Adın, e-postan ve şifren hesaptan hemen silinir.',
     'Silerken "Gruplardaki adımı da sil" seçiliyse (baştan seçilidir) gruplarda ve değişiklik geçmişinde adının yerine "Silinen üye" yazılır. Seçimi kaldırırsan adın, kimin kime borçlu olduğu anlaşılsın diye gruplarda kalır.',
-    'Harcamalar, fişler ve geçmiş diğer üyelerin hesabı bozulmasın diye kalır. Harcama açıklamasına ya da itiraz notuna elle yazılmış adlar değişmez. Senden başka üyesi olmayan gruplar bütün kayıtları ve fişleriyle hemen silinir.',
+    'Harcamalar, fişler ve geçmiş diğer üyelerin hesabı bozulmasın diye kalır. Harcama açıklamasına ya da itiraz notuna elle yazılmış adlar değişmez. Senden başka üyesi olmayan gruplar bütün kayıtları ve fişleriyle hemen silinir; son üyesi ayrılan grup da öyle.',
     'Silinen bilgiler günlük yedeklerde bir süre daha durur: bilgisayarda en yeni 30, Neon\'da en yeni 3 yedek tutulur.',
     'Demo hesapları 24 saatten sonra, yeni bir demo açıldığında silinir.',
   ]],

@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { demoLogin, discardWaiting, forgotPassword, groups, login, register, setGroup, waitingOnDevice } from '../src/api';
+import { demoLogin, discardWaiting, forgotPassword, groups, login, loginHint, register, setGroup, waitingOnDevice } from '../src/api';
+import { Screen } from '../src/Screen';
 import { Button, Check, colors, confirm, notify, s } from '../src/ui';
 
 export default function Login() {
-  const [isRegister, setIsRegister] = useState(false);
+  const [isRegister, setIsRegister] = useState(!!loginHint.register);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -55,12 +56,14 @@ export default function Login() {
   };
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={[s.content, { paddingTop: 32 }]} keyboardShouldPersistTaps="handled">
+    <Screen contentContainerStyle={{ paddingTop: 32 }}>
       <View style={st.brand}>
         <View style={st.logo}><Text style={st.logoText}>₺</Text></View>
         <Text style={st.appName}>Ortak Hesap</Text>
         <Text style={[s.muted, { textAlign: 'center' }]}>Ev arkadaşları ve gruplar için ortak harcama takibi</Text>
       </View>
+
+      {loginHint.reason && <View style={s.card} accessibilityRole="alert"><Text style={s.trTitle}>{loginHint.reason}</Text></View>}
 
       {waiting > 0 && (
         <View style={[s.card, { gap: 8 }]}>
@@ -119,7 +122,7 @@ export default function Login() {
       </>)}
       <Text style={[s.trSub, { textAlign: 'center' }]}>Hangi bilgilerin neden saklandığını gizlilik sayfasında okuyabilirsin.</Text>
       <Button secondary title="Gizlilik" onPress={() => router.push('/privacy')} />
-    </ScrollView>
+    </Screen>
   );
 }
 

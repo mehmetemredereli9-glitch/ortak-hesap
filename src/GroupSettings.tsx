@@ -4,8 +4,9 @@ import { router } from 'expo-router';
 import { exportCsv, leaveGroup, renameGroup } from './api';
 import { Button, colors, confirm, notify, s } from './ui';
 
-// Ana ekranın altında: grup adını değiştir, gruptan ayrıl. myBalance: ayrılmadan önce uyarmak için.
-export function GroupSettings({ name, myBalance, onChanged }: { name: string; myBalance: number | null; onChanged: () => void }) {
+// Ana ekranın altında: grup adını değiştir, gruptan ayrıl. myBalance: ayrılmadan önce uyarmak için. alone: hesabı olan başka üye
+// yok; ayrılınca gruba kimse ulaşamayacağı için grup silinir.
+export function GroupSettings({ name, myBalance, alone, onChanged }: { name: string; myBalance: number | null; alone: boolean; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -24,11 +25,12 @@ export function GroupSettings({ name, myBalance, onChanged }: { name: string; my
   };
 
   const leave = () =>
-    confirm('Gruptan ayrılınsın mı?',
+    confirm(alone ? 'Grup silinsin mi?' : 'Gruptan ayrılınsın mı?',
+      alone ? 'Bu grupta hesabı olan başka kimse yok. Ayrılırsan grup, bütün harcamaları ve fişleriyle kalıcı olarak silinir; geri getirilemez.' :
       `${myBalance ? 'Bakiyen sıfır değil; önce hesaplaşmanız iyi olur. ' : ''}Grubu artık göremezsin. Harcamaların defterde kalır; davet koduyla geri dönersen kaldığın yerden devam edersin.`,
-      'Ayrıl', async () => {
+      alone ? 'Ayrıl ve grubu sil' : 'Ayrıl', async () => {
         try {
-          await leaveGroup();
+          await leaveGroup(alone);
           router.replace('/groups');
         } catch (e) {
           notify('Ayrılınamadı', (e as Error).message);

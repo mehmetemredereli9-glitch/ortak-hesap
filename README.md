@@ -15,7 +15,7 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 - **Grup özeti:** her kişi için ödedi / payı / bakiye.
 - **Kişi detayı:** bakiyenin harcama harcama dökümü.
 - **Harcama detayı:** kim ne kadar pay aldı, dahil olmayanlar, fiş.
-- **Hesaplaşma:** en az transferle kim kime ne ödeyecek; "Ödendi" ile kapatılır.
+- **Hesaplaşma:** az sayıda transferle kim kime ne ödeyecek; "Ödendi" ile kapatılır.
 - **Hesap ve gruplar (Faz 2a):** e-posta + şifreyle giriş, birden çok grup, davet koduyla katılma. Veriler kendi API'mizde (`api/`) durur; uygulama internet ister.
 - **Değişiklik geçmişi:** grupta kim neyi ne zaman ekledi veya sildi (grup, üye, kişi, harcama, ödeme, davet kodu). Silinen kaydın adı ve tutarı geçmişte kalır. Ana ekrandan "Değişiklik geçmişi".
 - **İnternetsiz çalışma:** son alınan grup verisi cihazda saklanır, internet yokken uygulama onunla açılır ve "📴 İnternet yok" der. İnternetsiz eklenen harcama ve ödeme cihazda kuyruğa girer, listede "⏳ gönderilmedi" görünür; bağlantı gelince sırayla gönderilir. Kimlik ve saat cihazda üretilir, sunucu aynı kaydı iki kez açmaz. İnternetsiz düzenleme ve silme de kuyruğa girer: liste hemen güncel hâli gösterir, bağlantı gelince sırayla gönderilir. Silinmiş bir kaydın silmesi sorun sayılmaz. İtiraz bağlantı ister. Çıkışta grup verisi cihazdan silinir; kuyruk kullanıcıya bağlıdır, aynı cihazda başka biri girerse öncekinin kayıtları onun adına gönderilmez.

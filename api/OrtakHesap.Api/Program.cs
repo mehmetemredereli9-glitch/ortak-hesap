@@ -96,7 +96,13 @@ var app = builder.Build();
 
 // Şema EF migrations ile kurulur ve güncellenir: SQLite için Migrations/, PostgreSQL için Migrations/Postgres.
 using (var scope = app.Services.CreateScope())
-    scope.ServiceProvider.GetRequiredService<AppDb>().Database.Migrate();
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+    db.Database.Migrate();
+    // Eski sürümde son üyesi ayrılan grup sahipsiz kalıyordu. Geçerli davet kodu da yoksa ona bir daha kimse erişemez.
+    var now = DateTime.UtcNow;
+    await DeleteGroups(db, db.Groups.Where(g => !g.Members.Any() && !db.Invites.Any(i => i.GroupId == g.Id && i.ExpiresAt > now)));
+}
 
 // Barındırıcının önünde birden çok proxy varsa X-Forwarded-For'un son adresi kullanıcı değil proxy'dir: herkes aynı
 // deneme sınırını paylaşır. Gerçek adresi koyan, dışarıdan taklit edilemeyen başlığın adı ayarla verilir (render.yaml).
@@ -128,6 +134,12 @@ if (File.Exists(Path.Combine(web, "index.html")))
     app.MapWhen(c => !c.Request.PathBase.HasValue, w =>
     {
         // Adında içerik özeti olan dosyalar değişmez, bir kez iner. Diğerleri (index.html, sw.js) her açılışta sorulur.
+        // Sayfa yalnız kendi adresimizden kod çalıştırır: araya girmiş bir betik yüklenmez. style: react-native-web stilleri satır içi yazar.
+        w.Use((c, next) =>
+        {
+            c.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+            return next();
+        });
         static string Cache(string path) => path.StartsWith("/_expo/static/") || path.StartsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
         w.UseDefaultFiles();
         w.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = Cache(c.Context.Request.Path) });
@@ -185,9 +197,33 @@ var label = new Dictionary<string, string>
 string[] kinds = ["expense", "settlement"], methods = ["card", "cash", "transfer"],
     categories = ["market", "food", "bills", "rent", "transport", "fun", "other"],
     imageTypes = ["image/jpeg", "image/png", "image/webp", "image/heic"];
+const string RenamedPrefix = "Yeni ad: ";
 const int MaxReceiptBytes = 5 * 1024 * 1024;
 const string RemovedName = "Silinen üye";
+const int MaxPeople = 50; // gruptaki kişi; sınırsız olursa tek harcama binlerce satır yazar ve küçük veritabanını doldurur
 const long MaxAmountCents = 100_000_000_000; // 1 milyar ₺; JS'in güvenli tam sayı sınırının çok altında
+
+// Grupları bütün kayıtları ve fişleriyle siler.
+static async Task DeleteGroups(AppDb db, IQueryable<Group> groups)
+{
+    var ids = await groups.Select(g => g.Id).ToListAsync();
+    await db.Expenses.Where(e => ids.Contains(e.GroupId)).ExecuteDeleteAsync(); // önce: harcamadaki kişi silinemez
+    await db.Groups.Where(g => ids.Contains(g.Id)).ExecuteDeleteAsync();
+}
+
+static bool SameName(string a, string b) =>
+    string.Compare(a, b, System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), System.Globalization.CompareOptions.IgnoreCase) == 0;
+
+// Aynı adlı iki kişi ayırt edilemez, ödeme yanlış kişiye yazılır: ikincisi "Mehmet (2)" olur.
+static string FreeName(IReadOnlyCollection<string> taken, string name)
+{
+    var free = name;
+    for (var n = 2; taken.Any(t => SameName(t, free)); n++) free = $"{(name.Length > 45 ? name[..45] : name)} ({n})";
+    return free;
+}
+
+static Task<List<string>> PeopleNames(AppDb db, Guid groupId) => db.People.Where(p => p.GroupId == groupId).Select(p => p.Name).ToListAsync();
+static IResult TooManyPeople() => Error($"Bir grupta en fazla {MaxPeople} kişi olabilir", 409);
 
 static IResult Error(string message, int status = 400) => Results.Json(new { error = message }, statusCode: status);
 static Guid UserId(ClaimsPrincipal u) => Guid.Parse(u.FindFirstValue("sub")!);
@@ -540,14 +576,20 @@ app.MapPost("/me/delete", async (DeleteReq r, ClaimsPrincipal u, AppDb db, HttpC
     if (r.RemoveName)
         foreach (var p in await db.People.Where(p => p.UserId == uid).ToListAsync())
         {
-            var names = new[] { p.Name, user.Name }.Distinct().Select(System.Text.RegularExpressions.Regex.Escape);
-            var pattern = $@"(?<![\p{{L}}\d])({string.Join('|', names)})(?![\p{{L}}\d])"; // "Ali", "Alişan"ın içinde değişmesin
-            var taken = await db.People.CountAsync(x => x.GroupId == p.GroupId && x.Name.StartsWith(RemovedName));
-            p.Name = taken == 0 ? RemovedName : $"{RemovedName} {taken + 1}";
+            // Kişinin bu gruptaki bütün adları: şimdiki, hesabındaki ve adı değiştirildiyse öncekiler.
+            var names = new HashSet<string> { p.Name, user.Name };
+            foreach (var x in await db.Activities.Where(a => a.GroupId == p.GroupId && a.Kind == "person_renamed").OrderByDescending(a => a.At).ToListAsync())
+                if (x.Detail is { } to && names.Contains(to[RenamedPrefix.Length..])) names.Add(x.Title!);
+            // Başkasının adı değişmez: "Ali", "Ali (2)"nin ya da "Alişan"ın içinde; bugün aynı adı taşıyan başka biri varsa da.
+            var others = (await db.People.Where(x => x.GroupId == p.GroupId && x.Id != p.Id).Select(x => x.Name).ToListAsync()).ToHashSet();
+            var all = others.Union(names).OrderByDescending(n => n.Length).Select(System.Text.RegularExpressions.Regex.Escape);
+            var pattern = $@"(?<![\p{{L}}\d])({string.Join('|', all)})(?![\p{{L}}\d])";
+            p.Name = FreeName(others, RemovedName);
+            string Clean(string text) => System.Text.RegularExpressions.Regex.Replace(text, pattern, m => others.Contains(m.Value) ? m.Value : p.Name);
             foreach (var a in await db.Activities.Where(a => a.GroupId == p.GroupId && (a.Detail != null || a.Kind.StartsWith("person_") || a.Kind == "member_removed")).ToListAsync())
             {
-                if (a.Detail is not null) a.Detail = System.Text.RegularExpressions.Regex.Replace(a.Detail, pattern, p.Name);
-                if (a.Title is not null && (a.Kind.StartsWith("person_") || a.Kind == "member_removed")) a.Title = System.Text.RegularExpressions.Regex.Replace(a.Title, pattern, p.Name);
+                if (a.Detail is not null) a.Detail = Clean(a.Detail);
+                if (a.Title is not null && (a.Kind.StartsWith("person_") || a.Kind == "member_removed")) a.Title = Clean(a.Title);
             }
         }
     await db.SaveChangesAsync();
@@ -558,9 +600,7 @@ app.MapPost("/me/delete", async (DeleteReq r, ClaimsPrincipal u, AppDb db, HttpC
     await db.Sessions.Where(s => s.UserId == uid).ExecuteDeleteAsync();
     await db.LoginTries.Where(t => t.UserId == uid).ExecuteDeleteAsync();
     var left = memberships.Select(m => m.GroupId).ToList();
-    var empty = await db.Groups.Where(g => left.Contains(g.Id) && !g.Members.Any()).Select(g => g.Id).ToListAsync();
-    await db.Expenses.Where(e => empty.Contains(e.GroupId)).ExecuteDeleteAsync(); // önce: harcamadaki kişi silinemez
-    await db.Groups.Where(g => empty.Contains(g.Id)).ExecuteDeleteAsync();
+    await DeleteGroups(db, db.Groups.Where(g => left.Contains(g.Id) && !g.Members.Any()));
     await tx.CommitAsync();
     http.Response.Cookies.Delete(AuthCookie, new CookieOptions { Path = "/api" });
     return Results.NoContent();
@@ -613,7 +653,7 @@ app.MapPost("/groups/join", async (CodeReq r, ClaimsPrincipal u, AppDb db) =>
     if (invite is null) return Error("Davet kodu bulunamadı veya süresi doldu", 404);
     var user = await db.Users.FindAsync(UserId(u));
     if (user is null) return Results.Unauthorized();
-    await using var tx = await db.Database.BeginTransactionAsync();
+    await using var tx = await OneAtATime(db, $"kisi-{invite.GroupId}");
     var known = await db.People.AnyAsync(p => p.GroupId == invite.GroupId && p.UserId == user.Id);
     if (!known && r.PersonId is { } pid)
     {
@@ -625,7 +665,12 @@ app.MapPost("/groups/join", async (CodeReq r, ClaimsPrincipal u, AppDb db) =>
         db.Members.Add(new GroupMember { GroupId = invite.GroupId, UserId = user.Id });
         Log(db, invite.GroupId, user.Id, "member_joined");
     }
-    if (!known) db.People.Add(new Person { GroupId = invite.GroupId, UserId = user.Id, Name = user.Name });
+    if (!known)
+    {
+        var names = await PeopleNames(db, invite.GroupId);
+        if (names.Count >= MaxPeople) return TooManyPeople();
+        db.People.Add(new Person { GroupId = invite.GroupId, UserId = user.Id, Name = FreeName(names, user.Name) });
+    }
     await db.SaveChangesAsync();
     await tx.CommitAsync();
     var group = await db.Groups.FindAsync(invite.GroupId);
@@ -650,7 +695,7 @@ static async Task Merge(AppDb db, Guid groupId, Guid old, Guid target, Guid user
     var self = await db.Expenses.Where(e => e.Kind == "settlement" && (e.PayerId == old && e.Participants.Any(p => p.PersonId == target)
         || e.PayerId == target && e.Participants.Any(p => p.PersonId == old))).Select(e => new { e.Id, e.Title, e.AmountCents }).ToListAsync();
     var selfIds = self.Select(x => x.Id).ToList();
-    foreach (var x in self) Log(db, groupId, userId, "settlement_deleted", x.Title, x.AmountCents);
+    foreach (var x in self) Log(db, groupId, userId, "settlement_deleted", x.Title, x.AmountCents, id: x.Id);
     await db.Participants.Where(p => selfIds.Contains(p.ExpenseId)).ExecuteDeleteAsync();
     await db.Expenses.Where(e => selfIds.Contains(e.Id)).ExecuteDeleteAsync();
 
@@ -710,7 +755,7 @@ static async Task<IEnumerable<object>> ExpenseList(IQueryable<Expense> list, App
         Dispute = e.DisputedBy == null ? null : new
         {
             UserId = e.DisputedBy,
-            Name = db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
+            Name = db.People.Where(p => p.GroupId == e.GroupId && p.UserId == e.DisputedBy).Select(p => p.Name).FirstOrDefault() ?? db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
             Note = e.DisputeNote,
             At = DateTime.SpecifyKind(e.DisputedAt!.Value, DateTimeKind.Utc),
         },
@@ -724,7 +769,7 @@ async Task<IEnumerable<object>> Months(Guid groupId, AppDb db) =>
     (await db.Expenses.Where(e => e.GroupId == groupId).Select(e => new
     {
         e.Id, e.Date, e.Version, HasReceipt = e.Receipt != null, e.DisputedAt,
-        By = e.DisputedBy == null ? null : db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
+        By = e.DisputedBy == null ? null : db.People.Where(p => p.GroupId == e.GroupId && p.UserId == e.DisputedBy).Select(p => p.Name).FirstOrDefault() ?? db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
     }).ToListAsync())
     .GroupBy(e => e.Date.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)).OrderByDescending(m => m.Key).Select(m => new
     {
@@ -790,11 +835,21 @@ grp.MapPut("", async (Guid groupId, NameReq r, ClaimsPrincipal u, AppDb db) =>
 
 // Gruptan ayrıl: üyelik kalkar, grubu artık göremez. Kişi kaydı ve harcamaları defterde kalır;
 // aynı kullanıcı davet koduyla dönerse eski kişisine bağlanır (bakiyesi kaybolmaz).
-grp.MapPost("/leave", async (Guid groupId, ClaimsPrincipal u, AppDb db) =>
+// Son üye ayrılınca grup silinir: ona bir daha kimse erişemezdi. deleteGroup, uygulamanın bunu sorduğunu bildirir.
+grp.MapPost("/leave", async (Guid groupId, bool? deleteGroup, ClaimsPrincipal u, AppDb db) =>
 {
     var uid = UserId(u);
-    await using var tx = await db.Database.BeginTransactionAsync();
+    await using var tx = await OneAtATime(db, $"kisi-{groupId}"); // son iki üye aynı anda ayrılırsa grup sahipsiz kalmasın
+    var last = !await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId != uid);
+    if (last && deleteGroup != true)
+        return Error("Grupta senden başka üye kalmadı; ayrılırsan grup bütün kayıtlarıyla silinir. Uygulamayı yenileyip yeniden dene.", 409);
     await db.Members.Where(m => m.GroupId == groupId && m.UserId == uid).ExecuteDeleteAsync();
+    if (last)
+    {
+        await DeleteGroups(db, db.Groups.Where(g => g.Id == groupId));
+        await tx.CommitAsync();
+        return Results.NoContent();
+    }
     Log(db, groupId, uid, "member_left_group");
     await db.SaveChangesAsync();
     await tx.CommitAsync();
@@ -838,14 +893,34 @@ grp.MapPost("/people", async (Guid groupId, NameReq r, ClaimsPrincipal u, AppDb 
 {
     var name = r.Name?.Trim() ?? "";
     if (name.Length is 0 or > 50) return Error("İsim girin");
-    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
-    var names = await db.People.Where(p => p.GroupId == groupId).Select(p => p.Name).ToListAsync();
-    if (names.Any(n => string.Compare(n, name, tr, System.Globalization.CompareOptions.IgnoreCase) == 0)) return Error("Bu isim zaten var", 409);
+    await using var tx = await OneAtATime(db, $"kisi-{groupId}");
+    var names = await PeopleNames(db, groupId);
+    if (names.Any(n => SameName(n, name))) return Error("Bu isim zaten var", 409);
+    if (names.Count >= MaxPeople) return TooManyPeople();
     var person = new Person { GroupId = groupId, Name = name };
     db.People.Add(person);
     Log(db, groupId, UserId(u), "person_added", person.Name);
     await db.SaveChangesAsync();
+    await tx.CommitAsync();
     return Results.Ok(new { person.Id, person.Name });
+});
+
+// Ad düzeltme: hesapsız kişininkini her üye, hesabı olanınkini kendisi ya da grubu kuran. Hesabın adı değişmez, yalnız bu gruptaki.
+grp.MapPut("/people/{id:guid}", async (Guid groupId, Guid id, NameReq r, ClaimsPrincipal u, AppDb db) =>
+{
+    var (uid, name) = (UserId(u), r.Name?.Trim() ?? "");
+    if (name.Length is 0 or > 50) return Error("İsim girin");
+    await using var tx = await OneAtATime(db, $"kisi-{groupId}");
+    var person = await db.People.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
+    if (person is null) return Results.NotFound();
+    if (person.UserId is { } owner && owner != uid && await Owner(db, groupId) != uid) return Error("Bu adı yalnız kişinin kendisi ya da grubu kuran değiştirebilir", 403);
+    if (person.Name == name) return Results.NoContent();
+    if (await db.People.Where(p => p.GroupId == groupId && p.Id != id).Select(p => p.Name).ToListAsync() is var others && others.Any(n => SameName(n, name))) return Error("Bu isim zaten var", 409);
+    Log(db, groupId, uid, "person_renamed", person.Name, detail: RenamedPrefix + name);
+    person.Name = name;
+    await db.SaveChangesAsync();
+    await tx.CommitAsync();
+    return Results.NoContent();
 });
 
 grp.MapDelete("/people/{id:guid}", async (Guid groupId, Guid id, ClaimsPrincipal u, AppDb db) =>
@@ -897,7 +972,7 @@ grp.MapPost("/people/{id:guid}/left", async (Guid groupId, Guid id, LeftReq r, C
 grp.MapPost("/people/{id:guid}/unlink", async (Guid groupId, Guid id, ClaimsPrincipal u, AppDb db) =>
 {
     var uid = UserId(u);
-    await using var tx = await db.Database.BeginTransactionAsync();
+    await using var tx = await OneAtATime(db, $"kisi-{groupId}");
     var person = await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
     if (person?.UserId is not { } target) return Results.NotFound();
     if (target != uid && await Owner(db, groupId) != uid) return Error("Bunu yalnız kişinin kendisi ya da grubu kuran yapabilir", 403);
@@ -905,7 +980,11 @@ grp.MapPost("/people/{id:guid}/unlink", async (Guid groupId, Guid id, ClaimsPrin
     var member = await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId == target);
     if (await db.People.Where(p => p.Id == id && p.UserId == target).ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)null).SetProperty(p => p.Left, !member)) == 0) return Results.NotFound();
     if (member)
-        db.People.Add(new Person { GroupId = groupId, UserId = target, Name = (await db.Users.FindAsync(target))!.Name });
+    {
+        var names = await PeopleNames(db, groupId);
+        if (names.Count >= MaxPeople) return TooManyPeople();
+        db.People.Add(new Person { GroupId = groupId, UserId = target, Name = FreeName(names, (await db.Users.FindAsync(target))!.Name) });
+    }
     Log(db, groupId, uid, "person_unlinked", person.Name);
     await db.SaveChangesAsync();
     await tx.CommitAsync();
@@ -987,6 +1066,9 @@ async Task<IResult> AddExpense(Guid groupId, ExpenseReq r, ClaimsPrincipal u, Ap
     // istemci yeniden denedi) ikinci kayıt açılmaz: idempotent.
     if (r.Id is { } cid && await db.Expenses.Where(x => x.Id == cid).Select(x => (Guid?)x.GroupId).FirstOrDefaultAsync() is { } owner)
         return owner == groupId ? Results.Ok(new { Id = cid }) : Error("Bu kimlik kullanılıyor", 409);
+    // Silinen kaydın kimliği geçmişte durur (Delete): cevabı kaybolan ekleme yeniden gelirse, arada silinen harcama geri gelmesin.
+    if (r.Id is { } old && await db.Activities.Where(a => a.Id == old).Select(a => (Guid?)a.GroupId).FirstOrDefaultAsync() is { } where)
+        return where == groupId ? Results.Ok(new { Id = old }) : Error("Bu kimlik kullanılıyor", 409);
     var title = r.Title!.Trim();
     var ids = r.ParticipantIds!;
     var e = new Expense
@@ -1052,8 +1134,9 @@ grp.MapDelete("/expenses/{id:guid}", async (Guid groupId, Guid id, ClaimsPrincip
     if (e is null) return Results.NotFound();
     var detail = await Detail(e, db); // silinmeden önce
     db.Expenses.Remove(e);
-    Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_deleted" : "expense_deleted", e.Title, e.AmountCents, detail);
-    await db.SaveChangesAsync();
+    Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_deleted" : "expense_deleted", e.Title, e.AmountCents, detail, e.Id);
+    try { await db.SaveChangesAsync(); }
+    catch (DbUpdateException) when (!db.Expenses.Any(x => x.Id == id)) { } // aynı anda başkası da sildi: iş olmuş
     return Results.NoContent();
 });
 
@@ -1093,7 +1176,7 @@ grp.MapGet("/activity", async (Guid groupId, DateTime? before, Guid? beforeId, A
                || beforeId != null && a.At == before.Value.ToUniversalTime() && a.Id.CompareTo(beforeId.Value) < 0)
            orderby a.At descending, a.Id descending
            join usr in db.Users on a.UserId equals usr.Id
-           select new { a.Id, a.Kind, At = DateTime.SpecifyKind(a.At, DateTimeKind.Utc), a.UserId, Actor = usr.Name, a.Title, a.AmountCents, a.Detail })
+           select new { a.Id, a.Kind, At = DateTime.SpecifyKind(a.At, DateTimeKind.Utc), a.UserId, Actor = db.People.Where(p => p.GroupId == groupId && p.UserId == a.UserId).Select(p => p.Name).FirstOrDefault() ?? usr.Name, a.Title, a.AmountCents, a.Detail })
         .Take(ActivityPage).ToListAsync());
 
 // ---- Fiş ----
@@ -1145,8 +1228,8 @@ grp.MapGet("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpResp
 
 app.Run();
 
-static void Log(AppDb db, Guid groupId, Guid userId, string kind, string? title = null, long? cents = null, string? detail = null) =>
-    db.Activities.Add(new Activity { GroupId = groupId, UserId = userId, Kind = kind, Title = title, AmountCents = cents, Detail = detail });
+static void Log(AppDb db, Guid groupId, Guid userId, string kind, string? title = null, long? cents = null, string? detail = null, Guid? id = null) =>
+    db.Activities.Add(new Activity { Id = id ?? Guid.NewGuid(), GroupId = groupId, UserId = userId, Kind = kind, Title = title, AmountCents = cents, Detail = detail });
 
 // Content-Type istemcinin beyanı; dosyanın ilk baytları gerçekten o resim türü mü?
 static bool MatchesType(byte[] b, string type) => type switch

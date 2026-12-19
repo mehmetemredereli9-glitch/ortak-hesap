@@ -61,7 +61,7 @@ export const avatarColor = (index: number) => AVATAR[Math.max(index, 0) % AVATAR
 export function Avatar({ name, index, size = 36 }: { name: string; index: number; size?: number }) {
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColor(index), alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: '#fff', fontWeight: '700', fontSize: size * 0.42 }}>{name.charAt(0).toLocaleUpperCase('tr')}</Text>
+      <Text allowFontScaling={false} style={{ color: '#fff', fontWeight: '700', fontSize: size * 0.42 }}>{name.charAt(0).toLocaleUpperCase('tr')}</Text>
     </View>
   );
 }
@@ -102,17 +102,18 @@ export function Check({ label, checked, onChange }: { label: string; checked: bo
     <Pressable onPress={() => onChange(!checked)} accessibilityRole="checkbox" accessibilityState={{ checked }} aria-checked={checked} accessibilityLabel={label}
       style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }, pressed && s.pressed]}>
       <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: colors.primary, backgroundColor: checked ? colors.primary : '#fff', alignItems: 'center', justifyContent: 'center' }}>
-        {checked && <Text style={{ color: '#fff', fontSize: 14, fontWeight: '800', lineHeight: 18 }}>✓</Text>}
+        {checked && <Text allowFontScaling={false} style={{ color: '#fff', fontSize: 14, fontWeight: '800', lineHeight: 18 }}>✓</Text>}
       </View>
       <Text style={{ flex: 1, fontSize: 15, color: '#374151' }}>{label}</Text>
     </Pressable>
   );
 }
 
-export function Button({ title, onPress, disabled, danger, secondary, small }:
-  { title: string; onPress: () => void; disabled?: boolean; danger?: boolean; secondary?: boolean; small?: boolean }) {
+// label: yalnız simge yazan düğmede ekran okuyucunun söyleyeceği ad.
+export function Button({ title, label, onPress, disabled, danger, secondary, small }:
+  { title: string; label?: string; onPress: () => void; disabled?: boolean; danger?: boolean; secondary?: boolean; small?: boolean }) {
   return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button"
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label}
       style={({ pressed }) => [s.button, secondary && s.buttonSecondary, small && s.buttonSmall, danger && { backgroundColor: colors.minus },
         pressed && { opacity: 0.8 }, disabled && { opacity: 0.4 }]}>
       <Text style={[s.buttonText, secondary && { color: colors.primary }, small && { fontSize: 14 }]}>{title}</Text>

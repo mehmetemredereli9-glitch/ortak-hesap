@@ -1,5 +1,6 @@
 import { Platform, Pressable, Text } from 'react-native';
 import { Stack, router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { colors } from '../src/ui';
 
 // Web: sayfa dili Türkçe; yoksa tarayıcı büyük harfe çevirirken "kişi"yi "KIŞI" yapar, ekran okuyucu da yanlış okur.
@@ -21,7 +22,8 @@ const HeaderLink = ({ label, to }: { label: string; to: '/stats' | '/groups' }) 
 );
 
 export default function Layout() {
-  return (
+  return (<>
+    <StatusBar style="dark" />
     <Stack screenOptions={{ headerTintColor: colors.primary }}>
       <Stack.Screen name="index" options={{
         title: 'Ortak Hesap',
@@ -39,5 +41,5 @@ export default function Layout() {
       <Stack.Screen name="person/[id]" options={{ title: 'Kişi' }} />
       <Stack.Screen name="expense/[id]" options={{ title: 'Harcama' }} />
     </Stack>
-  );
+  </>);
 }

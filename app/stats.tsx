@@ -176,7 +176,7 @@ function StatsScreen() {
                   <CategoryIcon category={b.biggest.category} />
                   <View style={{ flex: 1 }}>
                     <Text style={s.trTitle} numberOfLines={1}>{b.biggest.title}</Text>
-                    <Text style={s.trSub} numberOfLines={1}>{paidBy(nameOf(b.biggest.payerId), b.biggest.method)}</Text>
+                    <Text style={s.trSub} numberOfLines={2}>{paidBy(nameOf(b.biggest.payerId), b.biggest.method)}</Text>
                     <Text style={s.trSub}>{`🕒 ${dayLabel(b.biggest.date)} ${timeOf(b.biggest.date)}`}</Text>
                   </View>
                   <Text style={s.trAmount}>{formatCents(b.biggest.amountCents)}</Text>
@@ -204,7 +204,7 @@ const st = StyleSheet.create({
   bar: { width: '72%', borderRadius: 8 },
   barValue: { fontSize: 10.5, fontWeight: '700', color: colors.primary },
   barLabel: { fontSize: 11, color: colors.muted },
-  itemPct: { fontSize: 12, color: colors.muted, width: 38, textAlign: 'right' },
+  itemPct: { fontSize: 12, color: colors.muted, minWidth: 38, textAlign: 'right' },
   track: { height: 6, borderRadius: 3, backgroundColor: '#f1f5f9', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3 },
   tiles: { flexDirection: 'row', gap: 10 },

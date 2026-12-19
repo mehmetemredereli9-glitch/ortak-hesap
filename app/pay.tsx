@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { addExpense, myUserId, session } from '../src/api';
 import { useData } from '../src/useData';
 import { formatCents, parseAmount, type PaymentMethod } from '../src/domain/settle';
+import { Screen } from '../src/Screen';
 import { Button, Chip, Loading, METHOD_LABEL, notify, s } from '../src/ui';
 
 // Ödeme kaydet: hesaplaşma satırından (kim, kime, borç dolu gelir) ya da boş açılır. Tutar değişebilir: borcun bir kısmı ödenmiş olabilir.
@@ -40,7 +41,7 @@ export default function Pay() {
   };
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <Screen>
       <View style={[s.card, { gap: 8 }]}>
         <Text style={s.label}>Kim ödedi?</Text>
         <View style={s.wrap}>
@@ -61,6 +62,6 @@ export default function Pay() {
         </View>
       </View>
       <Button title={saving ? 'Kaydediliyor…' : 'Ödemeyi kaydet'} onPress={save} disabled={saving} />
-    </ScrollView>
+    </Screen>
   );
 }

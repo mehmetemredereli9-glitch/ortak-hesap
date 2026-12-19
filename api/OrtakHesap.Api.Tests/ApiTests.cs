@@ -802,6 +802,118 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Last_member_leaving_deletes_the_group_only_after_being_asked()
+    {
+        var (a, b) = (await User("Ali"), await User("Bora"));
+        var g = await NewGroup(a);
+        var ali = FirstPerson(await Group(a, g));
+        await AddPerson(a, g, "Hesapsız");
+        await Json(await AddExpense(a, g, ali, [ali]));
+        await Json(await b.PostAsJsonAsync("/groups/join", new { code = await Invite(a, g) }));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await b.PostAsync($"/groups/{g}/leave?deleteGroup=true", null)).StatusCode);
+        Assert.Equal(1, (await Group(a, g)).GetProperty("expenses").GetArrayLength()); // başka üye varken istek grubu silmez
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsync($"/groups/{g}/leave", null)).StatusCode); // eski uygulama sormadan silemez
+        Assert.Equal(1, (await Group(a, g)).GetProperty("expenses").GetArrayLength());
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsync($"/groups/{g}/leave?deleteGroup=true", null)).StatusCode);
+        using var scope = f.Services.CreateScope();
+        var (db, gid) = (scope.ServiceProvider.GetRequiredService<AppDb>(), Guid.Parse(g));
+        Assert.False(await db.Groups.AnyAsync(x => x.Id == gid));
+        Assert.False(await db.Expenses.AnyAsync(x => x.GroupId == gid));
+    }
+
+    [Fact]
+    public async Task Last_two_members_leaving_together_do_not_orphan_the_group()
+    {
+        var (a, b) = (await User("Ali"), await User("Bora"));
+        var g = await NewGroup(a);
+        await Json(await b.PostAsJsonAsync("/groups/join", new { code = await Invite(a, g) }));
+        await Task.WhenAll(a.PostAsync($"/groups/{g}/leave?deleteGroup=true", null), b.PostAsync($"/groups/{g}/leave?deleteGroup=true", null));
+        using var scope = f.Services.CreateScope();
+        Assert.False(await scope.ServiceProvider.GetRequiredService<AppDb>().Groups.AnyAsync(x => x.Id == Guid.Parse(g)));
+    }
+
+    [Fact]
+    public async Task Orphaned_groups_are_cleaned_at_startup_unless_an_invite_still_opens_them()
+    {
+        using var own = new Factory();
+        own.CreateClient().Dispose();
+        var (dead, alive) = (new Group { Name = "Sahipsiz" }, new Group { Name = "Kodu duruyor" });
+        using (var scope = own.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+            db.Groups.AddRange(dead, alive);
+            db.Invites.Add(new InviteCode { Code = "DURANKOD22", GroupId = alive.Id, ExpiresAt = DateTime.UtcNow.AddDays(1) });
+            await db.SaveChangesAsync();
+        }
+        using var again = own.WithWebHostBuilder(_ => { });
+        using var after = again.Services.CreateScope();
+        Assert.Equal(["Kodu duruyor"], await after.ServiceProvider.GetRequiredService<AppDb>().Groups.Select(x => x.Name).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Same_names_get_a_number_and_names_can_be_corrected()
+    {
+        var (a, b, c) = (await User("Mehmet"), await User("mehmet"), await User("Cem"));
+        var g = await NewGroup(a);
+        var code = await Invite(a, g);
+        await Json(await b.PostAsJsonAsync("/groups/join", new { code }));
+        await Json(await c.PostAsJsonAsync("/groups/join", new { code }));
+        string[] Names(JsonElement x) => People(x).Select(p => p.GetProperty("name").GetString()!).ToArray();
+        var group = await Group(a, g);
+        Assert.Equal(["Mehmet", "mehmet (2)", "Cem"], Names(group));
+        var ids = People(group).Select(Id).ToArray();
+        Task<HttpResponseMessage> Rename(HttpClient who, string id, string name) => who.PutAsJsonAsync($"/groups/{g}/people/{id}", new { name });
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Rename(b, ids[1], "CEM")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Rename(c, ids[1], "Başka")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Rename(b, ids[1], " ")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Rename(b, ids[1], "Mehmet K")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Rename(a, ids[2], "Cemal")).StatusCode); // grubu kuran
+        var can = await AddPerson(a, g, "Cam");
+        Assert.Equal(HttpStatusCode.NoContent, (await Rename(c, can, "Can")).StatusCode); // hesapsız kişi: her üye
+        Assert.Equal(["Mehmet", "Mehmet K", "Cemal", "Can"], Names(await Group(a, g)));
+
+        // Geçmişte de gruptaki adıyla görünür; aynı adı taşıyanlardan biri hesabını silince öbürünün adı kalır.
+        await Json(await AddExpense(b, g, ids[0], [ids[0], ids[1]], 10002));
+        Assert.Equal("Mehmet K", (await Json(await a.GetAsync($"/groups/{g}/activity")))[0].GetProperty("actor").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await b.PostAsJsonAsync("/me/delete", new { password = Pw, removeName = true })).StatusCode);
+        var log = System.Text.RegularExpressions.Regex.Unescape(await (await a.GetAsync($"/groups/{g}/activity")).Content.ReadAsStringAsync());
+        Assert.DoesNotContain("Mehmet K", log);
+        Assert.DoesNotContain("mehmet (2)", log);
+        Assert.Contains("Ödeyen: Mehmet", log);
+        Assert.Contains("Paylar: Mehmet, Silinen üye", log);
+    }
+
+    [Fact]
+    public async Task Group_has_a_person_limit()
+    {
+        var (a, b) = (await User("Ali"), await User("Bora"));
+        var g = await NewGroup(a);
+        for (var i = 1; i < 50; i++) await AddPerson(a, g, $"Kişi {i}");
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsJsonAsync($"/groups/{g}/people", new { name = "Fazla" })).StatusCode);
+        var code = await Invite(a, g);
+        Assert.Equal(HttpStatusCode.Conflict, (await b.PostAsJsonAsync("/groups/join", new { code })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await b.GetAsync($"/groups/{g}")).StatusCode); // reddedilen katılma üyelik açmaz
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsync($"/groups/{g}/people/{FirstPerson(await Group(a, g))}/unlink", null)).StatusCode);
+        await Json(await b.PostAsJsonAsync("/groups/join", new { code, personId = Id(People(await Group(a, g))[1]) })); // yeni kişi açmadan katılınır
+    }
+
+    [Fact]
+    public async Task Deleted_expense_does_not_come_back_when_the_add_is_retried()
+    {
+        var a = await User();
+        var g = await NewGroup(a);
+        var me = FirstPerson(await Group(a, g));
+        var body = new { id = Guid.NewGuid(), title = "Market", amountCents = 100, payerId = me, participantIds = new[] { me }, kind = "expense", method = "card", category = "market" };
+        await Json(await a.PostAsJsonAsync($"/groups/{g}/expenses", body));
+        var deletes = await Task.WhenAll(a.DeleteAsync($"/groups/{g}/expenses/{body.id}"), a.DeleteAsync($"/groups/{g}/expenses/{body.id}"));
+        Assert.All(deletes, r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.NoContent, HttpStatusCode.NotFound }));
+        Assert.Equal(body.id.ToString(), Id(await Json(await a.PostAsJsonAsync($"/groups/{g}/expenses", body)))); // kuyruk "gönderildi" saysın
+        Assert.Empty((await Group(a, g)).GetProperty("expenses").EnumerateArray());
+    }
+
+    [Fact]
     public async Task Group_without_members_is_deleted_with_the_last_account()
     {
         var (a, _) = await UserWithEmail("Ali");
@@ -821,7 +933,7 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     {
         var a = await User();
         var g = await NewGroup(a); // 1 kayıt: grup kuruldu
-        for (var i = 0; i < 102; i++) await a.PostAsJsonAsync($"/groups/{g}/people", new { name = $"Kişi {i}" });
+        for (var i = 0; i < 102; i++) await a.PutAsJsonAsync($"/groups/{g}", new { name = $"Ev {i}" });
 
         var first = (await Json(await a.GetAsync($"/groups/{g}/activity"))).EnumerateArray().ToList();
         Assert.Equal(100, first.Count);
