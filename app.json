@@ -28,7 +28,8 @@
         "expo-image-picker",
         {
           "cameraPermission": "Fiş fotoğrafı çekmek için kamera izni gerekir.",
-          "photosPermission": "Fiş fotoğrafı seçmek için galeri izni gerekir."
+          "photosPermission": "Fiş fotoğrafı seçmek için galeri izni gerekir.",
+          "microphonePermission": false
         }
       ],
       "expo-secure-store",

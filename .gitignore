@@ -44,3 +44,6 @@ yarn-error.*
 api/**/bin/
 api/**/obj/
 api/**/*.db*
+
+# Yerelde derlenen Android paketi
+*.apk
