@@ -2,7 +2,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { s } from '../src/ui';
 
 // Metin kodun gerçekten yaptığını anlatır; saklanan veri ya da hizmet değişirse burayı da değiştirin.
-const CONTACT = ''; // TASLAK: yayına almadan önce site sahibi iletişim adresini yazar
+const CONTACT = 'mehmetemredereli9@gmail.com';
 const UPDATED = '19 Aralık 2026';
 
 const sections: [string, string[]][] = [
@@ -31,7 +31,7 @@ const sections: [string, string[]][] = [
   ]],
   ['Hakların', [
     'KVKK\'nın 11. maddesine göre bilgilerinin bir kopyasını isteyebilir, düzeltilmesini ya da silinmesini talep edebilirsin.',
-    CONTACT ? `İletişim: ${CONTACT}` : 'İletişim: (yayından önce eklenecek)',
+    `İletişim: ${CONTACT}`,
   ]],
 ];
 
