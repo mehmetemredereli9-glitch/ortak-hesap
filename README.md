@@ -53,7 +53,7 @@ EXPO_PUBLIC_API_URL=http://192.168.1.x:5200
 
 ### Demo girişi
 
-Geliştirmede giriş ekranında **"Demo olarak dene"** düğmesi var: form doldurmadan ortak bir deneme hesabıyla, örnek harcamaları olan "Demo Ev" grubuna girer. API tarafında `Demo:Enabled` yalnız `appsettings.Development.json` içinde açık; yayında `/auth/demo` uç noktası hiç yoktur. Demo hesabını herkes paylaşır, gerçek veri girmeyin.
+Giriş ekranında **"Demo olarak dene"** düğmesi var: kayıt olmadan, örnek harcamaları olan "Demo Ev" grubuyla uygulamayı açar. Her tıklama ziyaretçiye özel yeni bir hesap açar, kimse başkasının demosunu görmez; 24 saati geçen demolar silinir (`Demo.cs`). `Demo:Enabled` ile açılıp kapanır. Demo hesabıyla davet koduyla gruba katılınamaz.
 
 ### Uygulama
 
@@ -126,13 +126,13 @@ Tasarım kararları:
 - **Oturum iptali:** `TokensValidAfter`; şifre değişince ve hesap silinince bu andan önce verilmiş token'lar her istekte reddedilir.
 - **Web oturumu:** token JavaScript'e verilmez; `oh_token` çerezinde (HttpOnly, SameSite=Strict, Path=/api, yayında Secure). XSS token'ı çalamaz, başka site çerezle istek atamaz. Çıkışta sunucu çerezi siler (`POST /auth/logout`).
 - **Yetki:** `/groups/{id}` altındaki her uç nokta üyeliği kontrol eder (403). Kişi ve harcama kimliklerinin o gruba ait olduğu ayrıca kontrol edilir.
-- **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; dosyanın ilk baytları bildirilen türle uyuşmalı. İstek gövdesi 6 MB ile sınırlı.
+- **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; tür dosyanın ilk baytlarından belirlenir. İstek gövdesi 6 MB ile sınırlı.
 - **Başlıklar:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. Geliştirme dışında HSTS ve https yönlendirmesi açık.
 - **CORS:** `Cors:Origins` verilirse yalnız o adresler, verilmezse (geliştirme) hepsi. Token çerezde değil başlıkta gittiği için başka bir site kullanıcı adına istek atamaz.
 - **Veritabanı:** geliştirmede SQLite, yayında PostgreSQL (şifreli bağlantı zorunlu). Şema EF Core migrations ile açılışta uygulanır.
 - **Ters proxy:** Docker imajında `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`; deneme sınırı gerçek kullanıcı IP'sine göre işler.
 
-Yapılacaklar: e-posta doğrulama ve şifre sıfırlama (bir e-posta gönderme servisi gerekir).
+Yapılacaklar: e-posta doğrulama.
 
 ## Yayına alma
 
@@ -147,10 +147,10 @@ Ortam değişkenleri:
 | `ConnectionStrings__Postgres` | PostgreSQL bağlantısı. `postgresql://kullanıcı:şifre@host/db?sslmode=require` biçimi de olur. Yayında zorunlu; yoksa API açılmaz. Bağlantı her zaman şifreli (`SslMode=Require` ve üstü). |
 | `Jwt__Key` | En az 32 baytlık rastgele anahtar (`openssl rand -base64 48`). Değişirse herkes yeniden giriş yapar. |
 | `Cors__Origins__0` | İsteğe bağlı: API'yi başka bir adresten çağıracak web sitesi. Tek serviste gerekmez. |
-| `Email__ResendApiKey` | Şifre sıfırlama e-postaları için [Resend](https://resend.com) API anahtarı. Yoksa e-posta gitmez (API uyarı yazar), geri kalan her şey çalışır. |
-| `Email__From` | Gönderen, örn. `Ortak Hesap <bildirim@alanadin.com>`. Resend'de doğrulanmış alan adı gerekir; verilmezse Resend'in deneme adresi kullanılır (yalnız kendi e-postana gönderir). |
+| `Email__BrevoApiKey` | Şifre sıfırlama e-postaları için [Brevo](https://www.brevo.com) API anahtarı. Yoksa "Şifremi unuttum" hata verir, geri kalan her şey çalışır. |
+| `Email__From` | Gönderen e-posta adresi; Brevo'da doğrulanmış olmalı. Kendi alan adı gerekmez (Gmail adresi olursa Brevo, gönderen adresini kendi alan adıyla değiştirir). |
 | `App__Url` | Sıfırlama bağlantısının başındaki site adresi. Render'da verilmez (`RENDER_EXTERNAL_URL` kullanılır). |
-| `Demo__Enabled` | Verilmez (kapalı). `true` olursa linki bilen herkes ortak demo hesabına girer. |
+| `Demo__Enabled` | `true` ise "Demo olarak dene" çalışır (`render.yaml`de açık). |
 
 ### Telefon uygulaması (EAS)
 

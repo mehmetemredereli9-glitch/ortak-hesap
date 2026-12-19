@@ -57,32 +57,65 @@ public class DemoFactory : Factory
 
 public class DemoTests(DemoFactory f) : IClassFixture<DemoFactory>
 {
-    [Fact]
-    public async Task Demo_login_opens_sample_group_once()
+    async Task<HttpClient> Demo()
     {
-        async Task<HttpClient> Demo()
-        {
-            var c = f.CreateClient();
-            var r = await c.PostAsync("/auth/demo", null);
-            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
-            var token = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
-            c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            return c;
-        }
+        var c = f.CreateClient();
+        var r = await c.PostAsync("/auth/demo", null);
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var token = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return c;
+    }
 
-        var a = await Demo();
-        var groups = (await a.GetFromJsonAsync<JsonElement>("/groups")).EnumerateArray().ToList();
-        Assert.Equal("Demo Ev", Assert.Single(groups).GetProperty("name").GetString());
-        var g = groups[0].GetProperty("id").GetString();
-        var data = await a.GetFromJsonAsync<JsonElement>($"/groups/{g}");
+    static async Task<string> OnlyGroup(HttpClient c)
+    {
+        var g = Assert.Single((await c.GetFromJsonAsync<JsonElement>("/groups")).EnumerateArray());
+        Assert.Equal("Demo Ev", g.GetProperty("name").GetString());
+        return g.GetProperty("id").GetString()!;
+    }
+
+    [Fact]
+    public async Task Each_demo_visitor_gets_a_private_sample_group()
+    {
+        var (a, b) = (await Demo(), await Demo());
+        var (ga, gb) = (await OnlyGroup(a), await OnlyGroup(b));
+        Assert.NotEqual(ga, gb);
+        Assert.Equal(HttpStatusCode.Forbidden, (await b.GetAsync($"/groups/{ga}")).StatusCode);
+        var data = await a.GetFromJsonAsync<JsonElement>($"/groups/{ga}");
         Assert.Equal(3, data.GetProperty("people").GetArrayLength());
         Assert.Equal(22, data.GetProperty("expenses").GetArrayLength()); // 4 yakın + 18 geçmiş aylardan
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.PostAsJsonAsync("/groups/join", new { code = "ABCD123456" })).StatusCode);
+    }
 
-        // İkinci demo girişi aynı hesaba girer, veriyi çoğaltmaz.
-        var b = await Demo();
-        Assert.Single((await b.GetFromJsonAsync<JsonElement>("/groups")).EnumerateArray());
-        // Demo hesabına şifreyle girilemez.
-        Assert.Equal(HttpStatusCode.Unauthorized, (await f.CreateClient().PostAsJsonAsync("/auth/login", new { email = "demo", password = "" })).StatusCode);
+    [Fact]
+    public async Task Old_demos_are_deleted_but_real_accounts_stay()
+    {
+        var (old, shared, fresh) = (await Demo(), await Demo(), await Demo());
+        var (gOld, gShared, gFresh) = (Guid.Parse(await OnlyGroup(old)), Guid.Parse(await OnlyGroup(shared)), Guid.Parse(await OnlyGroup(fresh)));
+        // Adı demo hesabına benzeyen gerçek kullanıcı, demo grubuna davetle girer: ne kendisi ne grup silinmeli.
+        var real = f.CreateClient();
+        var realEmail = $"demo-20200101000000-{Guid.NewGuid():N}@ornek.com";
+        var reg = await real.PostAsJsonAsync("/auth/register", new { email = realEmail, password = "Guclu-Sifre-2026", name = "Ali" });
+        real.DefaultRequestHeaders.Authorization = new("Bearer", (await reg.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString());
+        var code = (await (await shared.PostAsync($"/groups/{gShared}/invite", null)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+        Assert.True((await real.PostAsJsonAsync("/groups/join", new { code })).IsSuccessStatusCode);
+
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        foreach (var g in new[] { gOld, gShared })
+        {
+            var demo = await db.Users.FirstAsync(u => !u.Email.Contains("@") && db.Members.Any(m => m.GroupId == g && m.UserId == u.Id));
+            demo.Email = OrtakHesap.Api.Demo.NewEmail(DateTime.UtcNow.AddDays(-2));
+        }
+        await db.SaveChangesAsync();
+        await Demo(); // temizlik yeni demo açılırken çalışır
+
+        var left = await db.Groups.Select(g => g.Id).ToListAsync();
+        Assert.DoesNotContain(gOld, left);
+        Assert.Contains(gShared, left);
+        Assert.Contains(gFresh, left);
+        Assert.True(await db.Users.AnyAsync(u => u.Email == realEmail));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await old.GetAsync("/groups")).StatusCode);
     }
 }
 

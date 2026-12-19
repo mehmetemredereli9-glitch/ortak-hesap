@@ -235,6 +235,8 @@ static string Stamp(User u) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8
 
 app.MapPost("/auth/forgot", async (EmailReq r, AppDb db, Mailer mailer, ILogger<Program> log) =>
 {
+    // Hesaptan bağımsız yanıt: gönderim kurulmadıysa "gönderildi" deyip kullanıcıyı boşuna bekletme.
+    if (!mailer.Ready) return Error("Şifre sıfırlama e-postası şu an gönderilemiyor. Daha sonra tekrar dene.", 503);
     var email = r.Email?.Trim().ToLowerInvariant() ?? "";
     var user = email.Contains('@') && email.Length <= 254 ? await db.Users.FirstOrDefaultAsync(u => u.Email == email) : null;
     // Bağlantının adresi istekten (Host başlığı) alınmaz: saldırgan kendi sitesine giden bağlantı ürettiremesin.
@@ -280,53 +282,38 @@ app.MapPost("/auth/reset", async (ResetReq r, AppDb db) =>
     return Results.NoContent();
 }).RequireRateLimiting("auth");
 
-// Tek dokunuşla deneme hesabı: ortak "Demo" kullanıcısı ve örnek verili "Demo Ev" grubu. Yalnız Demo:Enabled açıkken
-// (appsettings.Development.json) vardır; yayında kapalıdır. Herkes aynı demo hesabını paylaşır, gerçek veri girilmemeli.
+// Tek dokunuşla deneme: her istekte ziyaretçiye özel bir hesap ve örnek verili "Demo Ev" grubu açılır; kimse başkasının
+// demosunu görmez ya da bozmaz. Yalnız Demo:Enabled açıkken vardır. 24 saati geçen demolar yeni demo açılırken silinir.
 if (app.Configuration.GetValue("Demo:Enabled", false))
 {
     app.MapPost("/auth/demo", async (AppDb db, HttpContext http) =>
     {
-        // E-posta alanı geçersiz bir değer: kayıt formuyla bu hesap hiç açılamaz, şifreyle de girilemez.
-        const string DemoEmail = "demo";
+        var now = DateTime.UtcNow;
+        await Demo.DeleteOlderThan(db, now.AddHours(-24));
+        // Ücretsiz veritabanı küçük: demo düğmesine art arda basan biri onu dolduramasın.
+        if (await Demo.Users(db).CountAsync() >= 500) return Error("Demo şu an çok yoğun. Ücretsiz kayıt olup deneyebilirsin.", 503);
         const string DemoName = "Deniz (sen)"; // ekranda "Deniz (sen) ödedi" okunur
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == DemoEmail);
-        if (user is not null && user.Name != DemoName)
-        {
-            // Eski adla açılmış demo hesabını yeni ada taşı.
-            user.Name = DemoName;
-            await db.People.Where(p => p.UserId == user.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Name, DemoName));
-            await db.SaveChangesAsync();
-        }
-        if (user is null)
-        {
-            user = new User { Email = DemoEmail, Name = DemoName };
-            user.PasswordHash = hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
-            var group = new Group { Name = "Demo Ev" };
-            group.Members.Add(new GroupMember { UserId = user.Id });
-            Person me = new() { GroupId = group.Id, UserId = user.Id, Name = DemoName },
-                ayse = new() { GroupId = group.Id, Name = "Ayşe", CreatedAt = me.CreatedAt.AddSeconds(1) },
-                bora = new() { GroupId = group.Id, Name = "Bora", CreatedAt = me.CreatedAt.AddSeconds(2) };
-            db.Users.Add(user);
-            db.Groups.Add(group);
-            db.People.AddRange(me, ayse, bora);
-            var now = DateTime.UtcNow;
-            db.Expenses.AddRange(
-                DemoSample(group.Id, "Market", 45_000, me, "card", "market", now.AddDays(-1), me, ayse, bora),
-                DemoSample(group.Id, "Elektrik faturası", 30_000, ayse, "transfer", "bills", now.AddDays(-4), me, ayse, bora),
-                DemoSample(group.Id, "Pizza", 18_000, bora, "cash", "food", now.AddDays(-2), me, bora),
-                DemoSample(group.Id, "Taksi", 12_000, me, "card", "transport", now.AddDays(-9), me, ayse));
-            try
-            {
-                await db.SaveChangesAsync();
-            }
-            catch (DbUpdateException)
-            {
-                // Aynı anda gelen başka bir ilk demo isteği hesabı açtı (e-posta benzersiz): onunkini kullan.
-                db.ChangeTracker.Clear();
-                user = await db.Users.FirstAsync(u => u.Email == DemoEmail);
-            }
-        }
-        await AddDemoHistory(db, user.Id);
+        var user = new User { Email = Demo.NewEmail(now), Name = DemoName };
+        user.PasswordHash = hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        var group = new Group { Name = "Demo Ev" };
+        group.Members.Add(new GroupMember { UserId = user.Id });
+        Person me = new() { GroupId = group.Id, UserId = user.Id, Name = DemoName },
+            ayse = new() { GroupId = group.Id, Name = "Ayşe", CreatedAt = me.CreatedAt.AddSeconds(1) },
+            bora = new() { GroupId = group.Id, Name = "Bora", CreatedAt = me.CreatedAt.AddSeconds(2) };
+        db.Users.Add(user);
+        db.Groups.Add(group);
+        db.People.AddRange(me, ayse, bora);
+        db.Expenses.AddRange(
+            DemoSample(group.Id, "Market", 45_000, me, "card", "market", now.AddDays(-1), me, ayse, bora),
+            DemoSample(group.Id, "Elektrik faturası", 30_000, ayse, "transfer", "bills", now.AddDays(-4), me, ayse, bora),
+            DemoSample(group.Id, "Pizza", 18_000, bora, "cash", "food", now.AddDays(-2), me, bora),
+            DemoSample(group.Id, "Taksi", 12_000, me, "card", "transport", now.AddDays(-9), me, ayse));
+        AddDemoPast(db, group.Id, now, me, ayse, bora);
+        // Değişiklik geçmişi boş görünmesin: demo harcamaları, demo kullanıcısı eklemiş gibi kaydedilir.
+        var list = db.Expenses.Local.ToList();
+        db.Activities.Add(new Activity { GroupId = group.Id, UserId = user.Id, Kind = "group_created", Title = group.Name, At = list.Min(e => e.Date).AddDays(-1) });
+        db.Activities.AddRange(list.Select(e => new Activity { GroupId = group.Id, UserId = user.Id, Kind = "expense_added", Title = e.Title, AmountCents = e.AmountCents, At = e.Date }));
+        await db.SaveChangesAsync();
         return SignIn(http, user);
     }).RequireRateLimiting("auth");
 }
@@ -337,30 +324,9 @@ static Expense DemoSample(Guid groupId, string title, long cents, Person payer, 
     Participants = who.Select((p, pos) => new ExpenseParticipant { PersonId = p.Id, Pos = pos }).ToList(),
 };
 
-// İstatistik grafiği boş görünmesin: demo grubuna önceki 5 aydan örnek harcamalar. Eski demo hesaplarına da bir kez eklenir.
-// shortcut: aynı anda gelen iki ilk demo isteği geçmişi iki kez ekleyebilir, yalnız geliştirmede olduğu için kabul.
-static async Task AddDemoHistory(AppDb db, Guid userId)
+// İstatistik grafiği boş görünmesin: demo grubuna önceki 5 aydan örnek harcamalar.
+static void AddDemoPast(AppDb db, Guid groupId, DateTime now, Person me, Person ayse, Person bora)
 {
-    var groupId = await db.Members.Where(m => m.UserId == userId).Select(m => m.GroupId).FirstAsync();
-    var now = DateTime.UtcNow;
-    if (!await db.Expenses.AnyAsync(e => e.GroupId == groupId && e.Date < now.AddDays(-40)))
-        await AddDemoPast(db, groupId, now);
-    // Değişiklik geçmişi boş görünmesin: demo harcamaları, demo kullanıcısı eklemiş gibi kaydedilir.
-    if (!await db.Activities.AnyAsync(a => a.GroupId == groupId))
-    {
-        var group = await db.Groups.FindAsync(groupId);
-        var list = await db.Expenses.Where(e => e.GroupId == groupId).Select(e => new { e.Kind, e.Title, e.AmountCents, e.Date }).ToListAsync();
-        db.Activities.Add(new Activity { GroupId = groupId, UserId = userId, Kind = "group_created", Title = group!.Name, At = list.Min(e => e.Date).AddDays(-1) });
-        db.Activities.AddRange(list.Select(e => new Activity { GroupId = groupId, UserId = userId, Kind = "expense_added", Title = e.Title, AmountCents = e.AmountCents, At = e.Date }));
-        await db.SaveChangesAsync();
-    }
-}
-
-static async Task AddDemoPast(AppDb db, Guid groupId, DateTime now)
-{
-    var p = await db.People.Where(x => x.GroupId == groupId).OrderBy(x => x.CreatedAt).ToListAsync();
-    if (p.Count < 3) return;
-    var (me, ayse, bora) = (p[0], p[1], p[2]);
     DateTime At(int monthsAgo, int day, int hour) => new DateTime(now.Year, now.Month, 1, hour, 15, 0, DateTimeKind.Utc).AddMonths(-monthsAgo).AddDays(day - 1);
     db.Expenses.AddRange(
         DemoSample(groupId, "Market", 38_000, me, "card", "market", At(5, 6, 18), me, ayse, bora),
@@ -381,7 +347,6 @@ static async Task AddDemoPast(AppDb db, Guid groupId, DateTime now)
         DemoSample(groupId, "Doğalgaz faturası", 33_000, me, "transfer", "bills", At(1, 10, 9), me, ayse, bora),
         DemoSample(groupId, "Pide", 21_000, bora, "cash", "food", At(1, 16, 20), me, ayse, bora),
         DemoSample(groupId, "Taksi", 11_000, ayse, "card", "transport", At(1, 23, 1), ayse, bora));
-    await db.SaveChangesAsync();
 }
 
 
@@ -453,6 +418,9 @@ app.MapPost("/groups", async (NameReq r, ClaimsPrincipal u, AppDb db) =>
 
 app.MapPost("/groups/join", async (CodeReq r, ClaimsPrincipal u, AppDb db) =>
 {
+    // Demo hesabı 24 saat sonra silinir; gerçek bir gruba girip orada iz bırakmasın.
+    var uid = UserId(u);
+    if (await Demo.Users(db).AnyAsync(x => x.Id == uid)) return Error("Demo hesabıyla gruba katılamazsın. Ücretsiz kayıt olup aynı kodu kullan.", 403);
     var code = r.Code?.Trim().ToUpperInvariant() ?? "";
     var now = DateTime.UtcNow;
     var invite = await db.Invites.FirstOrDefaultAsync(i => i.Code == code && i.ExpiresAt > now);

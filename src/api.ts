@@ -89,7 +89,7 @@ export async function login(email: string, password: string) {
 export const forgotPassword = (email: string) => request<void>('/auth/forgot', 'POST', { email });
 export const resetPassword = (token: string, password: string) => request<void>('/auth/reset', 'POST', { token, password });
 
-// Yalnız geliştirmede: sunucu ortak demo hesabının token'ını verir.
+// Sunucu ziyaretçiye özel, 24 saatlik bir demo hesabı açar.
 export async function demoLogin() {
   setToken(await request<{ token: string; userId: string }>('/auth/demo', 'POST'));
 }

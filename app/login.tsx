@@ -38,7 +38,7 @@ export default function Login() {
     }
   };
 
-  // Form doldurmadan dene: ortak demo hesabıyla girip doğrudan örnek verili gruba açılır.
+  // Form doldurmadan dene: kişiye özel geçici demo hesabıyla girip doğrudan örnek verili gruba açılır.
   const demo = async () => {
     setBusy(true);
     try {
@@ -60,10 +60,10 @@ export default function Login() {
         <Text style={[s.muted, { textAlign: 'center' }]}>Ev arkadaşları ve gruplar için ortak harcama takibi</Text>
       </View>
 
-      {__DEV__ && (
+      {!forgot && (
         <View style={[s.card, { gap: 8 }]}>
           <Button title={busy ? 'Bekleyin…' : '▶ Demo olarak dene'} onPress={demo} disabled={busy} />
-          <Text style={[s.trSub, { textAlign: 'center' }]}>Ortak deneme hesabı, örnek harcamalarla. Gerçek veri girmeyin.</Text>
+          <Text style={[s.trSub, { textAlign: 'center' }]}>Kayıt gerekmez. Sana özel örnek hesap açılır, 24 saat sonra silinir.</Text>
         </View>
       )}
 
