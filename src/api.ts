@@ -1,4 +1,5 @@
 import 'expo-sqlite/localStorage/install'; // telefonda da localStorage (SQLite üstünde); web'de tarayıcınınki
+import { useSyncExternalStore } from 'react';
 import { Platform, Share } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
@@ -25,6 +26,12 @@ export type GroupInfo = { id: string; name: string };
 
 export const session = { token: read(TOKEN), groupId: read(GROUP) };
 
+// Oturum bitince ekran kendiliğinden yeniden çizilir; girişe dönüş yalnız logout'taki yönlendirmeye bağlı kalmaz.
+const watchers = new Set<() => void>();
+const subscribe = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
+const signedIn = () => session.token !== null;
+export const useSignedIn = () => useSyncExternalStore(subscribe, signedIn, signedIn);
+
 // 24 saatlik demo hesabı mı? Yalnız ekran için.
 export const isDemo = (): boolean => read(DEMO) !== null;
 
@@ -42,6 +49,7 @@ function setToken(auth: { token: string; userId: string } | null) {
   write(USER, auth?.userId ?? null);
   write(DEMO, null);
   if (!auth) setGroup(null);
+  watchers.forEach((f) => f());
 }
 
 export function logout() {

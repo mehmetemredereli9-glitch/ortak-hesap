@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router } from 'expo-router';
-import { addExpense, addPerson, inviteCode, isDemo, logout, myUserId, pendingCount, session } from '../src/api';
+import { addExpense, addPerson, inviteCode, isDemo, logout, myUserId, pendingCount, session, useSignedIn } from '../src/api';
 import { useData } from '../src/useData';
 import { GroupSettings } from '../src/GroupSettings';
 import { formatCents, ledger, settle, summarize, type Transfer } from '../src/domain/settle';
 import { Avatar, Button, CategoryIcon, balanceColor, colors, confirm, dayLabel, notify, paidBy, s, shareText, signed, timeOf } from '../src/ui';
 
 export default function Home() {
-  if (!session.token) return <Redirect href="/login" />;
+  const signedIn = useSignedIn();
+  if (!signedIn) return <Redirect href="/login" />;
   if (!session.groupId) return <Redirect href="/groups" />;
   return <GroupHome />;
 }
@@ -21,6 +22,16 @@ function GroupHome() {
   const [code, setCode] = useState<string | null>(null);
   const [raw, setRaw] = useState('');
   const [query, setQuery] = useState('');
+  // Grubun adı boş olamaz: boşsa veri henüz gelmedi. "0,00 ₺" göstermek hesap silinmiş sanılmasına yol açar.
+  if (!groupName) {
+    return (
+      <View style={[s.screen, s.content, { alignItems: 'center', paddingTop: 80 }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={s.muted}>Yükleniyor…</Text>
+        <Button secondary title="Yeniden dene" onPress={reload} />
+      </View>
+    );
+  }
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '?';
   const summary = summarize(people, expenses);
   const transfers = settle(summary);

@@ -25,6 +25,29 @@ test('demo: harcama eklenir, düzenlenir, geçmişte eski ve yeni tutar görün�
   expect(errors).toEqual([]);
 });
 
+test('oturumu geçersiz kalan kişi boş grup değil giriş ekranını görür', async ({ page, context }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
+  await context.clearCookies();
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('veri gelmeden 0 TL gösterilmez', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
+  let release = () => {};
+  const wait = new Promise<void>((r) => { release = r; });
+  await page.route(/\/api\/groups\/[^/]+$/, async (route) => { await wait; await route.continue(); });
+  await page.goto('/');
+  await expect(page.getByText('Yükleniyor…')).toBeVisible();
+  await expect(page.getByText(/^0,00/)).toHaveCount(0);
+  release();
+  await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
+});
+
 test('gizlilik sayfası giriş yapmadan okunur', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Gizlilik' }).click();
