@@ -1,0 +1,98 @@
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace OrtakHesap.Api;
+
+// Grup, üyelik ve kişi kuralları.
+public static class GroupService
+{
+    internal const string RenamedPrefix = "Yeni ad: ";
+
+    internal const string RemovedName = "Silinen üye";
+    internal const int MaxPeople = 50; // gruptaki kişi; sınırsız olursa tek harcama binlerce satır yazar ve küçük veritabanını doldurur
+
+    // Grupları bütün kayıtları ve fişleriyle siler.
+    internal static async Task DeleteGroups(AppDb db, IQueryable<Group> groups)
+    {
+        var ids = await groups.Select(g => g.Id).ToListAsync();
+        await db.Expenses.Where(e => ids.Contains(e.GroupId)).ExecuteDeleteAsync(); // önce: harcamadaki kişi silinemez
+        await db.Groups.Where(g => ids.Contains(g.Id)).ExecuteDeleteAsync();
+    }
+
+    internal static bool SameName(string a, string b) =>
+        string.Compare(a, b, System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), System.Globalization.CompareOptions.IgnoreCase) == 0;
+
+    // Aynı adlı iki kişi ayırt edilemez, ödeme yanlış kişiye yazılır: ikincisi "Mehmet (2)" olur.
+    internal static string FreeName(IReadOnlyCollection<string> taken, string name)
+    {
+        var free = name;
+        for (var n = 2; taken.Any(t => SameName(t, free)); n++) free = $"{(name.Length > 45 ? name[..45] : name)} ({n})";
+        return free;
+    }
+
+    internal static Task<List<string>> PeopleNames(AppDb db, Guid groupId) => db.People.Where(p => p.GroupId == groupId).Select(p => p.Name).ToListAsync();
+    internal static IResult TooManyPeople() => Error($"Bir grupta en fazla {MaxPeople} kişi olabilir", 409);
+
+    // Aynı anahtarla gelen işler sırayla yapılır; kilit veritabanında olduğu için birden çok sunucuda da geçerlidir ve işlem
+    // bitince kendiliğinden bırakılır. SQLite'ta (geliştirme) yazma işlemi zaten bütün veritabanını kilitler (BEGIN IMMEDIATE).
+    internal static async Task<IDbContextTransaction> OneAtATime(AppDb db, string key)
+    {
+        var tx = await db.Database.BeginTransactionAsync();
+        if (db.Database.IsNpgsql()) await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))");
+        return tx;
+    }
+
+    // Hesapsız kişiyi kullanıcıya bağlar; aynı anda iki kişi aynı adı seçerse yalnız ilki alır. Hata yoksa null.
+    internal static async Task<IResult?> Claim(AppDb db, Guid groupId, Guid personId, Guid userId)
+    {
+        var person = await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId && p.GroupId == groupId);
+        if (person is null || await db.People.Where(p => p.Id == personId && p.UserId == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)userId)) == 0)
+            return Error("Bu kişi artık seçilemiyor. Listeyi yenileyip yeniden dene.", 409);
+        Log(db, groupId, userId, "person_claimed", person.Name);
+        return null;
+    }
+
+    // old kişisinin bütün kayıtlarını target'a geçirir ve old'u siler. Fişler belleğe alınmasın diye harcamalar yüklenmez.
+    internal static async Task Merge(AppDb db, Guid groupId, Guid old, Guid target, Guid userId)
+    {
+        // İkisi arasındaki ödeme, kişinin kendine ödemesi olurdu; birleşince etkisi sıfırdır.
+        var self = await db.Expenses.Where(e => e.Kind == "settlement" && (e.PayerId == old && e.Participants.Any(p => p.PersonId == target)
+            || e.PayerId == target && e.Participants.Any(p => p.PersonId == old))).Select(e => new { e.Id, e.Title, e.AmountCents }).ToListAsync();
+        var selfIds = self.Select(x => x.Id).ToList();
+        foreach (var x in self) Log(db, groupId, userId, "settlement_deleted", x.Title, x.AmountCents, id: x.Id);
+        await db.Participants.Where(p => selfIds.Contains(p.ExpenseId)).ExecuteDeleteAsync();
+        await db.Expenses.Where(e => selfIds.Contains(e.Id)).ExecuteDeleteAsync();
+
+        // Açık kalmış düzenleme formları eski kişiyi geri yazmasın: sürüm artar.
+        await db.Expenses.Where(e => e.PayerId == old || e.Participants.Any(p => p.PersonId == old)).ExecuteUpdateAsync(s => s.SetProperty(e => e.Version, e => e.Version + 1));
+        await db.Expenses.Where(e => e.PayerId == old).ExecuteUpdateAsync(s => s.SetProperty(e => e.PayerId, target));
+
+        // İkisi de aynı harcamadaysa paylar toplanır. Eşit bölüşümde önce herkesin bugünkü payı yazılır (istemcideki splitCents ile aynı).
+        var both = await db.Expenses.Where(e => e.Participants.Any(p => p.PersonId == old) && e.Participants.Any(p => p.PersonId == target))
+            .Select(e => new { e.Id, e.AmountCents }).ToListAsync();
+        var bothIds = both.Select(x => x.Id).ToList();
+        var parts = (await db.Participants.Where(p => bothIds.Contains(p.ExpenseId)).ToListAsync()).ToLookup(p => p.ExpenseId);
+        foreach (var e in both)
+        {
+            var list = parts[e.Id].OrderBy(p => p.Pos).ToList();
+            if (list.All(p => p.ShareCents is null))
+                for (var i = 0; i < list.Count; i++) list[i].ShareCents = e.AmountCents / list.Count + (i < e.AmountCents % list.Count ? 1 : 0);
+            var (from, to) = (list.First(p => p.PersonId == old), list.First(p => p.PersonId == target));
+            to.ShareCents = (to.ShareCents ?? 0) + (from.ShareCents ?? 0);
+            db.Participants.Remove(from);
+        }
+        await db.SaveChangesAsync();
+        await db.Participants.Where(p => p.PersonId == old).ExecuteUpdateAsync(s => s.SetProperty(p => p.PersonId, target));
+        await db.People.Where(p => p.Id == old).ExecuteDeleteAsync();
+    }
+
+    // Grubun yöneticisi: en eski üye (grubu kuran; ayrılırsa sıradaki). Üyeyi yalnız o çıkarabilir.
+    internal static Task<Guid?> Owner(AppDb db, Guid groupId) => db.Activities
+        .Where(a => a.GroupId == groupId && (a.Kind == "group_created" || a.Kind == "member_joined") && db.Members.Any(m => m.GroupId == groupId && m.UserId == a.UserId))
+        .OrderBy(a => a.At).Select(a => (Guid?)a.UserId).FirstOrDefaultAsync();
+
+    internal static void Log(AppDb db, Guid groupId, Guid userId, string kind, string? title = null, long? cents = null, string? detail = null, Guid? id = null) =>
+        db.Activities.Add(new Activity { Id = id ?? Guid.NewGuid(), GroupId = groupId, UserId = userId, Kind = kind, Title = title, AmountCents = cents, Detail = detail });
+}
