@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { ApiError, flushQueue, forgetGroup, load, renewSession, session, useGroupId, type Data } from './api';
 import { notify } from './ui';
+import { t } from './i18n';
 
 const empty: Data = { name: '', people: [], expenses: [] };
 const POLL_MS = 15_000;
@@ -21,7 +22,7 @@ export function useData() {
   const reload = useCallback((silent = false) => {
     if (!groupId) return;
     flushQueue()
-      .then((problems) => problems.forEach((p) => notify('Bekleyen kayıt', p)))
+      .then((problems) => problems.forEach((p) => notify(t('Bekleyen kayıt'), p)))
       .then(() => load(groupId))
       .then(({ offline: off, ...d }) => {
         if (session.groupId !== groupId) return; // beklerken başka gruba geçildi
@@ -35,8 +36,8 @@ export function useData() {
         if (e.status === 403) { // gruptan çıkarılmış
           forgetGroup(groupId);
           router.replace('/groups');
-          notify('Grup açılamadı', e.message);
-        } else if (!silent && e.status !== 401) notify('Veri alınamadı', e.message);
+          notify(t('Grup açılamadı'), e.message);
+        } else if (!silent && e.status !== 401) notify(t('Veri alınamadı'), e.message);
       });
   }, [groupId]);
   useFocusEffect(useCallback(() => {

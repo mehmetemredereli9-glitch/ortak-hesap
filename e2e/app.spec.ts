@@ -475,3 +475,51 @@ test.describe('sahte sunucu cevabıyla', () => {
     await expect(page.getByRole('button', { name: /E2E donuk/ })).toContainText('gönderilmedi');
   });
 });
+
+test('bütçe ve kişi limiti ayarlanır, aşılınca uyarır; aylık rapor hazırlanır', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await page.getByRole('button', { name: 'Harcama ekle' }).click();
+  await page.getByLabel('Tutar (TL)').fill('300');
+  await page.getByLabel('Açıklama').fill('<b>E2E bütçe</b>');
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  await expect(page.getByRole('button', { name: /E2E bütçe/ })).toBeVisible();
+  await page.getByRole('button', { name: /Grup ayarları/ }).click();
+  await page.getByLabel('Aylık bütçe', { exact: true }).fill('10');
+  await page.getByRole('button', { name: 'Aylık bütçe: kaydet' }).click();
+  await expect(page.getByText('Bu ayın bütçesi')).toBeVisible();
+  await expect(page.getByText(/ aşıldı$/)).toBeVisible();
+
+  await page.getByRole('button', { name: /İstatistik/ }).click();
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.getByRole('button', { name: /Aylık rapor/ }).click();
+  const report = page.frameLocator('#rapor');
+  await expect(report.getByText('<b>E2E bütçe</b>')).toHaveCount(1); // kod değil yazı olarak görünür
+  await expect(report.getByRole('heading', { name: 'Kişiler' })).toHaveCount(1);
+});
+
+test('İngilizce seçilir, yenilenince kalır, Türkçeye dönülür', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Try the demo' }).click();
+  await expect(page.getByText('Settle up', { exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  // Çevrilmemiş metin kalmasın: ekranda Türkçe harf yalnız kullanıcının yazdığı adlarda olabilir.
+  await page.getByRole('button', { name: /Groups/ }).click();
+  await expect(page.getByText('Create a group')).toBeVisible();
+  await page.getByRole('button', { name: 'Türkçe' }).click();
+  await expect(page.getByText('Yeni grup kur')).toBeVisible();
+});
+
+test('yakalanmayan hata sunucuya adres sorgusu olmadan bildirilir', async ({ page }) => {
+  await page.goto('/login?token=gizli');
+  await expect(page.getByRole('button', { name: 'Demo olarak dene' })).toBeVisible();
+  const sent = page.waitForRequest((r) => r.url().endsWith('/client-errors'));
+  await page.evaluate(() => { setTimeout(() => { throw new Error('E2E hata'); }); });
+  const request = await sent;
+  expect(request.postDataJSON()).toMatchObject({ message: 'E2E hata', page: '/login' });
+  expect(request.postData()).not.toContain('gizli');
+  expect((await request.response())!.status()).toBe(204);
+});

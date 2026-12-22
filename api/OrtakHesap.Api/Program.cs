@@ -19,11 +19,10 @@ builder.Services.AddSingleton<Mailer>();
 builder.Services.AddSingleton<Push>();
 builder.Services.AddHostedService<KeepAwake>();
 
-// Origin listesi verilmezse (geliştirme) her kaynak açık: token çerezde değil Authorization başlığında,
-// bu yüzden başka site kullanıcının adına istek atamaz. Yayında Cors:Origins ile daraltılır.
+// Yayında site ile API aynı adrestedir, başka siteye izin gerekmez; gereken adres Cors:Origins ile verilir. Geliştirmede her kaynak açık.
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
-    (origins.Length > 0 ? p.WithOrigins(origins) : p.AllowAnyOrigin()).AllowAnyHeader().AllowAnyMethod()));
+    (origins.Length > 0 || !builder.Environment.IsDevelopment() ? p.WithOrigins(origins) : p.AllowAnyOrigin()).AllowAnyHeader().AllowAnyMethod()));
 builder.AddLimits();
 builder.AddObservability();
 

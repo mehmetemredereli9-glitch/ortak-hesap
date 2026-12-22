@@ -17,7 +17,7 @@ const sections: [string, string[]][] = [
     'Yalnız uygulamanın çalışması için: giriş yapman, ortak hesabın tutulması ve şifreni sıfırlaman. Reklam ve ziyaretçi takibi yoktur, bilgilerin satılmaz.',
   ]],
   ['Kim görür?', [
-    'Grubundaki üyeler adını ve gruba yazılan her şeyi görür. E-posta adresini görmezler.',
+    'Grubundaki üyeler adını ve gruba yazılan her şeyi (bütçe ve kişi limitleri dahil) görür. E-posta adresini görmezler.',
     'Bilgilerinden siteyi bireysel olarak işleten kişi sorumludur (KVKK\'daki adıyla veri sorumlusu); adresi bu sayfanın sonunda. Bakım ve yedek için veritabanına erişebilir.',
     'Yedekler bu kişinin kendi bilgisayarında, Microsoft OneDrive hesabında ve Neon\'da durur. İçlerinde adlar, e-postalar, harcamalar ve fişler vardır. Bilgisayardaki ve OneDrive\'daki dosyalar şifrelidir; anahtar yedeklerle aynı klasörde durmaz, OneDrive\'a konmaz.',
     'Altyapı hizmetleri: Render (sunucu, Almanya), Neon (veritabanı), Microsoft OneDrive (yalnız şifreli yedek) ve Brevo (yalnız şifre sıfırlama e-postası). Bu yüzden bilgilerin yurt dışında işlenir.',
@@ -27,6 +27,10 @@ const sections: [string, string[]][] = [
     'Bu bilgiler tarayıcıda ayrıca şifrelenmez: cihazı kullanan başka biri görebilir. Başkalarıyla paylaştığın bilgisayarda girişte "Bu ortak bir cihaz"ı seç; bilgiler yalnız o sekmede durur, sekme kapanınca silinir, oturum en geç 12 saatte biter.',
     'Sitenin kendi dosyaları da internetsiz açılabilsin diye tarayıcıda durur; bunlarda kişisel bilgi yoktur.',
     'İnternetsiz eklediğin ve henüz gönderilmemiş kayıtlar çıkışta silinmez, aynı hesapla girince gönderilir; giriş ekranından da silebilirsin. Hesabını silersen onlar da silinir.',
+  ]],
+  ['Bildirim ve hata kaydı', [
+    'Bildirim yalnız sen açarsan gönderilir. Tarayıcının verdiği bildirim adresi saklanır; bildirim Google, Mozilla, Microsoft ya da Apple sunucularından geçer. İçi boş gider: kim, ne, kaç lira yazmaz. Kapatınca ya da çıkış yapınca adres silinir.',
+    'Uygulama beklenmedik bir hata verirse hatanın teknik metni ve ekranın yolu sunucuya gönderilir; hesabın, adın ve davet kodun eklenmez. Bunlar sunucunun geçici kayıtlarında durur.',
   ]],
   ['Ne zaman silinir?', [
     'Hesabını "Gruplar" ekranından silebilirsin. Adın, e-postan ve şifren hesaptan hemen silinir.',

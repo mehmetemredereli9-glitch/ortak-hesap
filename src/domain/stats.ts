@@ -4,6 +4,8 @@ import type { Category, Expense, PaymentMethod } from './settle';
 export type Period = 'week' | 'month';
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const englishMonths = () => { MONTHS.splice(0, 12, ...EN_MONTHS); }; // açılışta bir kez (i18n.ts)
 const mon = (d: Date) => MONTHS[d.getMonth()].slice(0, 3);
 
 // Yerel saatle dönem başı; hafta pazartesi başlar.

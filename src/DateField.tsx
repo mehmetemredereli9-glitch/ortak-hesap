@@ -2,6 +2,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { Platform, View } from 'react-native';
 import { MAX_DAYS_BACK, dayInRange, dayKey, shiftDay } from './domain/date';
 import { Button, dayLabel, s } from './ui';
+import { t, locale } from './i18n';
 
 const noon = (day: string) => new Date(`${day}T12:00:00`);
 
@@ -16,11 +17,11 @@ export function DateField({ day, onChange }: { day: string; onChange: (day: stri
   };
   return (
     <View style={s.row}>
-      <Button small secondary title="‹" label="Önceki gün" onPress={() => onChange(prev)} disabled={!dayInRange(prev, now)} />
+      <Button small secondary title="‹" label={t('Önceki gün')} onPress={() => onChange(prev)} disabled={!dayInRange(prev, now)} />
       {Platform.OS === 'ios'
-        ? <DateTimePicker mode="date" display="compact" locale="tr-TR" {...options} />
+        ? <DateTimePicker mode="date" display="compact" locale={locale} {...options} />
         : <View style={{ flex: 1 }}><Button small secondary title={`📅 ${dayLabel(`${day}T12:00:00`)}`} onPress={() => DateTimePickerAndroid.open({ mode: 'date', ...options })} /></View>}
-      <Button small secondary title="›" label="Sonraki gün" onPress={() => onChange(next)} disabled={next > today} />
+      <Button small secondary title="›" label={t('Sonraki gün')} onPress={() => onChange(next)} disabled={next > today} />
     </View>
   );
 }

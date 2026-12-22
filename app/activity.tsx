@@ -4,33 +4,34 @@ import { Redirect, useFocusEffect } from 'expo-router';
 import { ACTIVITY_PAGE, activity, myUserId, session, type Activity } from '../src/api';
 import { formatCents } from '../src/domain/settle';
 import { Avatar, Button, colors, dayLabel, notify, s, timeOf } from '../src/ui';
+import { t } from '../src/i18n';
 
 // Her tür için simge, renk ve cümle; bilinmeyen tür (ileride eklenen) düz metinle görünür.
 const KIND: Record<string, { icon: string; color: string; verb: string }> = {
-  group_created: { icon: '🏠', color: colors.primary, verb: 'grubu kurdu' },
-  member_joined: { icon: '👋', color: '#2563eb', verb: 'gruba katıldı' },
-  member_left: { icon: '🚪', color: colors.muted, verb: 'hesabını silip gruptan ayrıldı' },
-  member_left_group: { icon: '🚪', color: colors.muted, verb: 'gruptan ayrıldı' },
-  member_removed: { icon: '🚫', color: colors.minus, verb: 'üyeyi gruptan çıkardı' },
-  person_claimed: { icon: '🔗', color: '#2563eb', verb: 'listedeki kişinin kendisi olduğunu belirtti' },
-  person_left: { icon: '👋', color: colors.muted, verb: 'ayrıldı olarak işaretledi' },
-  person_returned: { icon: '👋', color: colors.muted, verb: 'geri döndü olarak işaretledi' },
-  person_unlinked: { icon: '✂️', color: colors.muted, verb: 'kişiyi hesabından ayırdı' },
-  group_renamed: { icon: '✏️', color: colors.primary, verb: 'grubun adını değiştirdi' },
-  person_added: { icon: '➕', color: '#7c3aed', verb: 'kişi ekledi' },
-  person_renamed: { icon: '✏️', color: '#7c3aed', verb: 'kişinin adını değiştirdi' },
-  person_deleted: { icon: '➖', color: '#6b7280', verb: 'kişiyi sildi' },
-  expense_added: { icon: '🧾', color: colors.plus, verb: 'harcama ekledi' },
-  expense_deleted: { icon: '🗑️', color: colors.minus, verb: 'harcamayı sildi' },
-  expense_edited: { icon: '✏️', color: colors.primary, verb: 'harcamayı düzenledi' },
-  expense_disputed: { icon: '⚠️', color: colors.warn, verb: 'harcamaya itiraz etti' },
-  dispute_resolved: { icon: '✅', color: colors.plus, verb: 'itirazı kaldırdı' },
-  receipt_changed: { icon: '🧾', color: colors.primary, verb: 'fişi değiştirdi' },
-  settlement_added: { icon: '🤝', color: colors.plus, verb: 'ödeme kaydetti' },
-  settlement_deleted: { icon: '↩️', color: colors.minus, verb: 'ödemeyi sildi' },
-  budget_set: { icon: '🎯', color: colors.primary, verb: 'aylık bütçeyi değiştirdi' },
-  person_limit_set: { icon: '🎯', color: '#7c3aed', verb: 'kişinin aylık limitini değiştirdi' },
-  invite_renewed: { icon: '🔑', color: '#ca8a04', verb: 'davet kodunu yeniledi' },
+  group_created: { icon: '🏠', color: colors.primary, verb: t('grubu kurdu') },
+  member_joined: { icon: '👋', color: '#2563eb', verb: t('gruba katıldı') },
+  member_left: { icon: '🚪', color: colors.muted, verb: t('hesabını silip gruptan ayrıldı') },
+  member_left_group: { icon: '🚪', color: colors.muted, verb: t('gruptan ayrıldı') },
+  member_removed: { icon: '🚫', color: colors.minus, verb: t('üyeyi gruptan çıkardı') },
+  person_claimed: { icon: '🔗', color: '#2563eb', verb: t('listedeki kişinin kendisi olduğunu belirtti') },
+  person_left: { icon: '👋', color: colors.muted, verb: t('ayrıldı olarak işaretledi') },
+  person_returned: { icon: '👋', color: colors.muted, verb: t('geri döndü olarak işaretledi') },
+  person_unlinked: { icon: '✂️', color: colors.muted, verb: t('kişiyi hesabından ayırdı') },
+  group_renamed: { icon: '✏️', color: colors.primary, verb: t('grubun adını değiştirdi') },
+  person_added: { icon: '➕', color: '#7c3aed', verb: t('kişi ekledi') },
+  person_renamed: { icon: '✏️', color: '#7c3aed', verb: t('kişinin adını değiştirdi') },
+  person_deleted: { icon: '➖', color: '#6b7280', verb: t('kişiyi sildi') },
+  expense_added: { icon: '🧾', color: colors.plus, verb: t('harcama ekledi') },
+  expense_deleted: { icon: '🗑️', color: colors.minus, verb: t('harcamayı sildi') },
+  expense_edited: { icon: '✏️', color: colors.primary, verb: t('harcamayı düzenledi') },
+  expense_disputed: { icon: '⚠️', color: colors.warn, verb: t('harcamaya itiraz etti') },
+  dispute_resolved: { icon: '✅', color: colors.plus, verb: t('itirazı kaldırdı') },
+  receipt_changed: { icon: '🧾', color: colors.primary, verb: t('fişi değiştirdi') },
+  settlement_added: { icon: '🤝', color: colors.plus, verb: t('ödeme kaydetti') },
+  settlement_deleted: { icon: '↩️', color: colors.minus, verb: t('ödemeyi sildi') },
+  budget_set: { icon: '🎯', color: colors.primary, verb: t('aylık bütçeyi değiştirdi') },
+  person_limit_set: { icon: '🎯', color: '#7c3aed', verb: t('kişinin aylık limitini değiştirdi') },
+  invite_renewed: { icon: '🔑', color: '#ca8a04', verb: t('davet kodunu yeniledi') },
 };
 
 export default function ActivityScreen() {
@@ -56,7 +57,7 @@ function ActivityList() {
       setList([...list!, ...l]);
       setMore(l.length === ACTIVITY_PAGE);
     } catch (e) {
-      notify('Daha eski kayıtlar alınamadı', (e as Error).message);
+      notify(t('Daha eski kayıtlar alınamadı'), (e as Error).message);
     } finally {
       setLoadingMore(false);
     }
@@ -74,7 +75,7 @@ function ActivityList() {
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
-      <Text style={s.trSub}>Grupta kim neyi ne zaman ekledi veya sildi. Silinen kayıtlar da burada kalır.</Text>
+      <Text style={s.trSub}>{t('Grupta kim neyi ne zaman ekledi veya sildi. Silinen kayıtlar da burada kalır.')}</Text>
       {days.map((d) => (
         <View key={d.label} style={{ gap: 6 }}>
           <Text style={st.day}>{d.label}</Text>
@@ -105,15 +106,15 @@ function ActivityList() {
           </View>
         </View>
       ))}
-      {more && !error && <Button secondary title={loadingMore ? 'Yükleniyor…' : 'Daha eski kayıtlar'} onPress={older} disabled={loadingMore} />}
+      {more && !error && <Button secondary title={loadingMore ? t('Yükleniyor…') : t('Daha eski kayıtlar')} onPress={older} disabled={loadingMore} />}
       {(error || list === null || list.length === 0) && (
         <View style={[s.card, { alignItems: 'center', paddingVertical: 28, gap: 8 }]}>
           <Text style={{ fontSize: 32 }}>{error ? '⚠️' : list === null ? '⏳' : '🕘'}</Text>
-          <Text style={s.title}>{error ? 'Geçmiş yüklenemedi' : list === null ? 'Yükleniyor…' : 'Henüz kayıt yok'}</Text>
+          <Text style={s.title}>{error ? t('Geçmiş yüklenemedi') : list === null ? t('Yükleniyor…') : t('Henüz kayıt yok')}</Text>
           <Text style={[s.muted, { textAlign: 'center' }]}>
-            {error ?? (list === null ? '' : 'Geçmiş tutma yeni eklendi. Bu gruptaki bundan sonraki her ekleme ve silme burada görünecek.')}
+            {error ?? (list === null ? '' : t('Geçmiş tutma yeni eklendi. Bu gruptaki bundan sonraki her ekleme ve silme burada görünecek.'))}
           </Text>
-          {error && <Button small title='Tekrar dene' onPress={reload} />}
+          {error && <Button small title={t('Tekrar dene')} onPress={reload} />}
         </View>
       )}
     </ScrollView>

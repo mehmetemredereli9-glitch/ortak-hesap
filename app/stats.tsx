@@ -10,6 +10,7 @@ import { reportHtml } from '../src/domain/report';
 import { printHtml } from '../src/print';
 import { breakdown, changePercent, periodLabel, periodTotals, startOf, type Period } from '../src/domain/stats';
 import { Avatar, Button, CATEGORY, CategoryIcon, METHOD_LABEL, avatarColor, colors, dayLabel, fullDate, notify, paidBy, signed, s, timeOf } from '../src/ui';
+import { lang, t } from '../src/i18n';
 
 const COUNT: Record<Period, number> = { week: 8, month: 6 };
 const CHART_HEIGHT = 140;
@@ -45,7 +46,7 @@ function StatsScreen() {
   const indexOf = (id: string) => people.findIndex((p) => p.id === id);
   const avg = b.count > 0 ? Math.round(b.total / b.count) : 0;
   const perHead = people.length > 0 ? Math.round(b.total / people.length) : 0;
-  const unit = period === 'month' ? 'aya' : 'haftaya';
+  const unit = period === 'month' ? t('aya') : t('haftaya');
 
   // Önceki dönemle kategori karşılaştırması: hangi kalem arttı, hangisi azaldı.
   const before = new Map(previous ? breakdown(expenses, period, previous.start).byCategory : []);
@@ -56,13 +57,13 @@ function StatsScreen() {
     const paid = new Map(b.byPayer);
     const balances = summarize(people, expenses);
     const list = expenses.filter((e) => e.kind === 'expense' && startOf(new Date(e.date), 'month').getTime() === current.start.getTime());
-    printHtml(reportHtml(`${name} · ${periodLabel(current.start, 'month')}`, `Ortak Hesap raporu, ${fullDate(new Date().toISOString())}`,
-      [['Toplam', formatCents(b.total)], ['Harcama', `${b.count} adet`], ['Önceki ay', formatCents(previous?.total ?? 0)]],
+    printHtml(reportHtml(`${name} · ${periodLabel(current.start, 'month')}`, t('Ortak Hesap raporu, {0}', fullDate(new Date().toISOString())),
+      [[t('Toplam'), formatCents(b.total)], [t('Harcama'), t('{0} adet', b.count)], [t('Önceki ay'), formatCents(previous?.total ?? 0)]],
       [
-        { title: 'Kategoriler', head: ['Kategori', 'Önceki ay', 'Fark', 'Tutar'], rows: b.byCategory.map(([c, cents]) => [CATEGORY[c].label, formatCents(before.get(c) ?? 0), signed(diff(c, cents)), formatCents(cents)]) },
-        { title: 'Kişiler', head: ['Kişi', 'Bu ay ödedi', 'Bu ayki payı', 'Güncel bakiye'], rows: people.map((p) => [p.name, formatCents(paid.get(p.id) ?? 0), formatCents(shares.get(p.id) ?? 0), signed(balances.get(p.id)!.balance)]) },
-        { title: 'Harcamalar', head: ['Tarih', 'Açıklama', 'Ödeyen', 'Tutar'], rows: list.map((e) => [fullDate(e.date), e.title, nameOf(e.payerId), formatCents(e.amountCents)]) },
-      ], 'tr')).catch((e: Error) => notify('Rapor açılamadı', e.message));
+        { title: t('Kategoriler'), head: [t('Kategori'), t('Önceki ay'), t('Fark'), t('Tutar')], rows: b.byCategory.map(([c, cents]) => [CATEGORY[c].label, formatCents(before.get(c) ?? 0), signed(diff(c, cents)), formatCents(cents)]) },
+        { title: t('Kişiler'), head: [t('Kişi'), t('Bu ay ödedi'), t('Bu ayki payı'), t('Güncel bakiye')], rows: people.map((p) => [p.name, formatCents(paid.get(p.id) ?? 0), formatCents(shares.get(p.id) ?? 0), signed(balances.get(p.id)!.balance)]) },
+        { title: t('Harcamalar'), head: [t('Tarih'), t('Açıklama'), t('Ödeyen'), t('Tutar')], rows: list.map((e) => [fullDate(e.date), e.title, nameOf(e.payerId), formatCents(e.amountCents)]) },
+      ], lang)).catch((e: Error) => notify(t('Rapor açılamadı'), e.message));
   };
 
   const switchPeriod = (p: Period) => {
@@ -76,7 +77,7 @@ function StatsScreen() {
         {(['week', 'month'] as Period[]).map((p) => (
           <Pressable key={p} onPress={() => switchPeriod(p)} style={[st.segmentItem, period === p && st.segmentOn]}
             accessibilityRole="tab" aria-selected={period === p}>
-            <Text style={[st.segmentText, period === p && st.segmentTextOn]}>{p === 'week' ? 'Haftalık' : 'Aylık'}</Text>
+            <Text style={[st.segmentText, period === p && st.segmentTextOn]}>{p === 'week' ? t('Haftalık') : t('Aylık')}</Text>
           </Pressable>
         ))}
       </View>
@@ -93,20 +94,20 @@ function StatsScreen() {
           )}
         </View>
         <Text style={s.heroValue}>{formatCents(current.total)}</Text>
-        <Text style={[s.heroStatLabel, { fontSize: 13 }]}>{change === null ? 'Toplam harcama' : `Önceki ${unit} göre ${change > 0 ? 'fazla' : change < 0 ? 'az' : 'aynı'}`}</Text>
+        <Text style={[s.heroStatLabel, { fontSize: 13 }]}>{change === null ? t('Toplam harcama') : t('Önceki {0} göre {1}', unit, change > 0 ? t('fazla') : change < 0 ? t('az') : t('aynı'))}</Text>
         <View style={s.heroStats}>
           <View style={s.heroStat}>
-            <Text style={s.heroStatLabel}>Harcama</Text>
-            <Text style={s.heroStatValue}>{`${b.count} adet`}</Text>
+            <Text style={s.heroStatLabel}>{t('Harcama')}</Text>
+            <Text style={s.heroStatValue}>{t('{0} adet', b.count)}</Text>
           </View>
           <View style={s.heroDivider} />
           <View style={s.heroStat}>
-            <Text style={s.heroStatLabel}>Ortalama</Text>
+            <Text style={s.heroStatLabel}>{t('Ortalama')}</Text>
             <Text style={s.heroStatValue}>{formatCents(avg)}</Text>
           </View>
           <View style={s.heroDivider} />
           <View style={s.heroStat}>
-            <Text style={s.heroStatLabel}>Kişi başı</Text>
+            <Text style={s.heroStatLabel}>{t('Kişi başı')}</Text>
             <Text style={s.heroStatValue}>{formatCents(perHead)}</Text>
           </View>
         </View>
@@ -114,8 +115,8 @@ function StatsScreen() {
 
       <View style={s.card}>
         <View style={[s.row, { marginBottom: 8 }]}>
-          <Text style={st.cardTitle}>{period === 'month' ? 'Son 6 ay' : 'Son 8 hafta'}</Text>
-          <Text style={s.trSub}>Bir döneme dokun</Text>
+          <Text style={st.cardTitle}>{period === 'month' ? t('Son 6 ay') : t('Son 8 hafta')}</Text>
+          <Text style={s.trSub}>{t('Bir döneme dokun')}</Text>
         </View>
         <View style={st.chart}>
           {totals.map((t, i) => {
@@ -135,12 +136,12 @@ function StatsScreen() {
       {b.count === 0 ? (
         <View style={[s.card, st.empty]}>
           <Text style={st.emptyIcon}>📭</Text>
-          <Text style={s.title}>Bu dönemde harcama yok</Text>
-          <Text style={[s.muted, { textAlign: 'center' }]}>Grafikte başka bir döneme dokunun ya da yeni harcama ekleyin.</Text>
+          <Text style={s.title}>{t('Bu dönemde harcama yok')}</Text>
+          <Text style={[s.muted, { textAlign: 'center' }]}>{t('Grafikte başka bir döneme dokunun ya da yeni harcama ekleyin.')}</Text>
         </View>
       ) : (
         <>
-          <Text style={s.section} accessibilityRole="header">Kategoriler</Text>
+          <Text style={s.section} accessibilityRole="header">{t('Kategoriler')}</Text>
           <View style={[s.card, s.table]}>
             {b.byCategory.map(([c, cents], i) => (
               <View key={c} style={[s.tr, i > 0 && s.trBorder]}>
@@ -154,15 +155,15 @@ function StatsScreen() {
                     <View style={{ flex: 1 }}><Bar ratio={cents / b.total} color={CATEGORY[c].color} /></View>
                     <Text style={st.itemPct}>{`%${pct(cents, b.total)}`}</Text>
                   </View>
-                  {previous && diff(c, cents) !== 0 && <Text style={s.trSub}>{`Önceki ${unit} göre ${formatCents(Math.abs(diff(c, cents)))} ${diff(c, cents) > 0 ? 'fazla' : 'az'}`}</Text>}
+                  {previous && diff(c, cents) !== 0 && <Text style={s.trSub}>{t('Önceki {0} göre {1} {2}', unit, formatCents(Math.abs(diff(c, cents))), diff(c, cents) > 0 ? t('fazla') : t('az'))}</Text>}
                 </View>
               </View>
             ))}
           </View>
 
-          {period === 'month' && <Button secondary title="📄 Aylık rapor (PDF)" onPress={onReport} />}
+          {period === 'month' && <Button secondary title={t('📄 Aylık rapor (PDF)')} onPress={onReport} />}
 
-          <Text style={s.section} accessibilityRole="header">Kim ödedi</Text>
+          <Text style={s.section} accessibilityRole="header">{t('Kim ödedi')}</Text>
           <View style={[s.card, s.table]}>
             {b.byPayer.map(([id, cents], i) => (
               <View key={id} style={[s.tr, i > 0 && s.trBorder]}>
@@ -181,7 +182,7 @@ function StatsScreen() {
             ))}
           </View>
 
-          <Text style={s.section} accessibilityRole="header">Ödeme yöntemi</Text>
+          <Text style={s.section} accessibilityRole="header">{t('Ödeme yöntemi')}</Text>
           <View style={st.tiles}>
             {b.byMethod.map(([m, cents]) => (
               <View key={m} style={[s.card, st.tile]}>
@@ -195,7 +196,7 @@ function StatsScreen() {
 
           {b.biggest && (
             <>
-              <Text style={s.section} accessibilityRole="header">En büyük harcama</Text>
+              <Text style={s.section} accessibilityRole="header">{t('En büyük harcama')}</Text>
               <Pressable style={({ pressed }) => [s.card, s.table, pressed && s.pressed]} onPress={() => router.push(`/expense/${b.biggest!.id}`)} accessibilityRole="button">
                 <View style={s.tr}>
                   <CategoryIcon category={b.biggest.category} />

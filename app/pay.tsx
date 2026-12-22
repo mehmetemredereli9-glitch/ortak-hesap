@@ -6,6 +6,7 @@ import { useData } from '../src/useData';
 import { formatCents, parseAmount, type PaymentMethod } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
 import { Button, Chip, Loading, METHOD_LABEL, notify, s } from '../src/ui';
+import { t } from '../src/i18n';
 
 // Ödeme kaydet: hesaplaşma satırından (kim, kime, borç dolu gelir) ya da boş açılır. Tutar değişebilir: borcun bir kısmı ödenmiş olabilir.
 export default function Pay() {
@@ -25,43 +26,43 @@ export default function Pay() {
   const rest = debt && value && payerId === from && receiver === to ? debt - value : 0;
 
   const save = async () => {
-    if (!payerId || !receiver) return notify('Kimin kime ödediğini seçin');
-    if (payerId === receiver) return notify('Ödeyen ve alan aynı kişi olamaz');
-    if (value === null) return notify('Geçerli bir tutar girin', 'Örnek: 300 veya 1.250,75');
+    if (!payerId || !receiver) return notify(t('Kimin kime ödediğini seçin'));
+    if (payerId === receiver) return notify(t('Ödeyen ve alan aynı kişi olamaz'));
+    if (value === null) return notify(t('Geçerli bir tutar girin'), t('Örnek: 300 veya 1.250,75'));
     setSaving(true);
     try {
-      const warning = await addExpense({ title: 'Ödeme', amountCents: value, payerId, participantIds: [receiver], kind: 'settlement', method, category: 'other' }, null);
-      if (warning) notify('Uyarı', warning);
+      const warning = await addExpense({ title: t('Ödeme'), amountCents: value, payerId, participantIds: [receiver], kind: 'settlement', method, category: 'other' }, null);
+      if (warning) notify(t('Uyarı'), warning);
       if (router.canGoBack()) router.back();
       else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
     } catch (e) {
       setSaving(false);
-      notify('Kaydedilemedi', (e as Error).message);
+      notify(t('Kaydedilemedi'), (e as Error).message);
     }
   };
 
   return (
     <Screen>
       <View style={[s.card, { gap: 8 }]}>
-        <Text style={s.label}>Kim ödedi?</Text>
+        <Text style={s.label}>{t('Kim ödedi?')}</Text>
         <View style={s.wrap}>
           {people.map((p) => <Chip key={p.id} label={p.name} selected={payerId === p.id} onPress={() => setPayer(p.id)} />)}
         </View>
-        <Text style={[s.label, { marginTop: 6 }]}>Kime?</Text>
+        <Text style={[s.label, { marginTop: 6 }]}>{t('Kime?')}</Text>
         <View style={s.wrap}>
           {people.filter((p) => p.id !== payerId).map((p) => <Chip key={p.id} label={p.name} selected={receiver === p.id} onPress={() => setReceiver(p.id)} />)}
         </View>
       </View>
       <View style={[s.card, { gap: 8 }]}>
-        <Text style={s.label}>Ödenen tutar</Text>
-        <TextInput style={s.input} placeholder="0,00" accessibilityLabel="Ödenen tutar (TL)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
-        {debt > 0 && <Text style={s.trSub}>{rest > 0 ? `Borcun ${formatCents(rest)} kadarı kalır.` : rest < 0 ? `Borçtan ${formatCents(-rest)} fazla.` : 'Bir kısmı ödendiyse tutarı değiştir.'}</Text>}
-        <Text style={[s.label, { marginTop: 6 }]}>Nasıl ödedi?</Text>
+        <Text style={s.label}>{t('Ödenen tutar')}</Text>
+        <TextInput style={s.input} placeholder="0,00" accessibilityLabel={t('Ödenen tutar (TL)')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+        {debt > 0 && <Text style={s.trSub}>{rest > 0 ? t('Borcun {0} kadarı kalır.', formatCents(rest)) : rest < 0 ? t('Borçtan {0} fazla.', formatCents(-rest)) : t('Bir kısmı ödendiyse tutarı değiştir.')}</Text>}
+        <Text style={[s.label, { marginTop: 6 }]}>{t('Nasıl ödedi?')}</Text>
         <View style={s.wrap}>
           {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => <Chip key={m} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />)}
         </View>
       </View>
-      <Button title={saving ? 'Kaydediliyor…' : 'Ödemeyi kaydet'} onPress={save} disabled={saving} />
+      <Button title={saving ? t('Kaydediliyor…') : t('Ödemeyi kaydet')} onPress={save} disabled={saving} />
     </Screen>
   );
 }

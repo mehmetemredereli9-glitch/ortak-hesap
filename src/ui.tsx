@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { budgetState } from './domain/budget';
 import { formatCents, parseAmount, type Category, type PaymentMethod } from './domain/settle';
+import { reloadAppAsync } from 'expo';
+import { lang, locale, saveOtherLang, t } from './i18n';
 
 export const CATEGORY: Record<Category, { label: string; icon: string; color: string }> = {
-  market: { label: 'Market', icon: '🛒', color: '#0f766e' },
-  food: { label: 'Yemek', icon: '🍽️', color: '#ea580c' },
-  bills: { label: 'Fatura', icon: '💡', color: '#2563eb' },
-  rent: { label: 'Kira', icon: '🏠', color: '#7c3aed' },
-  transport: { label: 'Ulaşım', icon: '🚕', color: '#ca8a04' },
-  fun: { label: 'Eğlence', icon: '🎉', color: '#db2777' },
-  other: { label: 'Diğer', icon: '📦', color: '#6b7280' },
+  market: { label: t('Market'), icon: '🛒', color: '#0f766e' },
+  food: { label: t('Yemek'), icon: '🍽️', color: '#ea580c' },
+  bills: { label: t('Fatura'), icon: '💡', color: '#2563eb' },
+  rent: { label: t('Kira'), icon: '🏠', color: '#7c3aed' },
+  transport: { label: t('Ulaşım'), icon: '🚕', color: '#ca8a04' },
+  fun: { label: t('Eğlence'), icon: '🎉', color: '#db2777' },
+  other: { label: t('Diğer'), icon: '📦', color: '#6b7280' },
 };
 
 // Her <Text> tek string alır: tarayıcı çevirisi metin düğümlerini değiştirince React çökmesin (insertBefore hatası).
@@ -28,33 +30,33 @@ export function confirm(title: string, message: string, okText: string, onOk: ()
     return;
   }
   Alert.alert(title, message, [
-    { text: 'Vazgeç', style: 'cancel' },
+    { text: t('Vazgeç'), style: 'cancel' },
     { text: okText, style: destructive ? 'destructive' : 'default', onPress: onOk },
   ]);
 }
 
 export const colors = { primary: '#0f766e', plus: '#15803d', minus: '#b91c1c', muted: '#6b7280', warn: '#b45309', border: '#e5e7eb', bg: '#f9fafb' };
 
-export const METHOD_LABEL: Record<PaymentMethod, string> = { card: '💳 Kart', cash: '💵 Nakit', transfer: '🏦 Havale' };
+export const METHOD_LABEL: Record<PaymentMethod, string> = { card: t('💳 Kart'), cash: t('💵 Nakit'), transfer: t('🏦 Havale') };
 
 // Satır cümle gibi okunsun: "Bora 💵 nakit ödedi".
-const METHOD_HOW: Record<PaymentMethod, string> = { card: '💳 kartla', cash: '💵 nakit', transfer: '🏦 havaleyle' };
-export const paidBy = (name: string, method: PaymentMethod) => `${name} ${METHOD_HOW[method]} ödedi`;
+const METHOD_HOW: Record<PaymentMethod, string> = { card: t('💳 kartla'), cash: t('💵 nakit'), transfer: t('🏦 havaleyle') };
+export const paidBy = (name: string, method: PaymentMethod) => t('{0} {1} ödedi', name, METHOD_HOW[method]);
 
 export const fullDate = (iso: string) =>
-  new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleString(locale, { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', hour: '2-digit', minute: '2-digit' });
 
 // Liste gün başlığı: "Bugün", "Dün", "16 Aralık Çarşamba" (başka yılsa yıl da yazılır).
 export function dayLabel(iso: string) {
   const d = new Date(iso);
   const today = new Date();
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (d.toDateString() === today.toDateString()) return 'Bugün';
-  if (d.toDateString() === yesterday.toDateString()) return 'Dün';
-  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+  if (d.toDateString() === today.toDateString()) return t('Bugün');
+  if (d.toDateString() === yesterday.toDateString()) return t('Dün');
+  return d.toLocaleDateString(locale, { day: 'numeric', month: 'long', weekday: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
 }
 
-export const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+export const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 
 // Kişi rengi grup sırasından gelir: aynı kişi her ekranda aynı renkte görünür.
 export const AVATAR = ['#0f766e', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#ca8a04'];
@@ -82,8 +84,8 @@ export function Loading({ onRetry }: { onRetry: () => void }) {
   return (
     <View style={[s.screen, s.content, { alignItems: 'center', paddingTop: 80 }]}>
       <ActivityIndicator size="large" color={colors.primary} />
-      <Text style={s.muted}>Yükleniyor…</Text>
-      <Button secondary title="Yeniden dene" onPress={onRetry} />
+      <Text style={s.muted}>{t('Yükleniyor…')}</Text>
+      <Button secondary title={t('Yeniden dene')} onPress={onRetry} />
     </View>
   );
 }
@@ -124,6 +126,15 @@ export function Button({ title, label, onPress, disabled, danger, secondary, sma
 }
 
 
+// Dil değişince uygulama baştan yüklenir: metinler açılışta seçilir.
+export const LanguageButton = () => (
+  <Button secondary small title={lang === 'en' ? '🌐 Türkçe' : '🌐 English'} onPress={() => {
+    saveOtherLang();
+    if (Platform.OS === 'web') window.location.reload();
+    else reloadAppAsync('dil').catch(() => {});
+  }} />
+);
+
 // Bütçe ya da limit çubuğu. Renk tek başına anlam taşımaz: durum yazıyla da söylenir.
 export function BudgetBar({ label, spent, budget }: { label: string; spent: number; budget: number | null | undefined }) {
   const b = budgetState(spent, budget);
@@ -138,7 +149,7 @@ export function BudgetBar({ label, spent, budget }: { label: string; spent: numb
       <View style={{ height: 8, borderRadius: 4, backgroundColor: '#f1f5f9', overflow: 'hidden' }}>
         <View style={{ height: '100%', borderRadius: 4, width: `${Math.min(b.percent, 100)}%`, backgroundColor: color }} />
       </View>
-      <Text style={[s.trSub, { color, fontWeight: '600' }]}>{b.level === 'over' ? `${formatCents(-b.left)} aşıldı` : `${formatCents(b.left)} kaldı`}</Text>
+      <Text style={[s.trSub, { color, fontWeight: '600' }]}>{b.level === 'over' ? t('{0} aşıldı', formatCents(-b.left)) : t('{0} kaldı', formatCents(b.left))}</Text>
     </View>
   );
 }
@@ -153,7 +164,7 @@ export function AmountForm({ label, value, onSave }: { label: string; value: num
       await onSave(cents);
       setDraft('');
     } catch (e) {
-      notify('Kaydedilemedi', (e as Error).message);
+      notify(t('Kaydedilemedi'), (e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -163,9 +174,9 @@ export function AmountForm({ label, value, onSave }: { label: string; value: num
     <View style={{ gap: 8 }}>
       <Text style={s.label}>{label}</Text>
       <View style={s.row}>
-        <TextInput style={[s.input, { flex: 1 }]} placeholder={value ? formatCents(value) : 'Yok'} value={draft} onChangeText={setDraft} keyboardType="decimal-pad" maxLength={14} accessibilityLabel={label} />
-        <Button title="Kaydet" label={`${label}: kaydet`} small onPress={() => save(cents)} disabled={busy || cents === null} />
-        {!!value && <Button title="Kaldır" label={`${label}: kaldır`} small secondary onPress={() => save(null)} disabled={busy} />}
+        <TextInput style={[s.input, { flex: 1 }]} placeholder={value ? formatCents(value) : t('Yok')} value={draft} onChangeText={setDraft} keyboardType="decimal-pad" maxLength={14} accessibilityLabel={label} />
+        <Button title={t('Kaydet')} label={t('{0}: kaydet', label)} small onPress={() => save(cents)} disabled={busy || cents === null} />
+        {!!value && <Button title={t('Kaldır')} label={t('{0}: kaldır', label)} small secondary onPress={() => save(null)} disabled={busy} />}
       </View>
     </View>
   );

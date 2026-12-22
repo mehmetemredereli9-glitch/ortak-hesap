@@ -3,7 +3,8 @@ import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { demoLogin, discardWaiting, forgotPassword, groups, login, loginHint, register, setGroup, waitingOnDevice } from '../src/api';
 import { Screen } from '../src/Screen';
-import { Button, Check, colors, confirm, notify, s } from '../src/ui';
+import { LanguageButton, Button, Check, colors, confirm, notify, s } from '../src/ui';
+import { t } from '../src/i18n';
 
 export default function Login() {
   const [isRegister, setIsRegister] = useState(!!loginHint.register);
@@ -20,23 +21,23 @@ export default function Login() {
     setBusy(true);
     try {
       await forgotPassword(email);
-      notify('E-postanı kontrol et', 'Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Bağlantı 30 dakika geçerli. Gelmediyse istenmeyen (spam) klasörüne bak; günde en çok 5 kez istenebilir.');
+      notify(t('E-postanı kontrol et'), t('Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Bağlantı 30 dakika geçerli. Gelmediyse istenmeyen (spam) klasörüne bak; günde en çok 5 kez istenebilir.'));
       setForgot(false);
     } catch (e) {
-      notify('Gönderilemedi', (e as Error).message);
+      notify(t('Gönderilemedi'), (e as Error).message);
     }
     setBusy(false);
   };
 
   const submit = async () => {
-    if (isRegister && password.length < 8) return notify('Şifre en az 8 karakter olmalı');
+    if (isRegister && password.length < 8) return notify(t('Şifre en az 8 karakter olmalı'));
     setBusy(true);
     try {
       if (isRegister) await register(email, password, name, shared);
       else await login(email, password, shared);
       router.replace('/groups');
     } catch (e) {
-      notify(isRegister ? 'Kayıt olunamadı' : 'Giriş yapılamadı', (e as Error).message);
+      notify(isRegister ? t('Kayıt olunamadı') : t('Giriş yapılamadı'), (e as Error).message);
       setBusy(false);
     }
   };
@@ -50,7 +51,7 @@ export default function Login() {
       if (first) setGroup(first.id);
       router.replace(first ? '/' : '/groups');
     } catch (e) {
-      notify('Demo açılamadı', (e as Error).message);
+      notify(t('Demo açılamadı'), (e as Error).message);
       setBusy(false);
     }
   };
@@ -60,68 +61,69 @@ export default function Login() {
       <View style={st.brand}>
         <View style={st.logo}><Text style={st.logoText}>₺</Text></View>
         <Text style={st.appName}>Ortak Hesap</Text>
-        <Text style={[s.muted, { textAlign: 'center' }]}>Ev arkadaşları ve gruplar için ortak harcama takibi</Text>
+        <Text style={[s.muted, { textAlign: 'center' }]}>{t('Ev arkadaşları ve gruplar için ortak harcama takibi')}</Text>
       </View>
 
       {loginHint.reason && <View style={s.card} accessibilityRole="alert"><Text style={s.trTitle}>{loginHint.reason}</Text></View>}
 
       {waiting > 0 && (
         <View style={[s.card, { gap: 8 }]}>
-          <Text style={s.trTitle}>{`⏳ Bu cihazda gönderilmemiş ${waiting} kayıt var`}</Text>
-          <Text style={s.trSub}>İnternetsiz eklenmişti; ekleyen kişi giriş yapınca kendiliğinden gönderilir.</Text>
-          <Button small secondary title="Bu kayıtları sil" onPress={() => confirm('Kayıtlar silinsin mi?', 'Sunucuya hiç gönderilmediler; silinirse geri gelmezler.', 'Sil', () => { discardWaiting(); setWaiting(0); }, true)} />
+          <Text style={s.trTitle}>{t('⏳ Bu cihazda gönderilmemiş {0} kayıt var', waiting)}</Text>
+          <Text style={s.trSub}>{t('İnternetsiz eklenmişti; ekleyen kişi giriş yapınca kendiliğinden gönderilir.')}</Text>
+          <Button small secondary title={t('Bu kayıtları sil')} onPress={() => confirm(t('Kayıtlar silinsin mi?'), t('Sunucuya hiç gönderilmediler; silinirse geri gelmezler.'), t('Sil'), () => { discardWaiting(); setWaiting(0); }, true)} />
         </View>
       )}
 
       {!forgot && (
         <View style={[s.card, { gap: 8 }]}>
-          <Button title={busy ? 'Bekleyin…' : '▶ Demo olarak dene'} onPress={demo} disabled={busy} />
-          <Text style={[s.trSub, { textAlign: 'center' }]}>Kayıt gerekmez. Sana özel örnek hesap açılır, 24 saat sonra silinir.</Text>
+          <Button title={busy ? t('Bekleyin…') : t('▶ Demo olarak dene')} onPress={demo} disabled={busy} />
+          <Text style={[s.trSub, { textAlign: 'center' }]}>{t('Kayıt gerekmez. Sana özel örnek hesap açılır, 24 saat sonra silinir.')}</Text>
         </View>
       )}
 
       {forgot ? (
         <View style={[s.card, { gap: 10, padding: 18 }]}>
-          <Text style={st.formTitle} accessibilityRole="header">Şifremi unuttum</Text>
-          <Text style={s.muted}>E-postanı yaz; şifreni yenilemen için bir bağlantı gönderelim.</Text>
-          <Text style={s.label}>E-posta</Text>
-          <TextInput style={s.input} placeholder="ornek@eposta.com" accessibilityLabel="E-posta" value={email} onChangeText={setEmail} autoCapitalize="none"
+          <Text style={st.formTitle} accessibilityRole="header">{t('Şifremi unuttum')}</Text>
+          <Text style={s.muted}>{t('E-postanı yaz; şifreni yenilemen için bir bağlantı gönderelim.')}</Text>
+          <Text style={s.label}>{t('E-posta')}</Text>
+          <TextInput style={s.input} placeholder="ornek@eposta.com" accessibilityLabel={t('E-posta')} value={email} onChangeText={setEmail} autoCapitalize="none"
             keyboardType="email-address" autoComplete="email" onSubmitEditing={sendReset} />
           <View style={{ marginTop: 6 }}>
-            <Button title={busy ? 'Bekleyin…' : 'Sıfırlama bağlantısı gönder'} onPress={sendReset} disabled={busy || !email.trim()} />
+            <Button title={busy ? t('Bekleyin…') : t('Sıfırlama bağlantısı gönder')} onPress={sendReset} disabled={busy || !email.trim()} />
           </View>
-          <Button secondary title="Girişe dön" onPress={() => setForgot(false)} />
+          <Button secondary title={t('Girişe dön')} onPress={() => setForgot(false)} />
         </View>
       ) : (<>
       <View style={[s.card, { gap: 10, padding: 18 }]}>
-        <Text style={st.formTitle} accessibilityRole="header">{isRegister ? 'Hesap oluştur' : 'Giriş yap'}</Text>
+        <Text style={st.formTitle} accessibilityRole="header">{isRegister ? t('Hesap oluştur') : t('Giriş yap')}</Text>
         {isRegister && (
           <>
-            <Text style={s.label}>Adınız</Text>
-            <TextInput style={s.input} placeholder="Grupta görünür" accessibilityLabel="Adınız" maxLength={50} value={name} onChangeText={setName} autoComplete="name" />
+            <Text style={s.label}>{t('Adınız')}</Text>
+            <TextInput style={s.input} placeholder={t('Grupta görünür')} accessibilityLabel={t('Adınız')} maxLength={50} value={name} onChangeText={setName} autoComplete="name" />
           </>
         )}
-        <Text style={s.label}>E-posta</Text>
-        <TextInput style={s.input} placeholder="ornek@eposta.com" accessibilityLabel="E-posta" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
-        <Text style={s.label}>Şifre</Text>
-        <TextInput style={s.input} placeholder="En az 8 karakter" accessibilityLabel="Şifre" value={password} onChangeText={setPassword} secureTextEntry
+        <Text style={s.label}>{t('E-posta')}</Text>
+        <TextInput style={s.input} placeholder="ornek@eposta.com" accessibilityLabel={t('E-posta')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
+        <Text style={s.label}>{t('Şifre')}</Text>
+        <TextInput style={s.input} placeholder={t('En az 8 karakter')} accessibilityLabel={t('Şifre')} value={password} onChangeText={setPassword} secureTextEntry
           autoComplete={isRegister ? 'new-password' : 'current-password'} onSubmitEditing={submit} />
         {Platform.OS === 'web' && (
           <>
-            <Check label="Bu ortak bir cihaz" checked={shared} onChange={setShared} />
-            {shared && <Text style={[s.trSub, { marginTop: 0 }]}>Sekmeyi kapatınca bilgiler bu cihazdan silinir, oturum en geç 12 saatte biter. İnternetsiz kayıt yapılamaz.</Text>}
+            <Check label={t('Bu ortak bir cihaz')} checked={shared} onChange={setShared} />
+            {shared && <Text style={[s.trSub, { marginTop: 0 }]}>{t('Sekmeyi kapatınca bilgiler bu cihazdan silinir, oturum en geç 12 saatte biter. İnternetsiz kayıt yapılamaz.')}</Text>}
           </>
         )}
         <View style={{ marginTop: 6 }}>
-          <Button title={busy ? 'Bekleyin…' : isRegister ? 'Kayıt ol' : 'Giriş yap'} onPress={submit}
+          <Button title={busy ? t('Bekleyin…') : isRegister ? t('Kayıt ol') : t('Giriş yap')} onPress={submit}
             disabled={busy || !email.trim() || !password || (isRegister && !name.trim())} />
         </View>
-        {!isRegister && <Button secondary title="Şifremi unuttum" onPress={() => setForgot(true)} />}
+        {!isRegister && <Button secondary title={t('Şifremi unuttum')} onPress={() => setForgot(true)} />}
       </View>
-      <Button secondary title={isRegister ? 'Hesabım var, giriş yap' : 'Hesabım yok, kayıt ol'} onPress={() => setIsRegister(!isRegister)} />
+      <Button secondary title={isRegister ? t('Hesabım var, giriş yap') : t('Hesabım yok, kayıt ol')} onPress={() => setIsRegister(!isRegister)} />
       </>)}
-      <Text style={[s.trSub, { textAlign: 'center' }]}>Hangi bilgilerin neden saklandığını gizlilik sayfasında okuyabilirsin.</Text>
-      <Button secondary title="Gizlilik" onPress={() => router.push('/privacy')} />
+      <Text style={[s.trSub, { textAlign: 'center' }]}>{t('Hangi bilgilerin neden saklandığını gizlilik sayfasında okuyabilirsin.')}</Text>
+      <Button secondary title={t('Gizlilik')} onPress={() => router.push('/privacy')} />
+      <LanguageButton />
     </Screen>
   );
 }

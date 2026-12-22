@@ -4,10 +4,11 @@ import { ErrorBoundary as DefaultBoundary, Stack, router, type ErrorBoundaryProp
 import { StatusBar } from 'expo-status-bar';
 import { colors } from '../src/ui';
 import { reportError, watchErrors } from '../src/errors';
+import { lang, t } from '../src/i18n';
 
-// Web: sayfa dili Türkçe; yoksa tarayıcı büyük harfe çevirirken "kişi"yi "KIŞI" yapar, ekran okuyucu da yanlış okur.
+// Web: sayfa dili yazılır; yoksa tarayıcı büyük harfe çevirirken "kişi"yi "KIŞI" yapar, ekran okuyucu da yanlış okur.
 if (Platform.OS === 'web') {
-  document.documentElement.lang = 'tr';
+  document.documentElement.lang = lang;
   // Örnek yazılar doldurulmuş alan sanılmasın: bazı tarayıcılarda siyah görünüyordu.
   document.head.appendChild(document.createElement('style')).textContent = `::placeholder { color: ${colors.muted}; opacity: 1; }`;
   // Site internet yokken de açılsın (public/sw.js). Geliştirmede eski paketi göstermesin diye yalnız yayında.
@@ -33,19 +34,19 @@ export default function Layout() {
     <Stack screenOptions={{ headerTintColor: colors.primary }}>
       <Stack.Screen name="index" options={{
         title: 'Ortak Hesap',
-        headerLeft: () => <HeaderLink label="👥 Gruplar" to="/groups" />,
-        headerRight: () => <HeaderLink label="📊 İstatistik" to="/stats" />,
+        headerLeft: () => <HeaderLink label={t('👥 Gruplar')} to="/groups" />,
+        headerRight: () => <HeaderLink label={t('📊 İstatistik')} to="/stats" />,
       }} />
       <Stack.Screen name="login" options={{ title: 'Ortak Hesap' }} />
-      <Stack.Screen name="reset" options={{ title: 'Şifre sıfırlama' }} />
-      <Stack.Screen name="privacy" options={{ title: 'Gizlilik' }} />
-      <Stack.Screen name="groups" options={{ title: 'Gruplar' }} />
-      <Stack.Screen name="add" options={{ title: 'Yeni harcama', presentation: 'modal' }} />
-      <Stack.Screen name="pay" options={{ title: 'Ödeme kaydet', presentation: 'modal' }} />
-      <Stack.Screen name="stats" options={{ title: 'İstatistik' }} />
-      <Stack.Screen name="activity" options={{ title: 'Değişiklik geçmişi' }} />
-      <Stack.Screen name="person/[id]" options={{ title: 'Kişi' }} />
-      <Stack.Screen name="expense/[id]" options={{ title: 'Harcama' }} />
+      <Stack.Screen name="reset" options={{ title: t('Şifre sıfırlama') }} />
+      <Stack.Screen name="privacy" options={{ title: t('Gizlilik') }} />
+      <Stack.Screen name="groups" options={{ title: t('Gruplar') }} />
+      <Stack.Screen name="add" options={{ title: t('Yeni harcama'), presentation: 'modal' }} />
+      <Stack.Screen name="pay" options={{ title: t('Ödeme kaydet'), presentation: 'modal' }} />
+      <Stack.Screen name="stats" options={{ title: t('İstatistik') }} />
+      <Stack.Screen name="activity" options={{ title: t('Değişiklik geçmişi') }} />
+      <Stack.Screen name="person/[id]" options={{ title: t('Kişi') }} />
+      <Stack.Screen name="expense/[id]" options={{ title: t('Harcama') }} />
     </Stack>
   </>);
 }

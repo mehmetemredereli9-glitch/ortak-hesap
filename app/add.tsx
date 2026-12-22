@@ -9,6 +9,7 @@ import { atDay, dayInRange, dayKey } from '../src/domain/date';
 import { formatCents, parseAmount, type Category, type PaymentMethod } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
 import { Avatar, Button, CATEGORY, Chip, METHOD_LABEL, colors, notify, s } from '../src/ui';
+import { t } from '../src/i18n';
 
 export default function AddExpense() {
   if (!session.token || !session.groupId) return <Redirect href={session.token ? '/groups' : '/login'} />;
@@ -69,35 +70,35 @@ function AddExpenseScreen() {
 
   const save = async () => {
     // Form açıkken başka üye sildiyse yeni kayıt açılmasın.
-    if (id && !editing) return notify('Bu kayıt bulunamadı', 'Başka bir üye silmiş olabilir.');
-    if (!title.trim()) return notify('Açıklama girin');
-    if (cents === null) return notify('Geçerli bir tutar girin', 'Örnek: 300 veya 1.250,75');
-    if (!people.some((p) => p.id === payerId)) return notify('Kimin ödediğini seçin');
-    if (participants.length === 0) return notify('En az bir kişi seçin');
+    if (id && !editing) return notify(t('Bu kayıt bulunamadı'), t('Başka bir üye silmiş olabilir.'));
+    if (!title.trim()) return notify(t('Açıklama girin'));
+    if (cents === null) return notify(t('Geçerli bir tutar girin'), t('Örnek: 300 veya 1.250,75'));
+    if (!people.some((p) => p.id === payerId)) return notify(t('Kimin ödediğini seçin'));
+    if (participants.length === 0) return notify(t('En az bir kişi seçin'));
     if (byAmount && (shares === null || remaining !== 0))
-      return notify('Kişi başı tutarlar toplamı tutmuyor', remaining ? `${remaining > 0 ? 'Dağıtılmamış' : 'Fazla'}: ${formatCents(Math.abs(remaining))}` : 'Her kişi için geçerli bir tutar girin');
+      return notify(t('Kişi başı tutarlar toplamı tutmuyor'), remaining ? `${remaining > 0 ? t('Dağıtılmamış') : t('Fazla')}: ${formatCents(Math.abs(remaining))}` : t('Her kişi için geçerli bir tutar girin'));
     // Gün değişmediyse tarih gönderilmez: düzenlemede eski saat, yeni kayıtta kaydetme anı kalır.
     const now = new Date();
     const oldDate = editing ? new Date((saved ?? editing).date) : now;
     const dayChanged = day !== dayKey(oldDate);
-    if (dayChanged && !dayInRange(day, now)) return notify('Geçerli bir tarih seçin', 'Bugün ya da son bir yıl içinde bir gün olmalı.');
+    if (dayChanged && !dayInRange(day, now)) return notify(t('Geçerli bir tarih seçin'), t('Bugün ya da son bir yıl içinde bir gün olmalı.'));
     setSaving(true);
     try {
       // ordered: kişi listesindeki sıra; kalan kuruşun kime düşeceği böylece sabit kalır.
       const e = { title, amountCents: cents, payerId, participantIds: ordered, method, category, shares: byAmount ? shares : null, ...(dayChanged && { date: atDay(day, oldDate, now) }) };
       if (editing) {
         const warning = await updateExpense(editing.id, { ...e, kind: editing.kind, version });
-        if (warning) notify('Uyarı', warning);
+        if (warning) notify(t('Uyarı'), warning);
       }
       else {
         const warning = await addExpense({ ...e, kind: 'expense' }, receipt);
-        if (warning) notify('Uyarı', warning);
+        if (warning) notify(t('Uyarı'), warning);
       }
       if (router.canGoBack()) router.back();
       else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
     } catch (err) {
       setSaving(false);
-      notify('Kaydedilemedi', (err as Error).message);
+      notify(t('Kaydedilemedi'), (err as Error).message);
     }
   };
 
@@ -112,21 +113,21 @@ function AddExpenseScreen() {
 
   return (
     <Screen>
-      {id && <Stack.Screen options={{ title: 'Harcamayı düzenle' }} />}
+      {id && <Stack.Screen options={{ title: t('Harcamayı düzenle') }} />}
       <View style={[s.card, { gap: 10, paddingVertical: 18 }]}>
-        <Text style={s.label}>Tutar</Text>
+        <Text style={s.label}>{t('Tutar')}</Text>
         <View style={st.amountRow}>
           <Text style={st.currency}>₺</Text>
-          <TextInput style={st.amount} placeholder="0,00" accessibilityLabel="Tutar (TL)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholderTextColor="#868e9b" />
+          <TextInput style={st.amount} placeholder="0,00" accessibilityLabel={t('Tutar (TL)')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholderTextColor="#868e9b" />
         </View>
-        <Text style={s.label}>Açıklama</Text>
-        <TextInput style={s.input} placeholder="ör. Market alışverişi" accessibilityLabel="Açıklama" maxLength={100} value={title} onChangeText={setTitle} />
-        <Text style={s.label}>Tarih</Text>
+        <Text style={s.label}>{t('Açıklama')}</Text>
+        <TextInput style={s.input} placeholder={t('ör. Market alışverişi')} accessibilityLabel={t('Açıklama')} maxLength={100} value={title} onChangeText={setTitle} />
+        <Text style={s.label}>{t('Tarih')}</Text>
         <DateField day={day} onChange={setDay} />
       </View>
 
       <View style={[s.card, st.group]}>
-        <Text style={s.label}>Kategori</Text>
+        <Text style={s.label}>{t('Kategori')}</Text>
         <View style={s.wrap}>
           {(Object.keys(CATEGORY) as Category[]).map((c) => (
             <Chip key={c} label={`${CATEGORY[c].icon} ${CATEGORY[c].label}`} selected={category === c} onPress={() => setCategory(c)} />
@@ -135,11 +136,11 @@ function AddExpenseScreen() {
       </View>
 
       <View style={[s.card, st.group]}>
-        <Text style={s.label}>Kim ödedi?</Text>
+        <Text style={s.label}>{t('Kim ödedi?')}</Text>
         <View style={s.wrap}>
           {people.map((p) => <Chip key={p.id} label={p.name} selected={payerId === p.id} onPress={() => setPayerId(p.id)} />)}
         </View>
-        <Text style={[s.label, { marginTop: 6 }]}>Nasıl ödedi?</Text>
+        <Text style={[s.label, { marginTop: 6 }]}>{t('Nasıl ödedi?')}</Text>
         <View style={s.wrap}>
           {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => (
             <Chip key={m} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />
@@ -149,14 +150,14 @@ function AddExpenseScreen() {
 
       <View style={[s.card, s.table]}>
         <View style={[s.tr, { paddingBottom: 4 }]}>
-          <Text style={[s.label, { flex: 1 }]}>Kimler arasında?</Text>
-          <Chip label="Eşit" selected={!byAmount} onPress={() => setByAmount(false)} />
-          <Chip label="Tutarla" selected={byAmount} onPress={() => setByAmount(true)} />
+          <Text style={[s.label, { flex: 1 }]}>{t('Kimler arasında?')}</Text>
+          <Chip label={t('Eşit')} selected={!byAmount} onPress={() => setByAmount(false)} />
+          <Chip label={t('Tutarla')} selected={byAmount} onPress={() => setByAmount(true)} />
         </View>
         <View style={[s.tr, { paddingTop: 0 }]}>
           <Text style={[s.trSub, byAmount && remaining !== 0 && { color: colors.minus }]}>
-            {!byAmount ? (perHead === null ? '' : `Kişi başı ≈ ${formatCents(perHead)}`)
-              : shares === null ? 'Geçersiz tutar var' : remaining === 0 ? '✓ Tutarlar toplamı tutuyor' : `${remaining > 0 ? 'Dağıtılmamış' : 'Fazla'}: ${formatCents(Math.abs(remaining))}`}
+            {!byAmount ? (perHead === null ? '' : t('Kişi başı ≈ {0}', formatCents(perHead)))
+              : shares === null ? t('Geçersiz tutar var') : remaining === 0 ? t('✓ Tutarlar toplamı tutuyor') : `${remaining > 0 ? t('Dağıtılmamış') : t('Fazla')}: ${formatCents(Math.abs(remaining))}`}
           </Text>
         </View>
         {people.map((p, i) => {
@@ -168,11 +169,11 @@ function AddExpenseScreen() {
                 accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={p.name}>
                 <View style={[st.check, on && st.checkOn]}><Text allowFontScaling={false} style={st.checkMark}>{on ? '✓' : ''}</Text></View>
                 <Avatar name={p.name} index={i} size={32} />
-                <Text style={[s.trTitle, { flex: 1 }, !on && { color: colors.muted }]}>{hasLeft(p) ? `${p.name} (ayrıldı)` : p.name}</Text>
+                <Text style={[s.trTitle, { flex: 1 }, !on && { color: colors.muted }]}>{hasLeft(p) ? t('{0} (ayrıldı)', p.name) : p.name}</Text>
               </Pressable>
               {byAmount && on && (
                 <TextInput style={[s.input, st.share]} placeholder="0,00" keyboardType="decimal-pad" value={amounts[p.id] ?? ''}
-                  onChangeText={(v) => setAmounts((cur) => ({ ...cur, [p.id]: v }))} accessibilityLabel={`${p.name} payı`} />
+                  onChangeText={(v) => setAmounts((cur) => ({ ...cur, [p.id]: v }))} accessibilityLabel={t('{0} payı', p.name)} />
               )}
             </View>
           );
@@ -180,16 +181,16 @@ function AddExpenseScreen() {
       </View>
 
       {!id && <View style={[s.card, st.group]}>
-        <Text style={s.label}>Fiş (isteğe bağlı)</Text>
-        {receipt && <Image source={{ uri: receipt }} style={s.receipt} accessibilityLabel="Fiş fotoğrafı" />}
+        <Text style={s.label}>{t('Fiş (isteğe bağlı)')}</Text>
+        {receipt && <Image source={{ uri: receipt }} style={s.receipt} accessibilityLabel={t('Fiş fotoğrafı')} />}
         <View style={s.row}>
-          <View style={{ flex: 1 }}><Button small secondary title="📷 Çek" onPress={() => pick(true)} /></View>
-          <View style={{ flex: 1 }}><Button small secondary title="🖼 Galeri" onPress={() => pick(false)} /></View>
-          {receipt && <Button small title="Kaldır" danger onPress={() => setReceipt(null)} />}
+          <View style={{ flex: 1 }}><Button small secondary title={t('📷 Çek')} onPress={() => pick(true)} /></View>
+          <View style={{ flex: 1 }}><Button small secondary title={t('🖼 Galeri')} onPress={() => pick(false)} /></View>
+          {receipt && <Button small title={t('Kaldır')} danger onPress={() => setReceipt(null)} />}
         </View>
       </View>}
 
-      <Button title={saving ? 'Kaydediliyor…' : id ? 'Değişiklikleri kaydet' : 'Harcamayı kaydet'} onPress={save} disabled={saving} />
+      <Button title={saving ? t('Kaydediliyor…') : id ? t('Değişiklikleri kaydet') : t('Harcamayı kaydet')} onPress={save} disabled={saving} />
     </Screen>
   );
 }

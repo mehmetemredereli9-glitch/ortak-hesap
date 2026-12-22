@@ -7,6 +7,7 @@ import { onSendError, queueDelete, queueEdit, queueFix, queueReject } from './do
 import { keepCurrent, missing, type Hashes, type Month } from './domain/months';
 import { disk, isShared, read, setShared, write } from './storage';
 import { receiptBlob } from './receipt';
+import { t } from './i18n';
 
 // Web: API sayfanın kendi adresinde /api altında (geliştirmede metro.config.js aktarır).
 // Telefon uygulaması: localhost telefonun kendisidir; .env.local içinde EXPO_PUBLIC_API_URL=http://<bilgisayar IP>:5200 verin.
@@ -125,7 +126,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   try {
     return await send<T>(path, method, body, abort.signal);
   } catch (e) {
-    throw e instanceof ApiError ? e : new ApiError('Sunucuya ulaşılamadı', 0); // cevabın gövdesi yarıda kesildi
+    throw e instanceof ApiError ? e : new ApiError(t('Sunucuya ulaşılamadı'), 0); // cevabın gövdesi yarıda kesildi
   } finally {
     clearTimeout(timer);
   }
@@ -140,25 +141,25 @@ async function send<T>(path: string, method: string, body: unknown, signal: Abor
   try {
     res = await fetch(BASE + path, { method, headers, signal, body: body instanceof Blob ? body : body === undefined ? undefined : JSON.stringify(body) });
   } catch {
-    throw new ApiError('Sunucuya ulaşılamadı', 0);
+    throw new ApiError(t('Sunucuya ulaşılamadı'), 0);
   }
   // Ara sunucu (proxy) API'ye ulaşamadı: internet yokmuş gibi davran, kayıt kuyruğa girsin.
   // Kopuk ngrok tüneli 404 döner; bu başlık olmazsa bekleyen silme "zaten silinmiş" sanılıp kaybolur.
   // Gövdesinde kendi mesajımız varsa cevap veren API'dir (ör. "Demo şu an çok yoğun"): mesaj gösterilir.
   if ([502, 503, 504].includes(res.status) || res.headers.get('ngrok-error-code')) {
     const own = await res.json().catch(() => null);
-    throw typeof own?.error === 'string' ? new ApiError(own.error, res.status) : new ApiError('Sunucuya ulaşılamadı', 0);
+    throw typeof own?.error === 'string' ? new ApiError(t(own.error), res.status) : new ApiError(t('Sunucuya ulaşılamadı'), 0);
   }
   // Süresi dolmuş veya geçersiz token: girişe dön.
   if (res.status === 401 && session.token) logout({ reason: SIGNED_OUT });
   if (!res.ok) {
     const err = await res.json().catch(() => null);
-    throw new ApiError(err?.error ?? (res.status === 401 ? SIGNED_OUT : res.status === 403 ? 'Artık bu grubun üyesi değilsin.' : `Sunucu hatası (${res.status})`), res.status);
+    throw new ApiError(err?.error ? t(err.error) : (res.status === 401 ? SIGNED_OUT : res.status === 403 ? t('Artık bu grubun üyesi değilsin.') : t('Sunucu hatası ({0})', res.status)), res.status);
   }
   return (res.status === 204 ? undefined : path.endsWith('/receipt') ? res.blob() : (res.headers.get('content-type') ?? '').startsWith('text/csv') ? res.text() : res.json()) as T;
 }
 
-const SIGNED_OUT = 'Oturumun kapandı. Yeniden giriş yap.';
+const SIGNED_OUT = t('Oturumun kapandı. Yeniden giriş yap.');
 const g = () => `/groups/${session.groupId}`;
 
 // shared: ortak cihaz (yalnız web). Oturum tarayıcı kapanınca, en geç 12 saatte biter; cihaza grup verisi yazılmaz.
@@ -234,7 +235,7 @@ type NewExpense = { title: string; amountCents: number; payerId: string; partici
 // op yoksa 'add' (eski sürümün kuyruğu).
 type Queued = { userId: string | null; groupId: string; op?: 'add' | 'edit' | 'delete'; body: NewExpense & { id: string; date: string }; receipt: string | null; error?: string };
 const opOf = (q: Queued) => q.op ?? 'add';
-const OFFLINE = 'İnternet yok: değişiklik bu cihazda tutuldu, bağlantı gelince kendiliğinden gönderilecek.';
+const OFFLINE = t('İnternet yok: değişiklik bu cihazda tutuldu, bağlantı gelince kendiliğinden gönderilecek.');
 const QUEUE = 'ortakhesap.queue';
 const cacheKey = (groupId: string) => `ortakhesap.cache.${groupId}`;
 
@@ -251,7 +252,7 @@ const readQueue = (): Queued[] => JSON.parse(disk().getItem(QUEUE) ?? '[]');
 const saveQueue = (q: Queued[]) => disk().setItem(QUEUE, JSON.stringify(q));
 // İnternet yokken değişikliği cihazda tutar. Ortak cihazda tutmaz: sekme kapanınca sessizce kaybolurdu, kullanıcıya söylenir.
 function keepForLater(next: () => Queued[]): string {
-  if (isShared()) throw new ApiError('İnternet yok. Ortak cihazda kayıt saklanmaz; bağlantı gelince yeniden dene.', 0);
+  if (isShared()) throw new ApiError(t('İnternet yok. Ortak cihazda kayıt saklanmaz; bağlantı gelince yeniden dene.'), 0);
   saveQueue(next());
   return OFFLINE;
 }
@@ -311,11 +312,11 @@ async function sendQueue(): Promise<string[]> {
         const item = queue.find((x) => JSON.stringify(x) === key); // bu arada silinmiş ya da değişmiş olabilir
         if (item) saveQueue(queueReject(queue, item, reason));
         bad.add(q.body.id);
-        problems.push(`"${q.body.title}" ${op === 'add' ? '' : 'düzenlemesi '}gönderilemedi: ${reason} Kayıt silinmedi; ana ekrandaki "Gönderilemeyenler"den düzeltebilirsin.`);
+        problems.push(t('"{0}" {1}gönderilemedi: {2} Kayıt silinmedi; ana ekrandaki "Gönderilemeyenler"den düzeltebilirsin.', q.body.title, op === 'add' ? '' : t('düzenlemesi '), reason));
         continue;
       }
       // Silinecek kayıt zaten yoksa iş olmuş demektir.
-      if (status !== 404) problems.push(`"${q.body.title}" silinemedi: ${reason}`);
+      if (status !== 404) problems.push(t('"{0}" silinemedi: {1}', q.body.title, reason));
     }
     const done = JSON.stringify(q);
     saveQueue(readQueue().filter((x) => JSON.stringify(x) !== done));
@@ -323,7 +324,7 @@ async function sendQueue(): Promise<string[]> {
       try {
         await request(`/groups/${q.groupId}/expenses/${q.body.id}/receipt`, 'PUT', await receiptBlob(q.receipt));
       } catch {
-        problems.push(`"${q.body.title}" kaydedildi ama fişi yüklenemedi; fişi yeniden ekleyin.`);
+        problems.push(t('"{0}" kaydedildi ama fişi yüklenemedi; fişi yeniden ekleyin.', q.body.title));
       }
     }
   }
@@ -361,7 +362,7 @@ async function sync(groupId: string, saved: Data | null): Promise<Data | null> {
 // offline: sunucuya ulaşılamadı, cihazdaki son veri gösteriliyor.
 export async function load(groupId: string): Promise<Data & { offline: boolean }> {
   if (idle()) {
-    const reason = 'Uzun süredir kullanılmadı. Yeniden giriş yap.';
+    const reason = t('Uzun süredir kullanılmadı. Yeniden giriş yap.');
     logout({ reason });
     throw new ApiError(reason, 401);
   }
@@ -401,7 +402,7 @@ export async function addExpense(e: NewExpense, receiptTempUri: string | null): 
       await request(`/groups/${groupId}/expenses/${body.id}/receipt`, 'PUT', await receiptBlob(receiptTempUri));
     } catch (err) {
       // Harcama zaten kaydedildi; hata fırlatılırsa kullanıcı tekrar kaydedip çift kayıt açar.
-      return `Harcama kaydedildi ama fiş yüklenemedi: ${(err as Error).message}`;
+      return t('Harcama kaydedildi ama fiş yüklenemedi: {0}', (err as Error).message);
     }
   }
   return null;
