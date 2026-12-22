@@ -3,7 +3,7 @@ import { s } from '../src/ui';
 
 // Metin kodun gerçekten yaptığını anlatır; saklanan veri ya da hizmet değişirse burayı da değiştirin.
 const CONTACT = 'mehmetemredereli9@gmail.com';
-const UPDATED = '19 Aralık 2026';
+const UPDATED = '22 Aralık 2026';
 
 const sections: [string, string[]][] = [
   ['Hangi bilgiler saklanır?', [
@@ -19,8 +19,8 @@ const sections: [string, string[]][] = [
   ['Kim görür?', [
     'Grubundaki üyeler adını ve gruba yazılan her şeyi görür. E-posta adresini görmezler.',
     'Bilgilerinden siteyi bireysel olarak işleten kişi sorumludur (KVKK\'daki adıyla veri sorumlusu); adresi bu sayfanın sonunda. Bakım ve yedek için veritabanına erişebilir.',
-    'Yedekler bu kişinin kendi bilgisayarında ve Neon\'da durur. İçlerinde adlar, e-postalar, harcamalar ve fişler vardır. Bilgisayardaki dosyalar şifrelidir, anahtarı yedeklerle aynı klasörde durmaz.',
-    'Altyapı hizmetleri: Render (sunucu, Almanya), Neon (veritabanı) ve Brevo (yalnız şifre sıfırlama e-postası). Bu yüzden bilgilerin yurt dışında işlenir.',
+    'Yedekler bu kişinin kendi bilgisayarında, Microsoft OneDrive hesabında ve Neon\'da durur. İçlerinde adlar, e-postalar, harcamalar ve fişler vardır. Bilgisayardaki ve OneDrive\'daki dosyalar şifrelidir; anahtar yedeklerle aynı klasörde durmaz, OneDrive\'a konmaz.',
+    'Altyapı hizmetleri: Render (sunucu, Almanya), Neon (veritabanı), Microsoft OneDrive (yalnız şifreli yedek) ve Brevo (yalnız şifre sıfırlama e-postası). Bu yüzden bilgilerin yurt dışında işlenir.',
   ]],
   ['Telefonunda ne saklanır?', [
     'Oturum için bir çerez (uygulamayı son kullandığın günden sonra 7 gün) ve internet yokken de açılması için grubunun son hali. Çıkış yapınca ikisi de silinir ve oturum sunucuda da kapanır; internet yokken çıkarsan bu, site bağlantı varken yeniden açılınca yapılır. 7 gün kullanılmayan cihazda grup verisi, uygulama bir daha açıldığında silinir.',
@@ -32,7 +32,7 @@ const sections: [string, string[]][] = [
     'Hesabını "Gruplar" ekranından silebilirsin. Adın, e-postan ve şifren hesaptan hemen silinir.',
     'Silerken "Gruplardaki adımı da sil" seçiliyse (baştan seçilidir) gruplarda ve değişiklik geçmişinde adının yerine "Silinen üye" yazılır. Seçimi kaldırırsan adın, kimin kime borçlu olduğu anlaşılsın diye gruplarda kalır.',
     'Harcamalar, fişler ve geçmiş diğer üyelerin hesabı bozulmasın diye kalır. Harcama açıklamasına ya da itiraz notuna elle yazılmış adlar değişmez. Senden başka üyesi olmayan gruplar bütün kayıtları ve fişleriyle hemen silinir; son üyesi ayrılan grup da öyle.',
-    'Silinen bilgiler günlük yedeklerde bir süre daha durur: bilgisayarda en yeni 30, Neon\'da en yeni 3 yedek tutulur.',
+    'Silinen bilgiler günlük yedeklerde bir süre daha durur: bilgisayarda ve OneDrive\'da en yeni 30, Neon\'da en yeni 3 yedek tutulur. OneDrive\'dan silinen yedek, çöp kutusunda bir süre daha kalabilir.',
     'Demo hesapları 24 saatten sonra, yeni bir demo açıldığında silinir.',
   ]],
   ['Hakların', [

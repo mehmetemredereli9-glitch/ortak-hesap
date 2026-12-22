@@ -172,11 +172,11 @@ Neon'un ücretsiz planı yalnız son 6 saate dönebilir; daha eskisi için yedek
 powershell -ExecutionPolicy Bypass -File api/araclar/yedek.ps1
 ```
 
-Dosya `%USERPROFILE%\OrtakHesap-yedek` klasörüne yazılır, en yeni 30 yedek tutulur. Yedek alınamazsa Windows bildirimi çıkar ve klasörde `YEDEK-ALINAMADI.txt` oluşur. Yedek alıp geri yükleme her gönderimde CI'da denenir. Aynı görev Neon'da günlük bir kopya dalı (`yedek-YYYYAAGG`, en yeni 3'ü) açar: bilgisayar bozulursa Neon panelinden bu dala dönülür.
+Dosya `%USERPROFILE%\OrtakHesap-yedek` klasörüne yazılır, en yeni 30 yedek tutulur. Yedek alınamazsa Windows bildirimi çıkar ve klasörde `YEDEK-ALINAMADI.txt` oluşur. Yedek alıp geri yükleme her gönderimde CI'da denenir. Aynı görev Neon'da günlük bir kopya dalı (`yedek-YYYYAAGG`, en yeni 3'ü) açar: bilgisayar bozulursa Neon panelinden bu dala dönülür. Üçüncü kopya OneDrive'daki `OrtakHesap-yedek` klasörüne gider: aynı şifreli dosyalar, en yeni 30'u durur. OneDrive kapalıysa yedek alınamadı sayılır.
 
 Site ya da veritabanı çalışmazsa `.github/workflows/nabiz.yml` (3 saatte bir) başarısız olur ve GitHub depo sahibine e-posta atar. Aynı iş günde bir, son yedek 3 günden eskiyse de uyarır (`/api/health/backup`). Uyarının geldiğini denemek için: Actions > Nabız > Run workflow > Sahte arıza. Bunu yeni sürüm yayına çıktıktan sonra yapın: Render kırmızı işi olan sürümü yayına almaz. 
 
-Yedeklerin içinde kullanıcı verisi vardır; dosyalar AES-256-GCM ile şifrelidir (`.zip.sifreli`), şifresiz hâli diske yazılmaz. Anahtar ilk yedekte üretilir, yedeklerden ayrı durur (`%USERPROFILE%\.ortakhesap\yedek-anahtar.txt`) ve yalnız o Windows hesabıyla açılır. **Yedekleri başka bir yere kopyalıyorsanız ya da Windows'u yeniden kuracaksanız** anahtarı bir kez gösterip şifre yöneticinize kaydedin, yoksa o dosyalar açılamaz (Neon'daki kopyalar anahtar istemez):
+Yedeklerin içinde kullanıcı verisi vardır; dosyalar AES-256-GCM ile şifrelidir (`.zip.sifreli`), şifresiz hâli diske yazılmaz. Anahtar ilk yedekte üretilir, yedeklerden ayrı durur (`%USERPROFILE%\.ortakhesap\yedek-anahtar.txt`) ve yalnız o Windows hesabıyla açılır. **Anahtarı bir kez gösterip şifre yöneticinize kaydedin**, yoksa bilgisayar bozulunca ya da Windows yeniden kurulunca OneDrive'daki dosyalar da açılamaz (Neon'daki kopyalar anahtar istemez):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File api/araclar/yedek.ps1 -AnahtariGoster

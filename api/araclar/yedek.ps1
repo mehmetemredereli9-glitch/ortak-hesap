@@ -1,6 +1,7 @@
 # Yayindaki veritabanini %USERPROFILE%\OrtakHesap-yedek klasorune yedekler (README, Yedek).
 # Adres Neon CLI'dan alinir (once bir kez: npx neon@9.22.2 auth); hicbir yere yazilmaz.
 # Ikinci kopya Neon'un kendisinde: gunluk "yedek-YYYYAAGG" dali, en yeni 3'u durur (bilgisayar bozulursa).
+# Ucuncu kopya OneDrive'daki OrtakHesap-yedek klasorunde: ayni sifreli dosyalar, en yeni 30'u durur. Anahtar oraya gitmez.
 # Olmazsa 3 kez dener; yine olmazsa Windows bildirimi gosterir ve klasore YEDEK-ALINAMADI.txt yazar.
 # Yedekler sifrelidir. Anahtar bu klasorde degil, %USERPROFILE%\.ortakhesap\yedek-anahtar.txt icinde ve yalniz bu Windows
 # hesabinin acabilecegi bicimde (DPAPI) durur. Yedegi baska bilgisayarda acmak icin: yedek.ps1 -AnahtariGoster
@@ -8,6 +9,7 @@
 param([int]$Bekle = 600, [switch]$AnahtariGoster, [string]$Yukle)
 $ErrorActionPreference = 'Stop'
 $klasor = "$env:USERPROFILE\OrtakHesap-yedek"
+$disKlasor = "$env:OneDrive\OrtakHesap-yedek"
 $uyari = "$klasor\YEDEK-ALINAMADI.txt"
 # Ayri npm onbellegi: ortak onbellek (AppData) uygulama icinden ve normal terminalden farkli gorunup bozulabiliyor.
 $env:npm_config_cache = "$klasor\npm-onbellek"
@@ -60,8 +62,23 @@ function New-NeonKopya {
     "Neon kopyalari: $((Get-Dal) -join ', ')" | Out-Host
 }
 
+function Copy-DisKopya {
+    # OneDrive kapaliyken kopya bilgisayardan disari cikmaz; sessizce basarili sayilmasin.
+    if (-not $env:OneDrive -or -not (Get-Process OneDrive -ErrorAction SilentlyContinue)) { throw 'OneDrive calismiyor, dis kopya alinamadi' }
+    New-Item -ItemType Directory -Force $disKlasor | Out-Null
+    foreach ($dosya in (Get-ChildItem "$klasor\ortakhesap-*.zip.sifreli" | Sort-Object Name -Descending | Select-Object -First 30)) {
+        $hedef = "$disKlasor\$($dosya.Name)"
+        if (Test-Path $hedef) { continue }
+        Copy-Item $dosya.FullName "$hedef.yarim" -Force
+        Move-Item "$hedef.yarim" $hedef
+    }
+    # Yereldeki silinmeler buraya yansitilmaz: yerel klasor bosalirsa dis kopyalar durur.
+    Get-ChildItem "$disKlasor\ortakhesap-*.zip.sifreli" | Sort-Object Name -Descending | Select-Object -Skip 30 | Remove-Item
+    "OneDrive kopyalari: $(@(Get-ChildItem "$disKlasor\ortakhesap-*.zip.sifreli").Count)" | Out-Host
+}
+
 # Adimlar ayri denenir: Neon kopyasi acilamazsa dosya yeniden yazilip eski yedekleri itmesin.
-$adimlar = @({ Invoke-Arac al $klasor }, { Invoke-Arac sifrele $klasor }, { New-NeonKopya }, { Invoke-Arac isaretle son-yedek })
+$adimlar = @({ Invoke-Arac al $klasor }, { Invoke-Arac sifrele $klasor }, { New-NeonKopya }, { Copy-DisKopya }, { Invoke-Arac isaretle son-yedek })
 $adim = 0
 for ($i = 1; $i -le 3; $i++) {
     try {
