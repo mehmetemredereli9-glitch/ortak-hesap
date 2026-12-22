@@ -16,6 +16,7 @@ else
     builder.Services.AddDbContext<AppDb>(o => o.UseSqlite(builder.Configuration.GetConnectionString("Db") ?? "Data Source=ortakhesap.db"));
 Tokens.AddTo(builder.Services, tokens);
 builder.Services.AddSingleton<Mailer>();
+builder.Services.AddSingleton<Push>();
 builder.Services.AddHostedService<KeepAwake>();
 
 // Origin listesi verilmezse (geliştirme) her kaynak açık: token çerezde değil Authorization başlığında,
@@ -24,6 +25,7 @@ var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     (origins.Length > 0 ? p.WithOrigins(origins) : p.AllowAnyOrigin()).AllowAnyHeader().AllowAnyMethod()));
 builder.AddLimits();
+builder.AddObservability();
 
 var app = builder.Build();
 
@@ -45,6 +47,7 @@ if (app.Configuration["RateLimit:IpHeader"] is { Length: > 0 } ipHeader)
         if (IPAddress.TryParse(ctx.Request.Headers[ipHeader], out var ip)) ctx.Connection.RemoteIpAddress = ip;
         return next();
     });
+app.UseObservability();
 if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();
@@ -74,6 +77,8 @@ app.MapHealth();
 app.MapAuth();
 app.MapDemo();
 app.MapAccount();
+app.MapPush();
+app.MapClientErrors();
 
 // Bu yolun altındaki her uç nokta: kullanıcı grubun üyesi değilse 403.
 var grp = app.MapGroup("/groups/{groupId:guid}").RequireAuthorization().AddEndpointFilter(async (ctx, next) =>

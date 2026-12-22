@@ -139,9 +139,9 @@ public static class GroupEndpoints
             var group = await db.Groups.FindAsync(groupId);
             var people = await db.People.Where(p => p.GroupId == groupId).OrderBy(p => p.CreatedAt)
                 // active: "ayrıldı" denmemiş hesapsız kişi ya da hâlâ üye. Ayrılan kişi yeni harcamada kendiliğinden seçilmez.
-                .Select(p => new { p.Id, p.Name, p.UserId, Active = p.UserId == null ? !p.Left : db.Members.Any(m => m.GroupId == groupId && m.UserId == p.UserId) }).ToListAsync();
-            if (byMonth == true) return Results.Ok(new { group!.Id, group.Name, ownerId, tag, people, months = await Months(groupId, db) });
-            return Results.Ok(new { group!.Id, group.Name, ownerId, tag, people, expenses = await ExpenseList(db.Expenses.Where(e => e.GroupId == groupId), db) });
+                .Select(p => new { p.Id, p.Name, p.UserId, p.LimitCents, Active = p.UserId == null ? !p.Left : db.Members.Any(m => m.GroupId == groupId && m.UserId == p.UserId) }).ToListAsync();
+            if (byMonth == true) return Results.Ok(new { group!.Id, group.Name, group.BudgetCents, ownerId, tag, people, months = await Months(groupId, db) });
+            return Results.Ok(new { group!.Id, group.Name, group.BudgetCents, ownerId, tag, people, expenses = await ExpenseList(db.Expenses.Where(e => e.GroupId == groupId), db) });
         });
 
         // Grubun bir geçerli kodu olur; tekrar istenince aynısı döner. renew=true eskisini iptal edip yenisini üretir (kod sızdıysa).
@@ -168,6 +168,18 @@ public static class GroupEndpoints
             var g = await db.Groups.FirstAsync(x => x.Id == groupId);
             g.Name = name;
             Log(db, groupId, UserId(u), "group_renamed", name);
+            await db.SaveChangesAsync();
+            return Results.NoContent();
+        });
+
+        // Aylık bütçe; boş gönderilirse kalkar. Geçmişte görünür, her üye değiştirebilir.
+        grp.MapPut("/budget", async (Guid groupId, AmountReq r, ClaimsPrincipal u, AppDb db) =>
+        {
+            if (r.AmountCents is <= 0 or > MaxAmountCents) return Error("Tutar 0'dan büyük olmalı");
+            var g = await db.Groups.FirstAsync(x => x.Id == groupId);
+            if (g.BudgetCents == r.AmountCents) return Results.NoContent();
+            g.BudgetCents = r.AmountCents;
+            Log(db, groupId, UserId(u), "budget_set", cents: r.AmountCents);
             await db.SaveChangesAsync();
             return Results.NoContent();
         });

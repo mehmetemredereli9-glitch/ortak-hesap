@@ -8,13 +8,19 @@ public static class ExpenseEndpoints
 {
     public static void MapExpenses(this RouteGroupBuilder grp)
     {
-        grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, ClaimsPrincipal u, AppDb db) =>
+        grp.MapPost("/expenses", async (Guid groupId, ExpenseReq r, ClaimsPrincipal u, AppDb db, Push push) =>
         {
             if (await Invalid(groupId, r, db) is { } bad) return bad;
-            if (r.Kind != "settlement") return await AddExpense(groupId, r, u, db);
+            if (r.Kind != "settlement")
+            {
+                var added = await AddExpense(groupId, r, u, db);
+                if (added is IStatusCodeHttpResult { StatusCode: 200 }) push.Notify(groupId, UserId(u)); // reddedilen kayıt için bildirim gitmez
+                return added;
+            }
             await using var tx = await OneAtATime(db, $"odeme-{groupId}");
             var result = await AddExpense(groupId, r, u, db);
             await tx.CommitAsync();
+            if (result is IStatusCodeHttpResult { StatusCode: 200 }) push.Notify(groupId, UserId(u)); // reddedilen kayıt için bildirim gitmez
             return result;
         });
 
@@ -67,7 +73,7 @@ public static class ExpenseEndpoints
 
         // ---- İtiraz ----
 
-        grp.MapPost("/expenses/{id:guid}/dispute", async (Guid groupId, Guid id, NoteReq r, ClaimsPrincipal u, AppDb db) =>
+        grp.MapPost("/expenses/{id:guid}/dispute", async (Guid groupId, Guid id, NoteReq r, ClaimsPrincipal u, AppDb db, Push push) =>
         {
             var note = r.Note?.Trim() ?? "";
             if (note.Length is 0 or > 200) return Error("İtiraz nedenini yazın (en fazla 200 karakter)");
@@ -77,6 +83,7 @@ public static class ExpenseEndpoints
             (e.DisputedBy, e.DisputeNote, e.DisputedAt) = (UserId(u), note, DateTime.UtcNow);
             Log(db, groupId, UserId(u), "expense_disputed", e.Title, e.AmountCents);
             await db.SaveChangesAsync();
+            push.Notify(groupId, UserId(u));
             return Results.NoContent();
         });
 

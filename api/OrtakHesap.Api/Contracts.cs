@@ -11,5 +11,8 @@ public record NameReq(string? Name);
 public record CodeReq(string? Code, Guid? PersonId = null);
 public record EmailReq(string? Email);
 public record ResetReq(string? Token, string? Password);
+public record AmountReq(long? AmountCents);
+public record PushReq(string? Endpoint);
+public record ClientErrorReq(string? Message, string? Stack, string? Page);
 public record NoteReq(string? Note);
 public record ExpenseReq(string? Title, long AmountCents, Guid PayerId, Guid[]? ParticipantIds, string? Kind, string? Method, string? Category, Guid? Id = null, DateTime? Date = null, long[]? Shares = null, int? Version = null);

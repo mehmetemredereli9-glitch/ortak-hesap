@@ -1,0 +1,159 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace OrtakHesap.Api.Tests;
+
+// Uç noktaların listesi uygulamanın kendisinden okunur: yeni eklenen bir adres korumasız kalırsa bu testler kırılır.
+public class SecurityTests(Factory f) : IClassFixture<Factory>
+{
+    // Giriş gerektirmeyen adreslerin tamamı. Buraya ekleme yapmak bilinçli bir karar olmalı.
+    static readonly HashSet<string> open = ["/auth/logout", "/auth/register", "/auth/login", "/auth/forgot", "/auth/reset",
+        "/health", "/health/ready", "/health/metrics", "/health/backup", "/push/key", "/client-errors"];
+
+    IEnumerable<(string Method, string Route)> Routes() => f.Services.GetRequiredService<IEnumerable<EndpointDataSource>>()
+        .SelectMany(s => s.Endpoints).OfType<RouteEndpoint>()
+        .SelectMany(e => e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Select(m => (m, "/" + e.RoutePattern.RawText!.Trim('/'))) ?? []).Distinct();
+
+    async Task<(HttpClient Http, string Group, string Person, string Expense)> UserWithGroup()
+    {
+        var c = f.CreateClient();
+        async Task<JsonElement> Post(string url, object body) { var r = await c.PostAsJsonAsync(url, body); r.EnsureSuccessStatusCode(); return await r.Content.ReadFromJsonAsync<JsonElement>(); }
+        var auth = await Post("/auth/register", new { email = $"{Guid.NewGuid():N}@ornek.com", password = "Guclu-Sifre-2026", name = "Ali" });
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.GetProperty("token").GetString());
+        var g = (await Post("/groups", new { name = "Ev" })).GetProperty("id").GetString()!;
+        var p = (await c.GetFromJsonAsync<JsonElement>($"/groups/{g}")).GetProperty("people")[0].GetProperty("id").GetString()!;
+        var e = (await Post($"/groups/{g}/expenses", Expense("Gizli", p))).GetProperty("id").GetString()!;
+        return (c, g, p, e);
+    }
+
+    static object Expense(string title, string person) =>
+        new { title, amountCents = 10000, payerId = person, participantIds = new[] { person }, kind = "expense", method = "card", category = "market" };
+
+    static async Task<HttpStatusCode> Send(HttpClient c, string method, string url)
+    {
+        using var req = new HttpRequestMessage(new HttpMethod(method), url);
+        if (method is "POST" or "PUT") req.Content = JsonContent.Create(new { });
+        using var res = await c.SendAsync(req);
+        return res.StatusCode;
+    }
+
+    static string Fill(string route, string group, string id) => route.Replace("{groupId:guid}", group).Replace("{id:guid}", id);
+
+    [Fact]
+    public async Task Every_endpoint_needs_login_unless_listed_as_open()
+    {
+        var c = f.CreateClient();
+        var routes = Routes().Where(r => !open.Contains(r.Route)).ToList();
+        Assert.True(routes.Count > 30);
+        foreach (var (method, route) in routes)
+            Assert.True(await Send(c, method, Fill(route, Guid.NewGuid().ToString(), Guid.NewGuid().ToString())) == HttpStatusCode.Unauthorized, $"{method} {route} girişsiz açık");
+    }
+
+    [Fact]
+    public async Task Every_group_endpoint_rejects_a_stranger_who_knows_the_ids()
+    {
+        var (_, group, _, expense) = await UserWithGroup();
+        var stranger = (await UserWithGroup()).Http;
+        var routes = Routes().Where(r => r.Route.StartsWith("/groups/{groupId:guid}")).ToList();
+        Assert.True(routes.Count > 20);
+        foreach (var (method, route) in routes)
+            Assert.True(await Send(stranger, method, Fill(route, group, expense)) == HttpStatusCode.Forbidden, $"{method} {route} üye olmayana açık");
+    }
+
+    // Asıl IDOR: kendi grubunun adresine başkasının kaydının kimliğini koymak.
+    [Fact]
+    public async Task Another_groups_ids_do_not_work_under_my_own_group()
+    {
+        var victim = await UserWithGroup();
+        var me = await UserWithGroup();
+        foreach (var (method, route) in Routes().Where(r => r.Route.Contains("{id:guid}") && r.Route.StartsWith("/groups/")))
+        {
+            var id = route.Contains("/people/") ? victim.Person : victim.Expense;
+            object body = route.EndsWith("/dispute") ? new { note = "x" } : route.EndsWith("/limit") ? new { amountCents = 5 } : route.EndsWith("/left") ? new { left = true }
+                : route.Contains("/people/") ? new { name = "Ele geçti" } : Expense("Ele geçti", me.Person);
+            using var req = new HttpRequestMessage(new HttpMethod(method), Fill(route, me.Group, id));
+            if (method is "POST" or "PUT") req.Content = JsonContent.Create(body);
+            var status = (await me.Http.SendAsync(req)).StatusCode;
+            Assert.True(status is HttpStatusCode.NotFound or HttpStatusCode.Conflict, $"{method} {route}: {status}");
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await me.Http.PostAsJsonAsync($"/groups/{me.Group}/expenses", Expense("x", victim.Person))).StatusCode);
+        var after = await victim.Http.GetFromJsonAsync<JsonElement>($"/groups/{victim.Group}");
+        Assert.Equal("Gizli", after.GetProperty("expenses")[0].GetProperty("title").GetString());
+        Assert.Equal("Ali", after.GetProperty("people")[0].GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Sql_in_input_is_stored_as_text_and_headers_are_set()
+    {
+        var u = await UserWithGroup();
+        const string evil = "'; DROP TABLE \"Users\"; --";
+        (await u.Http.PostAsJsonAsync($"/groups/{u.Group}/expenses", Expense(evil, u.Person))).EnsureSuccessStatusCode();
+        var r = await u.Http.GetAsync($"/groups/{u.Group}");
+        Assert.Contains((await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("expenses").EnumerateArray(), e => e.GetProperty("title").GetString() == evil);
+        Assert.Equal("nosniff", r.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", r.Headers.GetValues("X-Frame-Options").Single());
+        Assert.True(r.Headers.CacheControl!.NoStore);
+    }
+
+    [Fact]
+    public async Task Broken_json_is_a_plain_400_and_errors_are_counted()
+    {
+        var c = f.CreateClient();
+        var bad = await c.PostAsync("/auth/login", new StringContent("{bozuk", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.DoesNotContain("Exception", await bad.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NoContent, (await c.PostAsJsonAsync("/client-errors", new { message = "deneme", page = "/reset?token=gizli" })).StatusCode);
+        var m = await c.GetFromJsonAsync<JsonElement>("/health/metrics");
+        Assert.Equal((0, 1), (m.GetProperty("recentServerErrors").GetInt32(), m.GetProperty("recentClientErrors").GetInt32()));
+        Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/health/ready")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("https://fcm.googleapis.com/fcm/send/abc", true)]
+    [InlineData("https://web.push.apple.com/abc", true)]
+    [InlineData("http://fcm.googleapis.com/x", false)]
+    [InlineData("https://169.254.169.254/latest", false)]
+    [InlineData("https://fcm.googleapis.com.kotu.com/x", false)]
+    [InlineData("https://fcm.googleapis.com@kotu.com/x", false)]
+    [InlineData("https://fcm.googleapis.com:8080/x", false)]
+    [InlineData(null, false)]
+    public void Push_only_goes_to_known_servers(string? url, bool ok) => Assert.Equal(ok, Push.Allowed(url));
+
+    [Fact]
+    public async Task Push_subscription_ends_with_the_session_and_its_signature_is_valid()
+    {
+        var u = await UserWithGroup();
+        Assert.Equal(HttpStatusCode.NoContent, (await u.Http.PostAsJsonAsync("/me/push", new { endpoint = "https://fcm.googleapis.com/fcm/send/" + u.Group })).StatusCode);
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        Assert.True(db.PushSubscriptions.Any(p => p.Endpoint.EndsWith(u.Group)));
+        await u.Http.PostAsync("/auth/logout", null);
+        Assert.False(db.PushSubscriptions.Any(p => p.Endpoint.EndsWith(u.Group)));
+
+        var push = f.Services.GetRequiredService<Push>();
+        var point = Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(push.PublicKey);
+        using var key = System.Security.Cryptography.ECDsa.Create(new System.Security.Cryptography.ECParameters { Curve = System.Security.Cryptography.ECCurve.NamedCurves.nistP256, Q = new() { X = point[1..33], Y = point[33..] } });
+        var jwt = push.Header(new("https://fcm.googleapis.com/x"))["vapid t=".Length..].Split(',')[0].Split('.');
+        Assert.True(key.VerifyData(System.Text.Encoding.ASCII.GetBytes($"{jwt[0]}.{jwt[1]}"), Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(jwt[2]), System.Security.Cryptography.HashAlgorithmName.SHA256));
+    }
+
+    [Fact]
+    public async Task Budget_and_limit_are_saved_and_logged()
+    {
+        var u = await UserWithGroup();
+        Assert.Equal(HttpStatusCode.NoContent, (await u.Http.PutAsJsonAsync($"/groups/{u.Group}/budget", new { amountCents = 500000 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await u.Http.PutAsJsonAsync($"/groups/{u.Group}/people/{u.Person}/limit", new { amountCents = 200000 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await u.Http.PutAsJsonAsync($"/groups/{u.Group}/budget", new { amountCents = 0 })).StatusCode);
+        var g = await u.Http.GetFromJsonAsync<JsonElement>($"/groups/{u.Group}?byMonth=true");
+        Assert.Equal((500000, 200000), (g.GetProperty("budgetCents").GetInt32(), g.GetProperty("people")[0].GetProperty("limitCents").GetInt32()));
+        Assert.Equal(HttpStatusCode.NoContent, (await u.Http.PutAsJsonAsync($"/groups/{u.Group}/budget", new { amountCents = (long?)null })).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await u.Http.GetFromJsonAsync<JsonElement>($"/groups/{u.Group}")).GetProperty("budgetCents").ValueKind);
+        var kinds = (await u.Http.GetFromJsonAsync<JsonElement>($"/groups/{u.Group}/activity")).EnumerateArray().Select(a => a.GetProperty("kind").GetString()).ToList();
+        Assert.Equal(2, kinds.Count(k => k == "budget_set"));
+        Assert.Contains("person_limit_set", kinds);
+    }
+}

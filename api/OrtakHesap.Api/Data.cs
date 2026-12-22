@@ -19,6 +19,7 @@ public class Group
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public required string Name { get; set; }
+    public long? BudgetCents { get; set; } // aylık bütçe; yalnız uyarır, harcamayı engellemez
     public List<GroupMember> Members { get; set; } = [];
 }
 
@@ -35,6 +36,7 @@ public class Person
     public Guid GroupId { get; set; }
     public Guid? UserId { get; set; }
     public required string Name { get; set; }
+    public long? LimitCents { get; set; } // payının aylık sınırı; yalnız uyarır
     public bool Left { get; set; } // yalnız hesapsız kişide anlamlı: evden ayrıldı. Hesaplı kişide üyeliğe bakılır.
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -105,12 +107,15 @@ public class AppDb(DbContextOptions options) : DbContext(options)
     public DbSet<Activity> Activities => Set<Activity>();
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<LoginTry> LoginTries => Set<LoginTry>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<User>().HasIndex(u => u.Email).IsUnique();
         b.Entity<Session>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
         b.Entity<Session>().Ignore(x => x.Lifetime);
+        b.Entity<PushSubscription>().HasKey(x => x.SessionId);
+        b.Entity<PushSubscription>().HasOne<Session>().WithMany().HasForeignKey(x => x.SessionId);
         b.Entity<LoginTry>().HasKey(x => new { x.UserId, x.Ip });
         b.Entity<LoginTry>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
         b.Entity<GroupMember>().HasKey(m => new { m.GroupId, m.UserId });

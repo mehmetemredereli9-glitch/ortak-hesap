@@ -42,6 +42,19 @@ public static class PeopleEndpoints
             return Results.NoContent();
         });
 
+        // Kişinin payı için aylık sınır; boş gönderilirse kalkar.
+        grp.MapPut("/people/{id:guid}/limit", async (Guid groupId, Guid id, AmountReq r, ClaimsPrincipal u, AppDb db) =>
+        {
+            if (r.AmountCents is <= 0 or > MaxAmountCents) return Error("Tutar 0'dan büyük olmalı");
+            var person = await db.People.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
+            if (person is null) return Results.NotFound();
+            if (person.LimitCents == r.AmountCents) return Results.NoContent();
+            person.LimitCents = r.AmountCents;
+            Log(db, groupId, UserId(u), "person_limit_set", person.Name, r.AmountCents);
+            await db.SaveChangesAsync();
+            return Results.NoContent();
+        });
+
         grp.MapDelete("/people/{id:guid}", async (Guid groupId, Guid id, ClaimsPrincipal u, AppDb db) =>
         {
             var person = await db.People.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);

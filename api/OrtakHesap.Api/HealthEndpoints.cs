@@ -12,6 +12,13 @@ public static class HealthEndpoints
         // version: yayındaki kodun commit'i (Render verir); yeni sürümün gerçekten açıldığı buradan anlaşılır.
         app.MapGet("/health", () => new { status = "ok", version = app.Configuration["RENDER_GIT_COMMIT"]?[..7] });
 
+        // Veritabanına gerçekten sorar. Barındırıcı bunu değil /health'i yoklar (Neon uyuyabilsin); arıza ararken elle bakılır.
+        app.MapGet("/health/ready", async (AppDb db) => await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok" }) : Error("Veritabanına ulaşılamıyor", 503))
+            .RequireRateLimiting("report");
+
+        // Toplam sayılar; adres, kullanıcı ya da grup bilgisi yok.
+        app.MapGet("/health/metrics", (Metrics m) => m.Snapshot());
+
         // Son başarılı yedeğin zamanı; yedek betiği veritabanının açıklamasına yazar, nabiz.yml eskiyse uyarır.
         app.MapGet("/health/backup", async (AppDb db) =>
         {

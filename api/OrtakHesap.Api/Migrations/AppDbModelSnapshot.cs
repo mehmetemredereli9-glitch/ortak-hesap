@@ -143,6 +143,9 @@ namespace OrtakHesap.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("BudgetCents")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -228,6 +231,9 @@ namespace OrtakHesap.Api.Migrations
                     b.Property<bool>("Left")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("LimitCents")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -242,6 +248,20 @@ namespace OrtakHesap.Api.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("People");
+                });
+
+            modelBuilder.Entity("OrtakHesap.Api.PushSubscription", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("SessionId");
+
+                    b.ToTable("PushSubscriptions");
                 });
 
             modelBuilder.Entity("OrtakHesap.Api.Session", b =>
@@ -400,6 +420,15 @@ namespace OrtakHesap.Api.Migrations
                     b.HasOne("OrtakHesap.Api.User", null)
                         .WithMany()
                         .HasForeignKey("UserId");
+                });
+
+            modelBuilder.Entity("OrtakHesap.Api.PushSubscription", b =>
+                {
+                    b.HasOne("OrtakHesap.Api.Session", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("OrtakHesap.Api.Session", b =>
