@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ApiError, changeEmail, changePassword, createGroup, deleteAccount, endSession, sessions, type DeviceSession, groups as fetchGroups, isDemo, joinGroup, joinPeople, logout, me, pendingCount, saveInvite, savedInvite, session, setGroup, type GroupInfo } from '../src/api';
+import { disablePush, enablePush, pushState, type PushState } from '../src/push';
 import type { Person } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
 import { Avatar, Button, Check, colors, confirm, dayLabel, notify, s, timeOf } from '../src/ui';
@@ -108,9 +109,25 @@ export default function Groups() {
         </Pressable>
       </View>
 
+      <Notifications />
+
       {/* Demo hesabının şifresi yok, 24 saat sonra kendiliğinden silinir. */}
       {!isDemo() && <AccountSecurity onEmail={setEmail} />}
     </Screen>
+  );
+}
+
+// Bildirim bu tarayıcı için açılır. Desteklemeyen yerde hiç görünmez.
+function Notifications() {
+  const [state, setState] = useState<PushState>('unsupported');
+  useEffect(() => { pushState().then(setState).catch(() => {}); }, []);
+  if (state === 'unsupported') return null;
+  const toggle = (on: boolean) => (on ? enablePush() : disablePush().then((): PushState => 'off')).then(setState).catch((e: Error) => notify('Bildirim ayarı değişmedi', e.message));
+  return (
+    <View style={[s.card, { gap: 4 }]}>
+      <Check label="Yeni harcama ve itirazda bildirim gönder" checked={state === 'on'} onChange={toggle} />
+      {state === 'blocked' && <Text style={s.trSub}>Tarayıcı bu sitenin bildirimlerini engelliyor; tarayıcının site ayarlarından izin ver.</Text>}
+    </View>
   );
 }
 

@@ -41,3 +41,10 @@ self.addEventListener('fetch', (e) => {
   if (e.request.mode === 'navigate') e.respondWith(page(e));
   else e.respondWith(caches.match(e.request).then((hit) => hit ?? fetch(e.request)));
 });
+
+// Bildirimin içi boş gelir (harcama bilgisi Google/Apple sunucularından geçmesin); ne olduğu uygulama açılınca görülür.
+self.addEventListener('push', (e) => e.waitUntil(self.registration.showNotification('Ortak Hesap', { body: 'Grubunda yeni bir hareket var.', tag: 'hareket' })));
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((all) => (all[0] ? all[0].focus() : self.clients.openWindow('/'))));
+});

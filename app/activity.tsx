@@ -28,6 +28,8 @@ const KIND: Record<string, { icon: string; color: string; verb: string }> = {
   receipt_changed: { icon: '🧾', color: colors.primary, verb: 'fişi değiştirdi' },
   settlement_added: { icon: '🤝', color: colors.plus, verb: 'ödeme kaydetti' },
   settlement_deleted: { icon: '↩️', color: colors.minus, verb: 'ödemeyi sildi' },
+  budget_set: { icon: '🎯', color: colors.primary, verb: 'aylık bütçeyi değiştirdi' },
+  person_limit_set: { icon: '🎯', color: '#7c3aed', verb: 'kişinin aylık limitini değiştirdi' },
   invite_renewed: { icon: '🔑', color: '#ca8a04', verb: 'davet kodunu yeniledi' },
 };
 
@@ -93,6 +95,7 @@ function ActivityList() {
                         {a.amountCents === null ? a.title : `${a.title} · ${formatCents(a.amountCents)}`}
                       </Text>
                     )}
+                    {a.title === null && a.amountCents !== null && <Text style={s.trTitle}>{formatCents(a.amountCents)}</Text>}
                     {!!a.detail && <Text style={s.trSub}>{a.detail}</Text>}
                     <Text style={s.trSub}>{`🕒 ${timeOf(a.at)}`}</Text>
                   </View>

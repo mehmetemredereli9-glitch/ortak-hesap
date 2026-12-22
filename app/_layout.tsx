@@ -1,7 +1,9 @@
+import { useEffect } from 'react';
 import { Platform, Pressable, Text } from 'react-native';
-import { Stack, router } from 'expo-router';
+import { ErrorBoundary as DefaultBoundary, Stack, router, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { colors } from '../src/ui';
+import { reportError, watchErrors } from '../src/errors';
 
 // Web: sayfa dili Türkçe; yoksa tarayıcı büyük harfe çevirirken "kişi"yi "KIŞI" yapar, ekran okuyucu da yanlış okur.
 if (Platform.OS === 'web') {
@@ -13,7 +15,11 @@ if (Platform.OS === 'web') {
 }
 
 // Bir ekran çökerse beyaz sayfa yerine hata ve "yeniden dene" gösterilir.
-export { ErrorBoundary } from 'expo-router';
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  useEffect(() => reportError(props.error), [props.error]);
+  return <DefaultBoundary {...props} />;
+}
+watchErrors();
 
 const HeaderLink = ({ label, to }: { label: string; to: '/stats' | '/groups' }) => (
   <Pressable onPress={() => router.push(to)} accessibilityRole="button" accessibilityLabel={label} hitSlop={10} style={{ paddingHorizontal: 12 }}>

@@ -1,5 +1,7 @@
-import { ActivityIndicator, Alert, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
-import { formatCents, type Category, type PaymentMethod } from './domain/settle';
+import { useState } from 'react';
+import { ActivityIndicator, Alert, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { budgetState } from './domain/budget';
+import { formatCents, parseAmount, type Category, type PaymentMethod } from './domain/settle';
 
 export const CATEGORY: Record<Category, { label: string; icon: string; color: string }> = {
   market: { label: 'Market', icon: '🛒', color: '#0f766e' },
@@ -121,6 +123,53 @@ export function Button({ title, label, onPress, disabled, danger, secondary, sma
   );
 }
 
+
+// Bütçe ya da limit çubuğu. Renk tek başına anlam taşımaz: durum yazıyla da söylenir.
+export function BudgetBar({ label, spent, budget }: { label: string; spent: number; budget: number | null | undefined }) {
+  const b = budgetState(spent, budget);
+  if (!b) return null;
+  const color = b.level === 'over' ? colors.minus : b.level === 'near' ? colors.warn : colors.plus;
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={s.row}>
+        <Text style={[s.trTitle, { flex: 1 }]}>{label}</Text>
+        <Text style={s.trSub}>{`${formatCents(spent)} / ${formatCents(budget!)}`}</Text>
+      </View>
+      <View style={{ height: 8, borderRadius: 4, backgroundColor: '#f1f5f9', overflow: 'hidden' }}>
+        <View style={{ height: '100%', borderRadius: 4, width: `${Math.min(b.percent, 100)}%`, backgroundColor: color }} />
+      </View>
+      <Text style={[s.trSub, { color, fontWeight: '600' }]}>{b.level === 'over' ? `${formatCents(-b.left)} aşıldı` : `${formatCents(b.left)} kaldı`}</Text>
+    </View>
+  );
+}
+
+// Tutar yazılan küçük form: bütçe ve limit. Boş kaydedilirse kalkar.
+export function AmountForm({ label, value, onSave }: { label: string; value: number | null | undefined; onSave: (cents: number | null) => Promise<unknown> }) {
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async (cents: number | null) => {
+    setBusy(true);
+    try {
+      await onSave(cents);
+      setDraft('');
+    } catch (e) {
+      notify('Kaydedilemedi', (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const cents = parseAmount(draft);
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={s.label}>{label}</Text>
+      <View style={s.row}>
+        <TextInput style={[s.input, { flex: 1 }]} placeholder={value ? formatCents(value) : 'Yok'} value={draft} onChangeText={setDraft} keyboardType="decimal-pad" maxLength={14} accessibilityLabel={label} />
+        <Button title="Kaydet" label={`${label}: kaydet`} small onPress={() => save(cents)} disabled={busy || cents === null} />
+        {!!value && <Button title="Kaldır" label={`${label}: kaldır`} small secondary onPress={() => save(null)} disabled={busy} />}
+      </View>
+    </View>
+  );
+}
 
 export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },

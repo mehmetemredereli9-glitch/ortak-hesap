@@ -10,7 +10,7 @@ import { receiptBlob } from './receipt';
 
 // Web: API sayfanın kendi adresinde /api altında (geliştirmede metro.config.js aktarır).
 // Telefon uygulaması: localhost telefonun kendisidir; .env.local içinde EXPO_PUBLIC_API_URL=http://<bilgisayar IP>:5200 verin.
-const BASE = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'web' ? '/api' : 'http://localhost:5200');
+export const BASE = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'web' ? '/api' : 'http://localhost:5200');
 const TOKEN = 'ortakhesap.token';
 const GROUP = 'ortakhesap.group';
 const USER = 'ortakhesap.user';
@@ -27,10 +27,10 @@ const WEB = Platform.OS === 'web';
 const COOKIE = 'cookie';
 
 // active: false = gruptan ayrılmış ya da çıkarılmış üye, "ayrıldı" denmiş hesapsız kişi (eski sürümün sakladığı veride yok).
-export type Member = Person & { userId: string | null; active?: boolean };
+export type Member = Person & { userId: string | null; active?: boolean; limitCents?: number | null };
 export const hasLeft = (p: Member) => p.active === false;
 // ownerId: üye çıkarabilen kullanıcı. tag: verinin sürümü, değişmediyse sunucu listeyi yeniden göndermez.
-export type Data = { name: string; people: Member[]; expenses: Expense[]; ownerId?: string | null; tag?: string; hashes?: Hashes };
+export type Data = { name: string; people: Member[]; expenses: Expense[]; ownerId?: string | null; budgetCents?: number | null; tag?: string; hashes?: Hashes };
 export type GroupInfo = { id: string; name: string };
 
 export const session = { token: read(TOKEN), groupId: read(GROUP) };
@@ -343,7 +343,7 @@ async function sync(groupId: string, saved: Data | null): Promise<Data | null> {
     const d = await request<Summary | undefined>(`/groups/${groupId}?byMonth=true${since}`);
     if (!d) return null;
     // Sunucu uygulamadan eski olabilir (yayın sürerken ya da eski sürüme dönülünce): o bütün listeyi verir.
-    if (!d.months) return { name: d.name, people: d.people, expenses: fromDto(d.expenses ?? []), ownerId: d.ownerId };
+    if (!d.months) return { name: d.name, people: d.people, expenses: fromDto(d.expenses ?? []), ownerId: d.ownerId, budgetCents: d.budgetCents };
     expenses = keepCurrent(d.months, hashes, expenses);
     let steady = true;
     for (const part of missing(d.months, hashes)) {
@@ -354,7 +354,7 @@ async function sync(groupId: string, saved: Data | null): Promise<Data | null> {
     hashes = Object.fromEntries(d.months.map((m) => [m.month, m.hash]));
     // Parçalar inerken biri değişiklik yaptıysa liste iki ana ait olabilir: özetler yeniden sorulur. Çok yoğun grupta
     // 3 turdan sonra eldeki gösterilir, tag saklanmaz; 15 saniye sonraki yoklama tamamlar.
-    if (steady || round === 3) return { name: d.name, people: d.people, expenses, ownerId: d.ownerId, tag: steady ? d.tag : undefined, hashes };
+    if (steady || round === 3) return { name: d.name, people: d.people, expenses, ownerId: d.ownerId, budgetCents: d.budgetCents, tag: steady ? d.tag : undefined, hashes };
   }
 }
 
@@ -488,6 +488,11 @@ export async function deleteAccount(password: string, removeName: boolean) {
 }
 
 // ---- Grup ayarları ----
+// null: bütçe ya da limit kalkar.
+export const setBudget = (amountCents: number | null) => request(`${g()}/budget`, 'PUT', { amountCents });
+export const setLimit = (id: string, amountCents: number | null) => request(`${g()}/people/${id}/limit`, 'PUT', { amountCents });
+export const pushKey = () => request<{ key: string }>('/push/key');
+export const savePush = (endpoint: string | null) => request<void>('/me/push', endpoint ? 'POST' : 'DELETE', endpoint ? { endpoint } : undefined);
 export const renameGroup = (name: string) => request(g(), 'PUT', { name: name.trim() });
 // deleteGroup: son üye ayrılıyor, grup kayıtlarıyla silinsin. Verilmezse sunucu son üyenin ayrılmasını reddeder.
 export async function leaveGroup(deleteGroup: boolean) {

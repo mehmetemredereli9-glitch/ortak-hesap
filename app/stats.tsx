@@ -3,9 +3,13 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { session } from '../src/api';
 import { useData } from '../src/useData';
-import { formatCents } from '../src/domain/settle';
-import { breakdown, changePercent, periodLabel, periodTotals, type Period } from '../src/domain/stats';
-import { Avatar, CATEGORY, CategoryIcon, METHOD_LABEL, avatarColor, colors, dayLabel, paidBy, s, timeOf } from '../src/ui';
+import { formatCents, type Category } from '../src/domain/settle';
+import { summarize } from '../src/domain/settle';
+import { monthSpending } from '../src/domain/budget';
+import { reportHtml } from '../src/domain/report';
+import { printHtml } from '../src/print';
+import { breakdown, changePercent, periodLabel, periodTotals, startOf, type Period } from '../src/domain/stats';
+import { Avatar, Button, CATEGORY, CategoryIcon, METHOD_LABEL, avatarColor, colors, dayLabel, fullDate, notify, paidBy, signed, s, timeOf } from '../src/ui';
 
 const COUNT: Record<Period, number> = { week: 8, month: 6 };
 const CHART_HEIGHT = 140;
@@ -28,7 +32,7 @@ export default function Stats() {
 }
 
 function StatsScreen() {
-  const [{ people, expenses }] = useData();
+  const [{ name, people, expenses }] = useData();
   const [period, setPeriod] = useState<Period>('month');
   const totals = periodTotals(expenses, period, COUNT[period]);
   const [selected, setSelected] = useState(totals.length - 1);
@@ -42,6 +46,24 @@ function StatsScreen() {
   const avg = b.count > 0 ? Math.round(b.total / b.count) : 0;
   const perHead = people.length > 0 ? Math.round(b.total / people.length) : 0;
   const unit = period === 'month' ? 'aya' : 'haftaya';
+
+  // Önceki dönemle kategori karşılaştırması: hangi kalem arttı, hangisi azaldı.
+  const before = new Map(previous ? breakdown(expenses, period, previous.start).byCategory : []);
+  const diff = (c: Category, cents: number) => cents - (before.get(c) ?? 0);
+
+  const onReport = () => {
+    const shares = monthSpending(expenses, current.start).shares;
+    const paid = new Map(b.byPayer);
+    const balances = summarize(people, expenses);
+    const list = expenses.filter((e) => e.kind === 'expense' && startOf(new Date(e.date), 'month').getTime() === current.start.getTime());
+    printHtml(reportHtml(`${name} · ${periodLabel(current.start, 'month')}`, `Ortak Hesap raporu, ${fullDate(new Date().toISOString())}`,
+      [['Toplam', formatCents(b.total)], ['Harcama', `${b.count} adet`], ['Önceki ay', formatCents(previous?.total ?? 0)]],
+      [
+        { title: 'Kategoriler', head: ['Kategori', 'Önceki ay', 'Fark', 'Tutar'], rows: b.byCategory.map(([c, cents]) => [CATEGORY[c].label, formatCents(before.get(c) ?? 0), signed(diff(c, cents)), formatCents(cents)]) },
+        { title: 'Kişiler', head: ['Kişi', 'Bu ay ödedi', 'Bu ayki payı', 'Güncel bakiye'], rows: people.map((p) => [p.name, formatCents(paid.get(p.id) ?? 0), formatCents(shares.get(p.id) ?? 0), signed(balances.get(p.id)!.balance)]) },
+        { title: 'Harcamalar', head: ['Tarih', 'Açıklama', 'Ödeyen', 'Tutar'], rows: list.map((e) => [fullDate(e.date), e.title, nameOf(e.payerId), formatCents(e.amountCents)]) },
+      ], 'tr')).catch((e: Error) => notify('Rapor açılamadı', e.message));
+  };
 
   const switchPeriod = (p: Period) => {
     setPeriod(p);
@@ -132,10 +154,13 @@ function StatsScreen() {
                     <View style={{ flex: 1 }}><Bar ratio={cents / b.total} color={CATEGORY[c].color} /></View>
                     <Text style={st.itemPct}>{`%${pct(cents, b.total)}`}</Text>
                   </View>
+                  {previous && diff(c, cents) !== 0 && <Text style={s.trSub}>{`Önceki ${unit} göre ${formatCents(Math.abs(diff(c, cents)))} ${diff(c, cents) > 0 ? 'fazla' : 'az'}`}</Text>}
                 </View>
               </View>
             ))}
           </View>
+
+          {period === 'month' && <Button secondary title="📄 Aylık rapor (PDF)" onPress={onReport} />}
 
           <Text style={s.section} accessibilityRole="header">Kim ödedi</Text>
           <View style={[s.card, s.table]}>

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { claimPerson, deletePerson, hasLeft, myUserId, removeMember, renamePerson, session, setLeft, unlinkPerson } from '../../src/api';
+import { claimPerson, deletePerson, hasLeft, myUserId, removeMember, renamePerson, session, setLeft, setLimit, unlinkPerson } from '../../src/api';
 import { useData } from '../../src/useData';
+import { monthSpending } from '../../src/domain/budget';
 import { formatCents, ledger, summarize, type LedgerRow } from '../../src/domain/settle';
 import { Screen } from '../../src/Screen';
-import { Avatar, Button, CategoryIcon, Loading, METHOD_LABEL, balanceColor, confirm, dayLabel, notify, s, signed, timeOf } from '../../src/ui';
+import { AmountForm, Avatar, BudgetBar, Button, CategoryIcon, Loading, METHOD_LABEL, balanceColor, confirm, dayLabel, notify, s, signed, timeOf } from '../../src/ui';
 
 export default function PersonDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -80,6 +81,8 @@ export default function PersonDetail() {
         </View>
       </View>
 
+      {!!person.limitCents && <View style={s.card}><BudgetBar label="Bu ayki payı" spent={monthSpending(expenses).shares.get(person.id) ?? 0} budget={person.limitCents} /></View>}
+
       {rows.length > 0 && <Text style={s.section} accessibilityRole="header">{`Döküm · ${rows.length} kayıt`}</Text>}
       {rows.length > 0 && (
         <View style={[s.card, s.table]}>
@@ -113,6 +116,7 @@ export default function PersonDetail() {
           </View>
         </View>
       )}
+      {me && !hasLeft(person) && <View style={s.card}><AmountForm label="Aylık limit (payı için uyarı)" value={person.limitCents} onSave={(c) => setLimit(person.id, c).then(reload)} /></View>}
       {!person.userId && me && <Button title="🔗 Bu kişi benim" secondary onPress={onClaim} />}
       {person.userId && (person === me || ownerId === myUserId()) && <Button title={person === me ? 'Bu kişi ben değilim' : 'Yanlış hesaba bağlı'} secondary onPress={onUnlink} />}
       {isMember && person !== me && ownerId === myUserId() && <Button title="Gruptan çıkar" danger onPress={onRemove} />}

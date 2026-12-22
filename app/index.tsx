@@ -4,9 +4,10 @@ import { Redirect, Stack, router } from 'expo-router';
 import { addPerson, discardRejected, hasLeft, inviteCode, inviteLink, isDemo, logout, myUserId, pendingCount, rejected, session, useGroupId, useSignedIn } from '../src/api';
 import { useData } from '../src/useData';
 import { GroupSettings } from '../src/GroupSettings';
+import { monthSpending } from '../src/domain/budget';
 import { formatCents, ledger, settle, summarize } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
-import { Avatar, Button, CategoryIcon, Loading, balanceColor, colors, confirm, dayLabel, notify, paidBy, s, shareText, signed, timeOf } from '../src/ui';
+import { Avatar, BudgetBar, Button, CategoryIcon, Loading, balanceColor, colors, confirm, dayLabel, notify, paidBy, s, shareText, signed, timeOf } from '../src/ui';
 
 export default function Home() {
   const signedIn = useSignedIn();
@@ -19,7 +20,7 @@ export default function Home() {
 const PAGE = 50; // harcama listesi parça parça çizilir; hesaplar ve arama her zaman bütün kayıtlara bakar
 
 function GroupHome() {
-  const [{ name: groupName, people, expenses }, reload, offline] = useData();
+  const [{ name: groupName, people, expenses, budgetCents }, reload, offline] = useData();
   const failed = rejected();
   const waiting = pendingCount() - failed.length; // kuyruktaki ekleme, düzenleme ve silmeler (silinen listede görünmez)
   const [name, setName] = useState('');
@@ -73,9 +74,7 @@ function GroupHome() {
 
   const indexOf = (id: string) => people.findIndex((p) => p.id === id);
   const spent = expenses.filter((e) => e.kind === 'expense');
-  const now = new Date();
-  const monthTotal = spent.filter((e) => { const d = new Date(e.date); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); })
-    .reduce((t, e) => t + e.amountCents, 0);
+  const month = monthSpending(expenses);
   const myBalance = me ? summary.get(me.id)?.balance ?? 0 : null;
   // Liste gün gün gruplanır (harcamalar sunucudan yeniden eskiye gelir); başlıkta o günün harcama toplamı durur.
   // Arama: açıklama, ödeyen ya da katılan kişi adında geçenler (Türkçe büyük-küçük harf duyarsız).
@@ -137,7 +136,7 @@ function GroupHome() {
         <View style={s.heroStats}>
           <View style={s.heroStat}>
             <Text style={s.heroStatLabel}>Bu ay</Text>
-            <Text style={s.heroStatValue}>{formatCents(monthTotal)}</Text>
+            <Text style={s.heroStatValue}>{formatCents(month.total)}</Text>
           </View>
           <View style={s.heroDivider} />
           <View style={s.heroStat}>
@@ -151,6 +150,13 @@ function GroupHome() {
           </View>
         </View>
       </View>
+
+      {(!!budgetCents || !!me?.limitCents) && (
+        <View style={[s.card, { gap: 12 }]}>
+          <BudgetBar label="Bu ayın bütçesi" spent={month.total} budget={budgetCents} />
+          <BudgetBar label="Bu ayki payın" spent={month.shares.get(me?.id ?? '') ?? 0} budget={me?.limitCents} />
+        </View>
+      )}
 
       <View style={s.row}>
         <View style={{ flex: 1 }}><Button title="+ Harcama ekle" onPress={() => router.push('/add')} disabled={people.length === 0} /></View>
@@ -272,7 +278,7 @@ function GroupHome() {
         </View>
       )}
 
-      <GroupSettings name={groupName} myBalance={myBalance} alone={people.every((p) => !p.userId || p.userId === myUserId() || hasLeft(p))} onChanged={reload} />
+      <GroupSettings name={groupName} budgetCents={budgetCents} myBalance={myBalance} alone={people.every((p) => !p.userId || p.userId === myUserId() || hasLeft(p))} onChanged={reload} />
     </Screen>
   );
 }

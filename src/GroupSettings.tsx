@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { exportCsv, leaveGroup, renameGroup } from './api';
-import { Button, colors, confirm, notify, s } from './ui';
+import { exportCsv, leaveGroup, renameGroup, setBudget } from './api';
+import { AmountForm, Button, colors, confirm, notify, s } from './ui';
 
 // Ana ekranın altında: grup adını değiştir, gruptan ayrıl. myBalance: ayrılmadan önce uyarmak için. alone: hesabı olan başka üye
 // yok; ayrılınca gruba kimse ulaşamayacağı için grup silinir.
-export function GroupSettings({ name, myBalance, alone, onChanged }: { name: string; myBalance: number | null; alone: boolean; onChanged: () => void }) {
+export function GroupSettings({ name, budgetCents, myBalance, alone, onChanged }: { name: string; budgetCents: number | null | undefined; myBalance: number | null; alone: boolean; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -50,6 +50,7 @@ export function GroupSettings({ name, myBalance, alone, onChanged }: { name: str
             <TextInput style={[s.input, { flex: 1 }]} placeholder={name} value={draft} onChangeText={setDraft} maxLength={50} accessibilityLabel="Yeni grup adı" />
             <Button title="Kaydet" small onPress={rename} disabled={busy || !draft.trim()} />
           </View>
+          <AmountForm label="Aylık bütçe" value={budgetCents} onSave={(c) => setBudget(c).then(onChanged)} />
           <Button title="📤 Dışa aktar (Excel, CSV)" secondary onPress={() => exportCsv(name).catch((e: Error) => notify('Dışa aktarılamadı', e.message))} />
           <Button title="🚪 Gruptan ayrıl" danger onPress={leave} />
         </View>
