@@ -23,7 +23,7 @@
 | 17 | CORS | 🟢 | Yayında kapatıldı |
 | 18 | Günlükte hassas bilgi | 🟢 | Bütün günlük satırları okundu |
 | 19 | Güvenlik başlıkları | 🟢 | `SecurityTests` |
-| 20 | Bağımlılık taraması | 🔵 | Yerelde koştu; CI adımı ilk gönderimde görülecek |
+| 20 | Bağımlılık taraması | 🟢 | GitHub'da `5780141` ile koştu, kritik npm ve yüksek NuGet açığı yok |
 | 21 | EXPLAIN ANALYZE | 🟢 | [performans.md](performans.md) |
 | 22 | Eksik indeks | 🟢 | Gerek çıkmadı |
 | 23 | N+1 | 🟢 | Ana sorgular incelendi |
@@ -50,24 +50,24 @@
 | 50 | Gerçek cihazda E2E | 🟡 | Android 14 emülatöründe APK ile denendi: güncelleme, demo, PDF, internetsiz kayıt, dil. Gerçek telefonda denenmedi |
 | 51 | Otomatik güvenlik testi | 🟢 | `SecurityTests` |
 | 52 | Yük testi | 🟢 | 20 eşzamanlı istemci |
-| 53 | CI tamamı yeşil | ⬜ | Dal gönderilince görülecek |
-| 54 | Raporları Actions'ta yayımla | 🔵 | Yazıldı, GitHub'da henüz koşmadı |
+| 53 | CI tamamı yeşil | 🟢 | `5780141` gönderiminde üç iş de yeşil (23 Aralık 2026) |
+| 54 | Raporları Actions'ta yayımla | 🟢 | Özet ve rapor dosyası yükleyen adımlar `5780141` koşusunda hatasız bitti |
 | 55 | Regresyon testleri | 🟢 | |
 | 56 | Merkezi günlük | 🟡 | JSON günlük Render'da toplanır; ayrı günlük servisi yok |
 | 57 | Hata izleme | 🟢 | Sentry'siz ([0004](adr/0004-hata-izleme.md)) |
 | 58 | Performans metrikleri | 🟢 | `/health/metrics` |
 | 59 | Sağlık uçları | 🟢 | `/health/ready` eklendi |
-| 60 | Docker imajı | 🔵 | Zaten çok aşamalı ve root'suz; `.dockerignore` daraltıldı, yerelde Docker olmadığı için derlenmedi |
+| 60 | Docker imajı | 🟢 | İmaj GitHub'da derlenip tarayıcıyla denendi, Render'da yayında |
 | 61 | Yayın / geliştirme ayrımı | 🟢 | [isletim.md](isletim.md) |
 | 62 | Gizli anahtarlar | 🟢 | Depoda yok |
 | 63 | Otomatik yedek | 🟢 | Her gün, üç yerde |
 | 64 | Geri dönüş planı | 🔵 | [isletim.md](isletim.md); Render'da prova edilmedi |
-| 65 | Canlı izleme | 🔵 | `nabiz.yml` hataları da sorar; yayından sonra çalışır |
+| 65 | Canlı izleme | 🔵 | Canlıda `/api/health/metrics` çalışıyor; `nabiz.yml` yeni sürümle henüz koşmadı |
 | 66-69 | README, mimari, ER, API | 🟢 | Eksik uç nokta testi düşürür |
 | 70 | Ekran görüntüleri | 🟢 | README |
 | 71 | Kurulum | 🟢 | README |
 | 72 | Demo hesabı | 🟢 | Giriş ekranında |
-| 73 | Test sonuçlarını yayımla | 🔵 | 54 ile aynı |
+| 73 | Test sonuçlarını yayımla | 🟢 | 54 ile aynı |
 | 74 | Düzenli commit | 🟢 | |
 | 75 | ADR | 🟢 | [7 karar](adr/README.md) |
 | 76 | Bildirim | 🟢 | Web: Edge'e Microsoft bildirim servisi üzerinden gerçek bildirim geldi (0,5 sn). Android uygulamasında yok, Firebase gerekir |
