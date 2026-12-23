@@ -7,7 +7,7 @@
 | Hesap mantığı | 34 / 34 | Satır kapsamı %100, dal %97 |
 | API, SQLite | 124 / 124 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
 | API, PostgreSQL | 124 / 124 | Yayındaki veritabanı türü |
-| Tarayıcı | 90 / 90 | 45 senaryo; Chromium (Android ölçüsü) yayın ayarıyla, WebKit (iPhone ölçüsü) geliştirme ayarıyla. Sonuç GitHub'daki koşunundur. Geliştirme bilgisayarında (Windows) her uzun WebKit koşusunda 1-2 test, tıklamalar saniyeler sürdüğü için 60 saniyelik süreyi doldurup kırılıyor; aynı testler tek başına geçiyor, nedeni bulunmadı |
+| Tarayıcı | 90 / 90 | 45 senaryo; Chromium (Android ölçüsü) yayın ayarıyla, WebKit (iPhone ölçüsü) geliştirme ayarıyla. Testlerin açtığı sayfalar kapanmadığı için uzun WebKit koşularında tıklamalar yavaşlıyor, 1-3 test süresini doldurup kırılıyordu; artık her testten sonra kapatılıyor |
 
 ## Canlı sitede
 
@@ -41,7 +41,7 @@
 
 ## Bu testlerin göstermediği
 
-- Android uygulamasının gerçek telefonda çalışması: yalnız emülatörde denendi (internetsiz kayıt, kamerayla fiş çekme, kamera izninin reddi, karanlık tema).
+- Android uygulamasının gerçek telefonda çalışması: yalnız emülatörde, `016ab47` kodundan derlenen APK ile denendi (internetsiz kayıt, kamerayla fiş çekme, kamera izninin reddi, karanlık tema).
 - Canlı sitenin 20 eşzamanlı istemciden fazlasında ya da uzun süreli yükte davranışı ([performans.md](performans.md)).
 - iPhone sütunu WebKit motorudur, gerçek iPhone değildir.
 - WCAG taraması otomatiktir; ekran okuyucuyla elle deneme yapılmadı.

@@ -1,6 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
+// browser.newContext ile açılan sayfalar kendiliğinden kapanmaz: arkada çalışmayı sürdürür, WebKit'te her tıklama saniyeler sürmeye başlar.
+test.afterEach(async ({ browser }) => { await Promise.all(browser.contexts().map((c) => c.close())); });
+
 // Uygulamanın kendi penceresi: beklenen metni taşır, son düğmesiyle onaylanır.
 async function ok(page: Page, text: string | RegExp) {
   const box = page.getByRole('alertdialog').filter({ hasText: text });
