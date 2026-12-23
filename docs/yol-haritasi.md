@@ -62,7 +62,7 @@
 | 62 | Gizli anahtarlar | 🟢 | Depoda yok |
 | 63 | Otomatik yedek | 🟢 | Her gün, üç yerde |
 | 64 | Geri dönüş planı | 🟢 | [isletim.md](isletim.md); eski sürüm yeni veritabanıyla yerel PostgreSQL'de denendi. Render'daki Rollback düğmesine basılmadı |
-| 65 | Canlı izleme | 🔵 | Canlıda `/api/health/metrics` çalışıyor; `nabiz.yml` yeni sürümle henüz koşmadı |
+| 65 | Canlı izleme | 🟢 | `nabiz.yml` `73c6de3` gönderiminde koştu; Render yalnız bütün işler yeşilse yayımladığı için geçtiği yayından anlaşıldı |
 | 66-69 | README, mimari, ER, API | 🟢 | Eksik uç nokta testi düşürür |
 | 70 | Ekran görüntüleri | 🟢 | README |
 | 71 | Kurulum | 🟢 | README |

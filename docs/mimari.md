@@ -1,5 +1,7 @@
 # Mimari
 
+Döndürülebilir 3B görünüm ve oynatılabilir senaryolar: [mimari-3b.html](mimari-3b.html) (indirip tarayıcıda açın).
+
 ## Genel görünüm
 
 ```mermaid

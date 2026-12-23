@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Ortak Hesap mimarisi</title>
+<meta name="description" content="Ortak harcama uygulamasının mimarisini gösteren etkileşimli 3B ağaç. Beş dal (cihaz, sunucu, veritabanı, dış servisler, otomasyon) döndürülür, dokununca yaklaşır; senaryo düğmeleri verinin parçalar arasındaki yolunu adım adım oynatır. Açık yeşil zemin, renkli dallar. Yazılım mimarisi diyagramı.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#cfeee8,#08302d);--ink:light-dark(#0b2f2c,#e9f7f4);--soft:light-dark(#3d5c58,#a9cdc7);--card:light-dark(#ffffff,#0f403c);--line:light-dark(#9fcfc7,#2a6962);--main:light-dark(#0b5f58,#7fe0d2);--onmain:light-dark(#ffffff,#08302d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+#stage{position:relative;height:88svh;min-height:560px;overflow:hidden}
+#stage canvas{position:absolute;inset:0;display:block}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#labels button{position:absolute;left:0;top:0;pointer-events:auto;border:0;border-radius:99px;padding:3px 10px;background:var(--card);color:var(--ink);font:600 13px/1.4 Figtree,system-ui,sans-serif;white-space:nowrap;cursor:pointer;will-change:transform}
+#labels .dal{font-size:16px;font-weight:800;color:#fff;padding:6px 14px}
+#labels .on{outline:3px solid var(--main)}
+header{position:absolute;left:max(16px,3vw);top:18px;max-width:min(520px,70vw);pointer-events:none}
+h1{margin:0;font-size:clamp(28px,3.4vw,42px);line-height:1.05;font-weight:800;letter-spacing:-.02em}
+header p{margin:8px 0 0;color:var(--soft)}
+#tools{position:absolute;right:max(16px,3vw);top:18px;display:grid;gap:8px}
+#tools button,#play button{min-height:44px;min-width:44px;border:0;border-radius:14px;background:var(--card);color:var(--ink);font:600 15px Figtree,system-ui,sans-serif;padding:0 16px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+#foot{position:absolute;left:0;right:0;bottom:0;padding:0 max(16px,3vw) 16px;display:grid;gap:10px;pointer-events:none}
+#info{pointer-events:auto;background:var(--card);border-radius:18px;padding:14px 18px;max-width:560px;min-height:96px}
+#info h2{margin:0;font-size:19px;line-height:1.25}
+#info p{margin:4px 0 0}
+#info code{color:var(--soft);font-size:14px;overflow-wrap:anywhere}
+#play{pointer-events:auto;display:flex;gap:8px;overflow-x:auto;padding:3px}
+#play button{flex:none}
+#play [aria-pressed=true]{background:var(--main);color:var(--onmain)}
+#all{background:var(--card);padding:clamp(28px,5vw,64px) max(16px,3vw)}
+#all>h2{margin:0 0 20px;font-size:28px;line-height:1.1}
+#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:28px}
+#list h3{margin:0 0 8px;display:flex;align-items:center;gap:10px;font-size:19px}
+#list i{width:16px;height:16px;border-radius:5px;flex:none}
+#list dl{margin:0}#list dt{font-weight:600}#list dd{margin:0 0 10px;color:var(--soft)}
+@media(max-width:700px){header p{display:none}#info{min-height:120px}}
+</style>
+</head>
+<body>
+<main>
+<section id="stage" aria-label="Döndürülebilir 3B mimari ağacı">
+  <div id="labels"></div>
+  <header><h1>Ortak Hesap mimarisi</h1><p>Sürükleyip döndür, bir dala dokunup yaklaş, alttan bir senaryo oynat.</p></header>
+  <div id="tools"><button id="in" aria-label="Yaklaş">+</button><button id="out" aria-label="Uzaklaş">−</button><button id="home">Tümü</button></div>
+  <div id="foot">
+    <div id="info" aria-live="polite"><h2>3B görünüm yükleniyor</h2><p>Bütün parçalar aşağıda yazı olarak da var.</p></div>
+    <div id="play"></div>
+  </div>
+</section>
+<section id="all"><h2>Dallar ve parçalar</h2><div id="list"></div></section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+// [kimlik, ad, dosya, açıklama, biçim]
+const TREE = [
+  {id:'cihaz', ad:'Cihaz', renk:'#00907a', not:'Aynı kod hem web sitesi hem Android uygulaması olur.', kod:'Expo, React Native', leaves:[
+    ['ekran','Ekranlar','app/','Grup özeti, harcama, istatistik ve giriş ekranları.'],
+    ['hesap','Hesap mantığı','src/domain/','Bölüşüm, bakiye ve hesaplaşma kuruşla burada hesaplanır; sunucuya yük binmez.'],
+    ['veri','Veri katmanı','src/api.ts, src/useData.ts','Sunucuyla konuşur, 15 saniyede bir değişiklik var mı diye sorar.'],
+    ['kuyruk','Yerel kopya ve kuyruk','cihazın deposu','İnternetsiz eklenen kayıt burada bekler, uygulama kapansa da silinmez.','db'],
+  ]},
+  {id:'sunucu', ad:'Sunucu', renk:'#257de0', not:'Tek Docker servisi: hem siteyi hem API’yi sunar.', kod:'ASP.NET Core, Render', leaves:[
+    ['web','Web dosyaları','wwwroot','İlk açılışta siteyi tarayıcıya verir.'],
+    ['kapi','Giriş kapısı','Startup/','İstek sınırları, güvenlik başlıkları, hata yakalama ve ölçüm.'],
+    ['auth','Oturum','Auth/','Kayıt, giriş, şifre ve deneme yanılma koruması.'],
+    ['grup','Gruplar','Groups/','Üyelik yetkisi, kişiler, davet, bütçe ve geçmiş.'],
+    ['harcama','Harcamalar','Expenses/','Ekleme, düzenleme, fiş ve CSV. Eski sürümle gelen düzenleme 409 ile geri çevrilir.'],
+    ['push','Bildirim','Push.cs','Bildirimi içi boş gönderir: kim, ne, kaç lira yazmaz.'],
+    ['demo','Demo','Demo/','Ziyaretçiye özel örnek hesap; 24 saat sonra silinir.'],
+  ]},
+  {id:'db', ad:'Veritabanı', renk:'#e2601f', not:'Kalıcı bilgilerin tek yeri. Tutarlar tam sayı kuruş.', kod:'PostgreSQL, Neon', leaves:[
+    ['tkul','Kullanıcı ve oturum','Users, Sessions','Şifrenin kendisi değil, geri çevrilemeyen özeti durur.','db'],
+    ['tgrup','Grup ve kişi','Groups, Members, People','Hesabı olmayan arkadaş da kişi olarak eklenebilir.','db'],
+    ['tharcama','Harcama ve paylar','Expenses, Participants','Her harcamada sürüm numarası var; kimse başkasının düzeltmesini ezemez.','db'],
+    ['tgecmis','Geçmiş','Activities','Kim, neyi, ne zaman ekledi ya da sildi.','db'],
+    ['thata','Hata kaydı','ErrorLogs','Sunucu ve uygulama hataları 30 gün durur.','db'],
+  ]},
+  {id:'dis', ad:'Dış servisler', renk:'#6a4ce2', not:'Yalnız gerektiğinde konuşulan şirketler.', kod:'', leaves:[
+    ['brevo','E-posta','Brevo','Şifre sıfırlama bağlantısını gönderir.','top'],
+    ['tarayici','Bildirim sunucuları','Google, Mozilla, Microsoft, Apple','Bildirimi tarayıcıya ulaştırır.','top'],
+    ['onedrive','Yedek kopyası','OneDrive','Yedeğin şifreli ikinci kopyası.','top'],
+  ]},
+  {id:'oto', ad:'Otomasyon', renk:'#c98500', not:'İnsan eli değmeden çalışan denetimler.', kod:'GitHub Actions, Windows görevi', leaves:[
+    ['ci','Testler','.github/workflows/ci.yml','API, tarayıcı, güvenlik ve yedekten geri yükleme. Biri kırmızıysa yayın olmaz.'],
+    ['imaj','Yayın','Dockerfile, render.yaml','Testler yeşilse Render imajı derleyip açar.'],
+    ['nabiz','Nabız','.github/workflows/nabiz.yml','3 saatte bir siteye bakar; sorun varsa GitHub e-posta atar.'],
+    ['yedek','Günlük yedek','api/araclar/yedek.ps1','Veritabanını her gün şifreleyip kopyalar.'],
+  ]},
+];
+const FLOWS = [
+  {ad:'Harcama ekle', s:[['ekran','veri','Harcama yazılır, cihaz ona kimlik verir.'],['veri','kapi','Şifreli bağlantıyla sunucuya gider.'],['kapi','harcama','İstek sınırı ve oturum geçilir, üyelik denetlenir.'],['harcama','tharcama','Harcama ve paylar birlikte yazılır.'],['harcama','push','Diğer üyelere haber verilir.'],['push','tarayici','İçi boş bildirim yola çıkar.']]},
+  {ad:'İnternetsiz kayıt', s:[['ekran','kuyruk','Bağlantı yok: kayıt cihazda kuyruğa girer.'],['kuyruk','veri','Bağlantı gelince aynı kimlikle gönderilir.'],['veri','kapi','Cevap kaybolur da yeniden giderse sorun olmaz.'],['kapi','harcama','Sunucu kimliği tanır.'],['harcama','tharcama','Kayıt bir kez yazılır, ikincisi açılmaz.']]},
+  {ad:'İki kişi aynı kaydı düzenlerse', s:[['veri','kapi','İki cihaz da sürüm 5’i görüp düzenleme gönderir.'],['kapi','harcama','İlk gelen kabul edilir.'],['harcama','tharcama','Sürüm 6 olur.'],['tharcama','harcama','İkinci istek hâlâ 5 diyor: sürüm tutmaz.'],['harcama','veri','409 döner, ilk düzenleme ezilmez.'],['veri','ekran','Kullanıcı güncel hâli açıp yeniden dener.']]},
+  {ad:'Yeni sürüm', s:[['ci','imaj','Bütün testler yeşilse yayın başlar.'],['imaj','web','Yeni imaj sunucuda açılır, tablolar güncellenir.'],['nabiz','kapi','Nabız siteyi ve son hataları yoklar.']]},
+  {ad:'Yedek', s:[['tharcama','yedek','Bütün tablolar aynı andaki hâliyle okunur.'],['yedek','onedrive','Dosya şifrelenir, ikinci kopyası OneDrive’a gider.']]},
+  {ad:'Hata olursa', s:[['kapi','thata','Hata bir kodla kaydedilir.'],['kapi','veri','Kullanıcı yalnız kodu görür, ayrıntıyı görmez.'],['nabiz','kapi','Nabız hatayı görünce uyarı e-postası gelir.']]},
+];
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+$('list').innerHTML = TREE.map(b=>`<div><h3><i style="background:${b.renk}"></i>${esc(b.ad)}</h3><dl>${b.leaves.map(l=>`<dt>${esc(l[1])}</dt><dd>${esc(l[3])}</dd>`).join('')}</dl></div>`).join('');
+$('play').innerHTML = FLOWS.map((f,i)=>`<button id="f${i}" aria-pressed="false">${esc(f.ad)}</button>`).join('');
+const info = (h,p,c='') => { $('info').innerHTML = `<h2>${esc(h)}</h2><p>${esc(p)}</p>${c?`<code>${esc(c)}</code>`:''}`; };
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+let renderer;
+try { renderer = new THREE.WebGLRenderer({antialias:true,alpha:true}); }
+catch { info('3B görünüm açılamadı','Tarayıcı 3B çizimi desteklemiyor. Parçalar aşağıda yazıyor.'); }
+if (renderer) {
+  const stage = $('stage'), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42,1,.1,300);
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  stage.prepend(renderer.domElement);
+  const ctl = new THREE.OrbitControls(cam, renderer.domElement);
+  Object.assign(ctl,{enableDamping:true,enableZoom:false,enablePan:false,autoRotate:!calm,autoRotateSpeed:.55,minPolarAngle:.35,maxPolarAngle:1.5});
+  scene.add(new THREE.HemisphereLight(0xffffff,0x8fc7bd,.95));
+  const sun = new THREE.DirectionalLight(0xffffff,.65); sun.position.set(8,18,10); scene.add(sun);
+
+  const V = (x,y,z)=>new THREE.Vector3(x,y,z), nodes = {}, hits = [], edges = {};
+  const mat = c => new THREE.MeshStandardMaterial({color:c,roughness:.45,metalness:.05});
+  const label = (n,cls) => { const b=document.createElement('button'); b.textContent=n.ad; b.className=cls; if(cls==='dal') b.style.background=n.renk; b.onclick=()=>pick(n.id); $('labels').append(b); n.el=b; };
+  const put = (n,geo,p,cls) => { n.pos=p; n.mesh=new THREE.Mesh(geo,mat(n.renk)); n.mesh.position.copy(p); n.mesh.userData.id=n.id; scene.add(n.mesh); hits.push(n.mesh); nodes[n.id]=n; label(n,cls); };
+  const bend = (a,b,lift) => { const m=a.clone().lerp(b,.5); m.y+=lift; return new THREE.QuadraticBezierCurve3(a,m,b); };
+  const tube = (curve,r,c,o=1) => { const m=mat(c); m.transparent=o<1; m.opacity=o; const t=new THREE.Mesh(new THREE.TubeGeometry(curve,36,r,8),m); scene.add(t); return t; };
+
+  // Gövde: ortadaki uygulama ve ona bağlı beş dal; her dalın ucunda parçaları yelpaze gibi açılır.
+  put({id:'kok',ad:'Ortak Hesap',renk:'#0b5f58',not:'Ev arkadaşları ve gruplar için ortak harcama takibi.',kod:''},new THREE.IcosahedronGeometry(1.5,1),V(0,0,0),'dal');
+  const GEO = {kod:new THREE.BoxGeometry(1.05,1.05,1.05), db:new THREE.CylinderGeometry(.68,.68,.95,28), top:new THREE.SphereGeometry(.68,28,20)};
+  const flowDots = [];
+  TREE.forEach((b,i)=>{
+    const a=i/TREE.length*Math.PI*2+.3, y=[1.6,-1,1.2,-1.6,.6][i], p=V(Math.cos(a)*7.4,y,Math.sin(a)*7.4);
+    put({...b},new THREE.OctahedronGeometry(1.05,1),p,'dal');
+    const c0=bend(V(0,0,0),p,1.6); tube(c0,.17,b.renk);
+    b.leaves.forEach((l,k)=>{
+      const n=b.leaves.length, t=n>1?k/(n-1)-.5:0, an=a+t*(n>5?1.02:.86), r=12.6+(k%2)*1.9, q=V(Math.cos(an)*r,y+(k%2?-1.7:1.9)+t*1.2,Math.sin(an)*r);
+      put({id:l[0],ad:l[1],kod:l[2],not:l[3],renk:b.renk,dal:b.id},GEO[l[4]||'kod'],q,'');
+      const c=bend(p,q,.7); tube(c,.07,b.renk);
+      if(!calm){ const d=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),mat('#ffffff')); scene.add(d); flowDots.push({d,c,o:k*.23+i*.4}); }
+    });
+  });
+
+  // Yaklaşma: kamera hedefe yumuşakça gider.
+  let goal=null, sel=null, run=null;
+  const wide = () => stage.clientWidth>800;
+  const far = () => Math.max(39,34/cam.aspect); // dar ekranda bütün dallar sığana kadar geri çekil
+  const fly = (target,dist,dir) => { const d=(dir||cam.position.clone().sub(ctl.target)).normalize(); goal={t:target.clone(),p:target.clone().add(d.multiplyScalar(dist))}; };
+  const mark = id => { if(sel) nodes[sel].el.classList.remove('on'); sel=id; if(id) nodes[id].el.classList.add('on'); };
+  function pick(id){ stop(); mark(id); const n=nodes[id]; info(n.ad,n.not,n.kod); ctl.autoRotate=false;
+    if(id==='kok') return home();
+    const br=n.dal?nodes[n.dal]:n, out=V(br.pos.x,0,br.pos.z).normalize();
+    fly(br.pos.clone().add(out.clone().multiplyScalar(n.dal?5:4)), wide()?20:30, out.clone().setY(.45)); }
+  function home(){ stop(); mark(null); ctl.autoRotate=!calm; fly(V(0,-1,0),far(),V(.35,.55,1)); info('Beş dal, tek uygulama','Bir dala dokun: ne iş yaptığı ve hangi dosyada durduğu burada yazar.'); }
+  $('home').onclick=home;
+  const zoom = k => { const d=cam.position.distanceTo(ctl.target); fly((goal?goal.t:ctl.target),Math.min(95,Math.max(8,d*k))); };
+  $('in').onclick=()=>zoom(.78); $('out').onclick=()=>zoom(1.28);
+
+  // Senaryo: parlak top adımların üstünden geçer, geçtiği yol çizili kalır.
+  const ball=new THREE.Mesh(new THREE.SphereGeometry(.42,24,16),new THREE.MeshBasicMaterial({color:0xff2e63})); ball.visible=false; scene.add(ball);
+  function stop(){ if(!run) return; run.tubes.forEach(t=>{scene.remove(t);t.geometry.dispose()}); $('f'+run.i).setAttribute('aria-pressed','false'); ball.visible=false; run=null; }
+  function step(){ const f=FLOWS[run.i], [a,b,text]=f.s[run.k]; run.c=bend(nodes[a].pos,nodes[b].pos,3.4); run.u=0; run.tubes.push(tube(run.c,.1,'#ff2e63',.75)); mark(b);
+    info(`${f.ad}: ${run.k+1} / ${f.s.length}`,text,`${nodes[a].ad} → ${nodes[b].ad}`); }
+  function play(i){ const again=run&&run.i===i; stop(); if(again) return home(); ctl.autoRotate=false; run={i,k:0,tubes:[]}; $('f'+i).setAttribute('aria-pressed','true');
+    // Kamera, senaryonun geçtiği parçaları karşıdan görecek yöne döner.
+    const mid=V(0,0,0), ids=[...new Set(FLOWS[i].s.flatMap(s=>s.slice(0,2)))]; ids.forEach(x=>mid.add(nodes[x].pos)); mid.divideScalar(ids.length);
+    fly(mid.clone().multiplyScalar(.45),far()*.95,V(mid.x,0,mid.z).normalize().setY(.75)); ball.visible=true; step(); }
+  FLOWS.forEach((_,i)=>$('f'+i).onclick=()=>play(i));
+
+  const ray=new THREE.Raycaster(), hitAt=e=>{ const r=renderer.domElement.getBoundingClientRect(); ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam); return ray.intersectObjects(hits)[0]; };
+  let down=null;
+  renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];goal=null;ctl.autoRotate=false});
+  renderer.domElement.addEventListener('pointerup',e=>{ if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<6){const h=hitAt(e); if(h) pick(h.object.userData.id)} down=null; });
+  renderer.domElement.addEventListener('pointermove',e=>{ if(!down) renderer.domElement.style.cursor=hitAt(e)?'pointer':'grab'; });
+
+  const size=()=>{ const w=stage.clientWidth,h=stage.clientHeight; renderer.setSize(w,h); cam.aspect=w/h; cam.setViewOffset(w,h,0,(document.getElementById('foot').offsetHeight-60)/2,w,h); /* alt panelin örttüğü kadar yukarı */ cam.updateProjectionMatrix(); };
+  const ro=new ResizeObserver(size); ro.observe(stage); size();
+
+  // Yazılar: öndekiler önce yerleşir, üst üste binecek olan gizlenir.
+  const v=V(0,0,0), all=Object.values(nodes);
+  function labels(){
+    const w=stage.clientWidth,h=stage.clientHeight,boxes=[...document.querySelectorAll('header h1,header p,#tools,#info,#play')].map(e=>{const r=e.getBoundingClientRect(),s=stage.getBoundingClientRect();return [r.left-s.left,r.top-s.top,r.right-s.left,r.bottom-s.top]});
+    const inRun=run?new Set(FLOWS[run.i].s.flatMap(s=>s.slice(0,2))):null;
+    all.forEach(n=>{n.dist=cam.position.distanceTo(n.pos);n.rank=n.id===sel?-2:inRun?.has(n.id)||sel&&n.dal&&n.dal===(nodes[sel].dal||sel)?-1:n.dal?1:0});
+    [...all].sort((a,b)=>a.rank-b.rank||a.dist-b.dist).forEach(n=>{
+      v.copy(n.pos); v.y+=n.dal?1:1.5; v.project(cam);
+      n.w??=n.el.offsetWidth; n.h??=n.el.offsetHeight;
+      const cx=(v.x+1)/2*w,x=Math.max(4,Math.min(w-n.w-4,cx-n.w/2)),y=(1-v.y)/2*h-n.h,b=[x-3,y-2,x+n.w+3,y+n.h+2];
+      const ok=v.z<1&&cx>0&&cx<w&&y>2&&!boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]);
+      n.el.style.visibility=ok?'visible':'hidden';
+      if(ok){boxes.push(b);n.el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`}
+    });
+  }
+  document.fonts?.ready.then(()=>all.forEach(n=>{n.w=n.h=undefined}));
+
+  const clock=new THREE.Clock(); let seen=true;
+  const io=new IntersectionObserver(e=>{seen=e[0].isIntersecting}); io.observe(stage);
+  function frame(){
+    requestAnimationFrame(frame); const dt=Math.min(clock.getDelta(),.05), t=clock.elapsedTime; if(!seen) return;
+    if(goal){ const k=calm?1:1-Math.exp(-dt*4); ctl.target.lerp(goal.t,k); cam.position.lerp(goal.p,k); if(cam.position.distanceTo(goal.p)<.05) goal=null; }
+    ctl.update();
+    flowDots.forEach(f=>f.d.position.copy(f.c.getPoint((t*.22+f.o)%1)));
+    if(!calm) nodes.kok.mesh.rotation.y=t*.25;
+    if(run){ run.u+=dt/(calm?2.6:2.1); ball.position.copy(run.c.getPoint(calm?1:Math.min(run.u/.7,1)));
+      if(run.u>=1.25){ if(run.k+1<FLOWS[run.i].s.length){run.k++;step()} else if(run.u<9){run.u=10;ball.visible=false} } }
+    renderer.render(scene,cam); labels();
+  }
+  cam.position.set(12,19,34).multiplyScalar(far()/40); home(); frame();
+}
+}
+</script>
+</body>
+</html>
