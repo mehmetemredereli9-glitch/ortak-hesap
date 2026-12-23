@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sharesOf, splitCents, summarize, settle, ledger, parseAmount, formatCents, type Expense } from './settle.ts';
+import { sharesOf, splitCents, summarize, settle, ledger, parseAmount, parseShare, formatCents, type Expense } from './settle.ts';
 
 const people = [
   { id: 'ali', name: 'Ali' },
@@ -63,6 +63,9 @@ test('tutar okuma ve biçimleme', () => {
   assert.equal(parseAmount('0'), null);
   assert.equal(parseAmount('abc'), null);
   assert.equal(parseAmount('1,234'), null);
+  for (const zero of ['', ' ', '0', '0,00', '0.0', undefined]) assert.equal(parseShare(zero), 0, zero);
+  assert.equal(parseShare('12,50'), 1250);
+  for (const bad of ['abc', '0,000', '-1']) assert.equal(parseShare(bad), null, bad);
   assert.equal(formatCents(125075), '1.250,75\u00a0₺');
   assert.equal(formatCents(-4500), '−45,00\u00a0₺');
 });

@@ -55,6 +55,7 @@ public class Expense
     public DateTime Date { get; set; } = DateTime.UtcNow;
     public byte[]? Receipt { get; set; }
     public string? ReceiptType { get; set; }
+    public Guid? ReceiptBy { get; set; } // yükleyen: kişi başı fiş alanı buradan sayılır
     // İtiraz: bir üye "bu kayıt yanlış" diye not düşer; kaldırılana kadar harcamada uyarı görünür.
     public Guid? DisputedBy { get; set; }
     public string? DisputeNote { get; set; }

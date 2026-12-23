@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { randomUUID } from 'expo-crypto';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { addExpense, hasLeft, myUserId, rejected, session, updateExpense } from '../src/api';
 import { useData } from '../src/useData';
 import { DateField } from '../src/DateField';
 import { pickReceipt } from '../src/pickReceipt';
 import { atDay, dayInRange, dayKey } from '../src/domain/date';
-import { formatCents, parseAmount, type Category, type PaymentMethod } from '../src/domain/settle';
+import { formatCents, parseAmount, parseShare, type Category, type PaymentMethod } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
 import { Avatar, Button, CATEGORY, CheckBox, Chip, Label, METHOD_ICON, METHOD_LABEL, Segment, colors, notify, s, toast } from '../src/ui';
 import { t } from '../src/i18n';
@@ -35,6 +36,7 @@ function AddExpenseScreen() {
   const [day, setDay] = useState(() => dayKey(new Date()));
   const [receipt, setReceipt] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [newId] = useState(randomUUID); // yeniden denemede aynı kimlik gider: cevabı kaybolan kayıt ikinci kez açılmaz
   const [version, setVersion] = useState<number>(); // formun doldurulduğu hâl; sonradan değişirse sunucu kaydetmez
   // Sayfa doğrudan açılınca (yenileme) veri sonradan gelir: alanları veri gelince bir kez doldur.
   const [ready, setReady] = useState(false);
@@ -92,7 +94,7 @@ function AddExpenseScreen() {
         else toast(t('Değişiklik kaydedildi'));
       }
       else {
-        const warning = await addExpense({ ...e, kind: 'expense' }, receipt);
+        const warning = await addExpense({ ...e, kind: 'expense' }, receipt, newId);
         if (warning) notify(t('Uyarı'), warning);
         else toast(t('Harcama kaydedildi'));
       }
@@ -109,7 +111,7 @@ function AddExpenseScreen() {
   const perHead = cents !== null && participants.length > 0 ? Math.ceil(cents / participants.length) : null;
   // Tutarla bölme: kişi listesindeki sırayla; boş ya da geçersiz alan varsa null.
   const ordered = people.map((p) => p.id).filter((pid) => participants.includes(pid));
-  const parsed = ordered.map((pid) => (amounts[pid]?.trim() ? parseAmount(amounts[pid]) : 0));
+  const parsed = ordered.map((pid) => parseShare(amounts[pid]));
   const shares = parsed.every((x) => x !== null) ? (parsed as number[]) : null;
   const remaining = cents !== null && shares ? cents - shares.reduce((t, x) => t + x, 0) : 0;
 

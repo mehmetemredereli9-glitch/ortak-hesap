@@ -22,4 +22,6 @@ Birbirinden ayrı kayıtlar çakışmaz: bakiye saklanmayıp hesaplandığı iç
 
 Kullanıcı çakışmayı elle çözer. Alan alan birleştirme yoktur; para kaydında yanlış birleştirme, soru sormaktan kötüdür.
 
+Cihazda bekleyen eklemenin düzenlemesi ve silmesi sürüm 0 ile gider: ekleme sunucuya ulaşıp yalnız cevabı kaybolmuşsa, o arada başkasının yaptığı düzeltme ezilmez. Kimlik form açılınca üretilir; aynı form yeniden gönderilirse ikinci kayıt açılmaz.
+
 Sürüm göndermeyen eski uygulama (23 Aralık 2026'dan önceki APK) eskisi gibi davranır: silmesi denetlenmez, çift ödemede yalnız 10 dakikaya bakılır.

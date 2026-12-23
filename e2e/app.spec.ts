@@ -156,6 +156,23 @@ test('site internet yokken yenilenince de açılır', async ({ page, context }) 
   await expect(page.getByText('180,00').filter({ visible: true }).first()).toBeVisible();
 });
 
+test('tutarla bölmede payı sıfır olan kişiyle kayıt sonradan düzenlenir', async ({ page }) => {
+  await demo(page);
+  await page.getByRole('button', { name: 'Harcama ekle' }).click();
+  await page.getByLabel('Tutar (TL)').fill('50');
+  await page.getByLabel('Açıklama').fill('E2E pay');
+  await page.getByRole('tab', { name: 'Tutarla' }).click();
+  await page.getByLabel('Deniz payı').fill('20');
+  await page.getByLabel('Ayşe payı').fill('30'); // Bora boş
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  await page.getByRole('button', { name: /E2E pay/ }).click();
+  await page.getByRole('button', { name: 'Düzenle' }).click();
+  await expect(page.getByLabel('Bora payı')).toHaveValue('0,00');
+  await page.getByLabel('Açıklama').last().fill('E2E pay yeni');
+  await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+  await expect.poll(() => amounts(page, 'E2E pay yeni')).toEqual([5000]);
+});
+
 test('fiş fotoğrafı yüklenir, sunucudan geri açılır', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Demo olarak dene' }).click();
@@ -664,6 +681,48 @@ test.describe('sahte sunucu cevabıyla', () => {
     await ok(page, 'Aynı ödeme mi?');
     await expect.poll(paid).toBe(3);
   });
+
+  test('ortak cihazda cevabı kaybolan harcama yeniden denenince ikinci kez kaydedilmez', async ({ browser }) => {
+    const { page: own, email, password } = await signUpWithPassword(browser);
+    await createGroup(own, ['Bora']);
+    const page = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
+    await signIn(page, email, password, true);
+    await page.getByRole('button', { name: 'E2E Ev' }).click();
+    await page.getByRole('button', { name: 'Harcama ekle' }).click();
+    await page.getByLabel('Tutar (TL)').fill('10');
+    await page.getByLabel('Açıklama').fill('E2E ortak');
+    await page.route(/\/expenses$/, async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+    await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+    await ok(page, 'Ortak cihazda kayıt saklanmaz');
+    expect(await amounts(page, 'E2E ortak')).toEqual([1000]); // aslında ulaşmış
+    await page.getByLabel('Tutar (TL)').fill('12');
+    await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+    await expect(page.getByRole('button', { name: /E2E ortak/ })).toContainText('12,00');
+    expect(await amounts(page, 'E2E ortak')).toEqual([1200]); // tek kayıt, son tutar
+  });
+
+  for (const action of ['düzenleme', 'silme']) {
+    test(`cevabı kaybolan eklemenin ardından ${action}, o arada başkasının düzelttiğini ezmez`, async ({ page, context }) => {
+      await demo(page);
+      // Sunucu kaydeder, cevap gelmez; cihaz kaydı bekliyor sanır.
+      await page.route(/\/expenses$/, async (r) => { await r.fetch(); await context.setOffline(true); await r.abort(); }, { times: 1 });
+      await add(page, 'E2E kayıp', '100', true);
+      if (action === 'düzenleme') await edit(page, 'E2E kayıp', '120', true);
+      else {
+        await page.getByRole('button', { name: /E2E kayıp/ }).click();
+        await page.getByRole('button', { name: 'Kaydı sil' }).click();
+        await ok(page, 'Silinsin mi?');
+        await expect(page.getByRole('button', { name: /E2E kayıp/ })).toHaveCount(0);
+      }
+      const { groupId, list: [e] } = await onServer(page, 'E2E kayıp');
+      expect(e.amountCents).toBe(10000);
+      expect((await page.request.put(`/api/groups/${groupId}/expenses/${e.id}`, { data: { ...e, date: undefined, amountCents: 15000 } })).status()).toBe(204);
+      await reopen(page, () => context.setOffline(false));
+      await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ortakhesap.queue') ?? '[]').filter((q: { error?: string }) => !q.error).length)).toBe(0);
+      expect(await amounts(page, 'E2E kayıp')).toEqual([15000]);
+      if (action === 'düzenleme') await expect(page.getByRole('heading', { name: 'Gönderilemeyenler' })).toBeVisible(); // kullanıcıya söylenir
+    });
+  }
 
   test('internetsiz silme, o arada başkasının düzelttiği kaydı silmez', async ({ page, context }) => {
     await demo(page);

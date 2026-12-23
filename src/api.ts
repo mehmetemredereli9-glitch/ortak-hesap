@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
 import { Platform, Share } from 'react-native';
-import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import type { Slot } from './domain/health';
 import type { Category, Expense, PaymentMethod, Person } from './domain/settle';
@@ -302,6 +301,7 @@ async function sendQueue(): Promise<string[]> {
   const problems: string[] = [];
   const bad = new Set<string>(); // önceki işi gitmeyen kaydın sonraki işi de bu turda gönderilmez: düzenleme eklemeden önce varmasın
   for (const q of readQueue().filter((x) => mine(x) && !x.error)) {
+    if (!mine(q)) break; // tur sürerken hesap değişti: kayıt başkasının oturumuyla gitmesin
     if (bad.has(q.body.id)) continue;
     if (!isDue(q, Date.now())) {
       bad.add(q.body.id);
@@ -407,15 +407,25 @@ export const unlinkPerson = (id: string) => request(`${g()}/people/${id}/unlink`
 export const setLeft = (id: string, left: boolean) => request(`${g()}/people/${id}/left`, 'POST', { left });
 export const claimPerson = (id: string) => request(`${g()}/people/${id}/claim`, 'POST');
 
-// Uyarı metni döner (ör. internetsiz kaydedildi); hata ise fırlatır.
-export async function addExpense(e: NewExpense, receiptTempUri: string | null): Promise<string | null> {
+// Formun önceki denemesi. Sunucu aynı kimliği ikinci kez kaydetmez; ilk deneme aslında ulaşmışsa sonradan değiştirilen alanlar kaybolurdu.
+let lastTry: { id: string; form: string; changed: boolean } | null = null;
+
+// Uyarı metni döner (ör. internetsiz kaydedildi); hata ise fırlatır. id formundur: yeniden denemede aynısı gelir.
+export async function addExpense(e: NewExpense, receiptTempUri: string | null, id: string): Promise<string | null> {
   const groupId = session.groupId!;
-  const body = { ...e, title: e.title.trim(), id: randomUUID(), date: e.date ?? new Date().toISOString(), ...(e.kind === 'settlement' && { confirmed: e.confirmed ?? false }) };
+  const body = { ...e, title: e.title.trim(), id, date: e.date ?? new Date().toISOString(), ...(e.kind === 'settlement' && { confirmed: e.confirmed ?? false }) };
+  const form = JSON.stringify({ ...e, confirmed: undefined });
+  const changed = lastTry?.id === id && (lastTry.changed || lastTry.form !== form);
+  lastTry = { id, form, changed };
+  // version 0: arada başkası düzelttiyse ezilmez, 409 gelir.
+  const fix = { ...e, title: body.title, version: 0 };
   try {
     await request(`/groups/${groupId}/expenses`, 'POST', body);
+    if (changed) await request(`/groups/${groupId}/expenses/${id}`, 'PUT', fix);
   } catch (err) {
     if ((err as ApiError).status !== 0) throw err;
-    return keepForLater(() => [...readQueue(), { userId: myUserId(), groupId, op: 'add', body, receipt: receiptTempUri }]);
+    const queued = { userId: myUserId(), groupId };
+    return keepForLater(() => [...readQueue(), { ...queued, op: 'add', body, receipt: receiptTempUri }, ...(changed ? [{ ...queued, op: 'edit' as const, body: { ...fix, id, date: e.date ?? '' }, receipt: null }] : [])]);
   }
   if (receiptTempUri) {
     try {
@@ -437,7 +447,8 @@ export async function deleteExpense(e: Expense): Promise<string | null> {
   const { receiptUri: _r, pending: _p, dispute: _d, ...body } = e;
   const queued: Queued = { userId: myUserId(), groupId: session.groupId!, op: 'delete', body, receipt: null };
   if (queuedAdd(e.id)) {
-    saveQueue(queueDelete(readQueue(), queued));
+    // Ekleme sunucuya ulaşmış, cevabı kaybolmuş olabilir: o arada başkası düzelttiyse silinmesin.
+    saveQueue(queueDelete(readQueue(), { ...queued, body: { ...body, version: 0 } }));
     return null;
   }
   try {
@@ -460,7 +471,7 @@ export async function updateExpense(id: string, e: NewExpense): Promise<string |
     return null; // ana ekran açılınca gönderilir
   }
   if (queuedAdd(id)) {
-    saveQueue(queueEdit(readQueue(), queued));
+    saveQueue(queueEdit(readQueue(), { ...queued, body: { ...queued.body, version: 0 } })); // silmedeki gibi: başkasının düzeltmesi ezilmesin
     return OFFLINE;
   }
   try {

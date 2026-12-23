@@ -11,7 +11,7 @@ public static class ReceiptEndpoints
     public static void MapReceipts(this RouteGroupBuilder grp, IConfiguration config)
     {
         var quota = new ReceiptQuota(config.GetValue("Receipts:TotalBytes", 250L * 1024 * 1024),
-            config.GetValue("Receipts:GroupBytes", 50L * 1024 * 1024), config.GetValue("Receipts:DemoBytes", 5L * 1024 * 1024));
+            config.GetValue("Receipts:GroupBytes", 50L * 1024 * 1024), config.GetValue("Receipts:DemoBytes", 5L * 1024 * 1024), config.GetValue("Receipts:UserBytes", 50L * 1024 * 1024));
 
         grp.MapPut("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpRequest req, ClaimsPrincipal u, AppDb db) =>
         {

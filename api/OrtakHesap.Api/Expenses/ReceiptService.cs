@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace OrtakHesap.Api;
 
 // Fişler veritabanında durur, ücretsiz planda toplam yer 512 MB: fişler dolunca harcama kaydı durmasın diye yer ayrılır.
-public sealed record ReceiptQuota(long Total, long Group, long Demo);
+public sealed record ReceiptQuota(long Total, long Group, long Demo, long User);
 
 // Fiş kuralları: tür, boyut ve ayrılan yer.
 public static class ReceiptService
@@ -22,11 +22,14 @@ public static class ReceiptService
         var demo = await Demo.Users(db).AnyAsync(x => db.Members.Any(m => m.GroupId == groupId && m.UserId == x.Id));
         if (await others.Where(x => x.GroupId == groupId).SumAsync(x => (long)x.Receipt!.Length) + bytes.Length > (demo ? quota.Demo : quota.Group))
             return Result.TooLarge(demo ? "Demo grubunun fiş alanı doldu." : "Grubun fiş alanı doldu. Yeni fiş için eski bir kaydı silin.");
+        // Çok grup açan tek kişi herkesin alanını dolduramasın.
+        if (await others.Where(x => x.ReceiptBy == uid).SumAsync(x => (long)x.Receipt!.Length) + bytes.Length > quota.User)
+            return Result.TooLarge("Sana ayrılan fiş alanı doldu. Yeni fiş için eklediğin eski bir fişin kaydını sil.");
         if (await others.SumAsync(x => (long)x.Receipt!.Length) + bytes.Length > quota.Total)
             return Result.TooLarge("Fiş alanı şu an dolu. Harcamalar kaydedilmeye devam eder.");
         // Kanıt sessizce değişmesin: eski fişin yerine yenisi konunca geçmişe yazılır (ilk ekleme listede zaten görünür).
         if (e.Receipt is not null) Log(db, groupId, uid, "receipt_changed", e.Title);
-        (e.Receipt, e.ReceiptType) = (bytes, type);
+        (e.Receipt, e.ReceiptType, e.ReceiptBy) = (bytes, type, uid);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         return Result.Done;

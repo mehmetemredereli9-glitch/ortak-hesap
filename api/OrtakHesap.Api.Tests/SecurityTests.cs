@@ -136,6 +136,17 @@ public class SecurityTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Health_polls_do_not_distort_the_metrics()
+    {
+        using var fresh = f.WithWebHostBuilder(_ => { });
+        var c = fresh.CreateClient();
+        for (var i = 0; i < 5; i++) await c.GetAsync("/health");
+        await c.PostAsync("/live/negotiate", null);
+        await c.GetAsync("/push/key");
+        Assert.Equal(1, (await c.GetFromJsonAsync<JsonElement>("/health/metrics")).GetProperty("requests").GetInt32());
+    }
+
+    [Fact]
     public async Task Unexpected_error_is_counted_and_hidden()
     {
         using var broken = f.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<Push>(_ => throw new InvalidOperationException("gizli ayrıntı"))));

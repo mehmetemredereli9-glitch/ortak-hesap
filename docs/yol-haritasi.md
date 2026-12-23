@@ -33,7 +33,7 @@
 | 27 | Yedeği doğrula | 🟢 | Gerçek yedek alındı, 13 dosyanın özeti eşit |
 | 28 | Geri yükleme | 🟢 | CI her gönderimde dener |
 | 29 | Büyük veri | 🟢 | 100 kişi, 10.000 ve 100.000 harcama |
-| 30-36 | İnternetsiz çalışma ve kuyruk | 🟢 | Tarayıcı testleri. 23 Aralık incelemesi testlerin kaçırdığı üç hata buldu (silme, gönderim sırası, eski düzenleme); düzeltildi, her birinin testi var. Sunucu hatasında sonsuz deneme de kaldırıldı |
+| 30-36 | İnternetsiz çalışma ve kuyruk | 🟢 | Tarayıcı testleri. 23 Aralık incelemesi testlerin kaçırdığı üç hata buldu (silme, gönderim sırası, eski düzenleme), aynı günkü ikinci bakış iki hata daha (cevabı kaybolan eklemenin düzenlenmesi, ortak cihazda çift kayıt); düzeltildi, her birinin testi var. Sunucu hatasında sonsuz deneme de kaldırıldı |
 | 37 | Eşitleme durumu | 🟢 | "Gönderiliyor", "Gönderilemeyenler" |
 | 38 | Tasarım sistemi | 🟢 | `src/theme.ts`, `src/ui.tsx`, `src/Icon.tsx`; açık ve karanlık tema |
 | 39 | Yükleniyor durumu | 🟢 | Ortak `Loading` |
@@ -46,7 +46,7 @@
 | 46 | Uzun liste | 🟢 | 50'şer çizilir, tarayıcı testi var |
 | 47 | Açılış süresi | 🟢 | Yerelde ilk 0,7-1,4 sn, sonraki 0,1-0,3 sn |
 | 48 | Birim kapsamı | 🟢 | Hesap mantığında satır %100, dal %97. Rastgele 500 grupta kuruş kaybı aranır |
-| 49 | Entegrasyon kapsamı | 🟢 | Satır %94, dal %80; CI sınırı %90 ve %70 |
+| 49 | Entegrasyon kapsamı | 🟢 | Sayılar [test-raporu.md](test-raporu.md) içinde; CI sınırı %90 ve %70 |
 | 50 | Gerçek cihazda E2E | 🟡 | Site, Redmi Note 13 Pro'da (Android 15, Chrome 159) USB üzerinden betikle denendi: demo, harcama, internetsiz kayıt, sekme kapanıp açılınca kaydın durması, bağlantı gelince bir kez gönderim, anlık haber, istatistik, karanlık tema; sunucuya erişim tarayıcıdan engellendi, telefonun interneti kapatılmadı (son deneme: 0a3d0cc). iPhone'da proje sahibi elle denedi. Android uygulaması yalnız Android 14 emülatöründe denendi, gerçek telefona kurulmadı |
 | 51 | Otomatik güvenlik testi | 🟢 | `SecurityTests` |
 | 52 | Yük testi | 🟡 | 20 eşzamanlı istemciyle okuma ve yazma, PostgreSQL'de. Test sunucusu aynı süreçtedir; canlı siteye yük bindirilmedi |

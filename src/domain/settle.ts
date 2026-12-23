@@ -96,6 +96,9 @@ export function parseAmount(text: string): number | null {
   return cents > 0 ? cents : null;
 }
 
+// Tutarla bölmede kişi payı: boş ya da sıfır geçerlidir (o kişiye pay düşmez), geçersiz metin null.
+export const parseShare = (text = ''): number | null => (/^0*([.,]0{1,2})?$/.test(text.trim()) ? 0 : parseAmount(text));
+
 // Tutar ile ₺ arasında bölünmez boşluk: dar ekranda ₺ tek başına alt satıra düşmesin.
 export function formatCents(cents: number): string {
   const sign = cents < 0 ? '−' : '';

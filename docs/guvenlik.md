@@ -17,7 +17,7 @@
 
 SQL enjeksiyonu: sorgular EF Core ile parametrelidir; test, SQL metnini ad olarak kaydedip aynen geri okur.
 
-Günlük: şifre, token, e-posta, adres ve davet kodu yazılmaz. Hata metinlerinden e-posta, token, bağlantı parametresi ve veritabanı değerleri yazılmadan önce silinir (`Observability.Scrub`). Yavaş istek satırında adresin kalıbı vardır, kendisi yoktur.
+Günlük: şifre, token, e-posta, adres ve davet kodu yazılmaz. Veritabanındaki hata kaydına ve uygulamadan gelen hatalara yazılmadan önce metinden e-posta, token, bağlantı parametresi ve veritabanı değerleri silinir (`Observability.Scrub`). Sunucunun kendi günlüğüne (Render) hatanın ham hâli yazılır; onu yalnız proje sahibi görür. Yavaş istek satırında adresin kalıbı vardır, kendisi yoktur.
 
 Gizli anahtarlar yalnız Render ortam değişkenlerinde ve yerelde `user-secrets` / `.env.local` içindedir; ikisi de depoya girmez.
 

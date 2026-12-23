@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
+import { randomUUID } from 'expo-crypto';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { addExpense, ApiError, myUserId, session } from '../src/api';
 import { useData } from '../src/useData';
@@ -18,6 +19,7 @@ export default function Pay() {
   const [amount, setAmount] = useState(debt ? (debt / 100).toFixed(2).replace('.', ',') : '');
   const [method, setMethod] = useState<PaymentMethod>('transfer');
   const [saving, setSaving] = useState(false);
+  const [newId] = useState(randomUUID); // yeniden denemede aynı kimlik gider: cevabı kaybolan ödeme ikinci kez açılmaz
   if (!session.token || !session.groupId) return <Redirect href={session.token ? '/groups' : '/login'} />;
   if (!name) return <Loading onRetry={reload} />;
 
@@ -32,7 +34,7 @@ export default function Pay() {
     if (value === null) return notify(t('Geçerli bir tutar girin'), t('Örnek: 300 veya 1.250,75'));
     setSaving(true);
     try {
-      const warning = await addExpense({ title: 'Ödeme', amountCents: value, payerId, participantIds: [receiver], kind: 'settlement', method, category: 'other', confirmed }, null);
+      const warning = await addExpense({ title: 'Ödeme', amountCents: value, payerId, participantIds: [receiver], kind: 'settlement', method, category: 'other', confirmed }, null, newId);
       if (warning) notify(t('Uyarı'), warning);
       else toast(t('Ödeme kaydedildi'));
       if (router.canGoBack()) router.back();

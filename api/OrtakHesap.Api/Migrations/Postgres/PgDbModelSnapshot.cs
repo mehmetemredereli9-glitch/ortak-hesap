@@ -148,6 +148,9 @@ namespace OrtakHesap.Api.Migrations.Postgres
                     b.Property<byte[]>("Receipt")
                         .HasColumnType("bytea");
 
+                    b.Property<Guid?>("ReceiptBy")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ReceiptType")
                         .HasColumnType("text");
 

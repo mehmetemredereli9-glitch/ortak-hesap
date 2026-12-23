@@ -70,6 +70,7 @@ public class SmallQuotaFactory : Factory
         builder.UseSetting("Receipts:GroupBytes", "100");
         builder.UseSetting("Receipts:DemoBytes", "50");
         builder.UseSetting("Receipts:TotalBytes", "180");
+        builder.UseSetting("Receipts:UserBytes", "110");
     }
 }
 
@@ -112,6 +113,12 @@ public class QuotaTests(SmallQuotaFactory f) : IClassFixture<SmallQuotaFactory>
         Assert.Equal(HttpStatusCode.NoContent, await Upload(a, 0, 80)); // toplam 120
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Upload(a, 1, 30)); // grup 110 > 100
         Assert.Equal(HttpStatusCode.NoContent, await Upload(a, 0, 100)); // aynı fişi değiştirmek: eskisi sayılmaz, toplam 140
+
+        // İkinci grubun alanı boş, ama kişinin kendi payı doldu (100 + 30 > 110).
+        var g2 = (await (await a.C.PostAsJsonAsync("/groups", new { name = "Yazlık" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var me = (await a.C.GetFromJsonAsync<JsonElement>($"/groups/{g2}")).GetProperty("people")[0].GetProperty("id").GetString()!;
+        var e2 = (await (await a.C.PostAsJsonAsync($"/groups/{g2}/expenses", new { title = "Market", amountCents = 100, payerId = me, participantIds = new[] { me }, kind = "expense", method = "card", category = "market" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Upload((a.C, g2, [e2]), 0, 30));
 
         var b = await Open(demo: false);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Upload(b, 0, 50)); // grup boş ama toplam 190 > 180

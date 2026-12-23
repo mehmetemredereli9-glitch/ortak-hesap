@@ -16,7 +16,7 @@
 - **Günlük:** Render paneli, Logs. Kullanıcının söylediği hata kodunu aratın (`Hata kodu ab12cd34`); hemen üstündeki satır hatanın kendisidir. Uygulamada oluşan hatalar `Uygulama hatası` ile başlar.
 - **Kalıcı hata kaydı:** Render günlüğü birkaç gün sonra silinir; sunucu ve uygulama hataları veritabanında 30 gün durur. Neon panelinde SQL Editor: `SELECT "At", "Source", "Code", "Message", "Detail" FROM "ErrorLogs" ORDER BY "At" DESC LIMIT 50;` Belirli bir kod için `WHERE "Code" = 'ab12cd34'`. Kaynak başına günde en çok 200 kayıt yazılır; veritabanı çalışmıyorsa hata yalnız Render günlüğündedir.
 - **Pano:** uygulamada Hesabım, Sistem durumu (`/status`): son 24 saatin p50, p95, istek ve hata sayısı, saat saat. Kaynağı `/api/health/metrics`; sunucu belleğindedir, yeniden başlayınca sıfırlanır.
-- **Hata payı:** hedef, isteklerin %99,5'inin sunucu hatası almamasıdır (200 istekte 1). Pano kalan payı gösterir. Pay biterse yeni özellik durur, önce hatanın nedeni bulunur.
+- **Hata payı:** hedef, isteklerin %99,5'inin sunucu hatası almamasıdır (200 istekte 1). Sağlık yoklamaları ve canlı bağlantı sayılmaz, yoksa oran olduğundan iyi görünürdü. Pano kalan payı gösterir. Pay biterse yeni özellik durur, önce hatanın nedeni bulunur.
 - **Uyarı:** `nabiz.yml` 3 saatte bir siteye, veritabanına ve son hatalara, günde bir yedeğe ve e-postaların ulaşıp ulaşmadığına (`/api/health/mail`) bakar; sorun varsa GitHub e-posta atar.
 
 ## Arıza kılavuzu

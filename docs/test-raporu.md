@@ -5,9 +5,9 @@
 | Test | Sonuç | Neye karşı |
 |---|---|---|
 | Hesap mantığı | 34 / 34 | Satır kapsamı %100, dal %97 |
-| API, SQLite | 122 / 122 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
-| API, PostgreSQL | 122 / 122 | Yayındaki veritabanı türü |
-| Tarayıcı | 82 / 82 | 41 senaryo; Chromium (Android ölçüsü) yayın ayarıyla, WebKit (iPhone ölçüsü) geliştirme ayarıyla |
+| API, SQLite | 123 / 123 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
+| API, PostgreSQL | 123 / 123 | Yayındaki veritabanı türü |
+| Tarayıcı | 90 / 90 | 45 senaryo; Chromium (Android ölçüsü) yayın ayarıyla, WebKit (iPhone ölçüsü) geliştirme ayarıyla |
 
 ## Kritik kurallar hangi testte
 

@@ -143,6 +143,9 @@ namespace OrtakHesap.Api.Migrations
                     b.Property<byte[]>("Receipt")
                         .HasColumnType("BLOB");
 
+                    b.Property<Guid?>("ReceiptBy")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ReceiptType")
                         .HasColumnType("TEXT");
 
