@@ -4,7 +4,7 @@
 
 ## Ortam
 
-İncelemeyi canlı sitede değil kendi bilgisayarınızda yapın; kurulum [README](../README.md) "Çalıştırma" bölümündedir. Canlı site ücretsiz sunucudadır ve başkalarının verisi vardır: yük, tarama ve deneme yanılma yapmayın.
+İncelemeyi canlı sitede değil kendi bilgisayarınızda yapın; kurulum: [gelistirme.md](gelistirme.md). Canlı site ücretsiz sunucudadır ve başkalarının verisi vardır: yük, tarama ve deneme yanılma yapmayın.
 
 ## Bakılacaklar
 

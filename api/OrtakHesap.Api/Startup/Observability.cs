@@ -73,23 +73,30 @@ public class Metrics
 
     public object Snapshot()
     {
+        // Her istek bu kilidi bekler: içeride yalnız kopyalanır, sıralama ve süreç bilgisi dışarıda.
+        double[] times, queryTimes;
+        (DateTime At, int Requests, int Errors, double[] Ms)[] slots;
+        lock (gate)
+        {
+            times = last[..(int)Math.Min(requests, last.Length)];
+            queryTimes = lastQueries[..(int)Math.Min(queries.Count, lastQueries.Length)];
+            slots = history.Select(b => (b.At, b.Requests, b.Errors, b.Ms[..Math.Min(b.Requests, b.Ms.Length)])).ToArray();
+        }
+        Array.Sort(times);
+        Array.Sort(queryTimes);
+        foreach (var b in slots) Array.Sort(b.Ms);
+        using var self = Process.GetCurrentProcess();
+        var (memory, cpu) = (self.WorkingSet64 / 1048576, Math.Round(self.TotalProcessorTime / (DateTime.Now - self.StartTime) / Environment.ProcessorCount * 100, 1));
         lock (gate)
         {
             var since = DateTime.UtcNow - Window;
-            var times = last.Take((int)Math.Min(requests, last.Length)).Order().ToArray();
-            var queryTimes = lastQueries.Take((int)Math.Min(queries.Count, lastQueries.Length)).Order().ToArray();
-            using var self = Process.GetCurrentProcess();
             return new { uptimeMinutes = (int)(DateTime.UtcNow - started).TotalMinutes, requests, p50Ms = P(times, .5), p95Ms = P(times, .95),
                 recentServerErrors = server.Count(t => t > since), recentClientErrors = client.Count(t => t > since),
                 spread = spread.Select((count, i) => new { underMs = i < Steps.Length ? Steps[i] : (int?)null, count }).ToList(),
                 routes = routes.OrderByDescending(r => r.Value.Count).Take(8).Select(r => new { route = r.Key, count = r.Value.Count, errors = r.Value.Errors, avgMs = Math.Round(r.Value.Total / r.Value.Count, 1), maxMs = Math.Round(r.Value.Max, 1) }).ToList(),
                 database = new { queries = queries.Count, errors = queries.Errors, p50Ms = P(queryTimes, .5), p95Ms = P(queryTimes, .95), maxMs = Math.Round(queries.Max, 1), slow = slowQueries, slowMs = SlowQueryMs },
-                process = new { memoryMb = self.WorkingSet64 / 1048576, cpuPercent = Math.Round(self.TotalProcessorTime / (DateTime.Now - self.StartTime) / Environment.ProcessorCount * 100, 1) },
-                history = history.Where(b => b.At > DateTime.UtcNow.AddDays(-1)).Select(b =>
-                {
-                    var ms = b.Ms.Take(b.Requests).Order().ToArray();
-                    return new { b.At, b.Requests, b.Errors, p50Ms = P(ms, .5), p95Ms = P(ms, .95) };
-                }).ToList() };
+                process = new { memoryMb = memory, cpuPercent = cpu },
+                history = slots.Where(b => b.At > DateTime.UtcNow.AddDays(-1)).Select(b => new { b.At, b.Requests, b.Errors, p50Ms = P(b.Ms, .5), p95Ms = P(b.Ms, .95) }).ToList() };
         }
     }
 }
@@ -159,7 +166,7 @@ public static class Observability
                 app.Logger.LogError("Hata kodu {Code}", code); // hatanın kendisini hemen önce ara katman yazar
                 var route = (ctx.Features.Get<IExceptionHandlerFeature>()!.Endpoint as RouteEndpoint)?.RoutePattern.RawText;
                 await Save(app, new() { Source = "server", Code = code, Message = Cut(Scrub($"{ctx.Request.Method} {route}: {error.Message}"), 300), Detail = Cut(Scrub(error.ToString()), 4000) });
-                await Error($"Beklenmeyen bir hata oldu. Sürerse bize bu kodu yaz: {code}", 500).ExecuteAsync(ctx);
+                await Error("Beklenmeyen bir hata oldu. Sürerse bize bu kodu yaz: {0}", 500, code).ExecuteAsync(ctx);
             },
         });
     }

@@ -66,7 +66,7 @@ function StatsScreen() {
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '?';
   const indexOf = (id: string) => people.findIndex((p) => p.id === id);
   const avg = b.count > 0 ? Math.round(b.total / b.count) : 0;
-  const perHead = people.length > 0 ? Math.round(b.total / people.length) : 0;
+  const perHead = b.byShare.length > 0 ? Math.round(b.total / b.byShare.length) : 0;
   const unit = period === 'month' ? t('aya') : period === 'week' ? t('haftaya') : t('yıla');
 
   // Önceki dönemle kategori karşılaştırması: hangi kalem arttı, hangisi azaldı.

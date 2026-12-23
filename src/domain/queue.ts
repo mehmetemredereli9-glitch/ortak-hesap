@@ -21,7 +21,7 @@ export const isDue = (q: { nextAt?: number }, now: number) => !q.nextAt || now >
 
 // Kuyruğa düzenleme ve silme ekler. Bekleyen eklemenin kendisi değiştirilmez: sunucu onu almış ama cevabı yolda
 // kaybolmuş olabilir, o zaman aynı kimlikli yeni gövdeyi görmezden gelir ve değişiklik sessizce kaybolurdu.
-type Item = { op?: 'add' | 'edit' | 'delete'; body: { id: string; date?: string }; error?: string; tries?: number; nextAt?: number };
+export type Item = { op?: 'add' | 'edit' | 'delete'; body: { id: string; date?: string }; error?: string; tries?: number; nextAt?: number };
 const sameEdit = (id: string) => (q: Item) => q.body.id === id && q.op === 'edit';
 
 // Aynı kayda önceki bekleyen düzenleme varsa yerini alır.
@@ -33,6 +33,9 @@ export const queueEdit = <T extends Item>(queue: T[], edit: T): T[] => {
 
 // Kaydın bekleyen her işi silmeyle yer değiştirir; sunucuya hiç gitmemişse silme 404 alır, o da "silinmiş" sayılır.
 export const queueDelete = <T extends Item>(queue: T[], del: T): T[] => [...queue.filter((q) => q.body.id !== del.body.id), del];
+
+// Vazgeçilen iş q'yu da götürür mü? Düzenlemeden ya da silmeden vazgeçmek eklemeyi silmez; eklemeden vazgeçince ona bağlı işler de gider.
+export const discards = (dropped: Item, q: Item) => q.body.id === dropped.body.id && ((dropped.op ?? 'add') === 'add' || q.op === dropped.op);
 
 // Sunucunun kabul etmediği iş silinmez, nedeni yazılıp ayrılır. Eklemenin bekleyen düzenlemesi varsa eklemeye işlenir:
 // sunucu eklemeyi kesin reddetti, kullanıcı kaydın son hâlini düzeltmeli.

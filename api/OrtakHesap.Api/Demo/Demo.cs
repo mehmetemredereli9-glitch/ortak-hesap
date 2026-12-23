@@ -20,10 +20,13 @@ public static class Demo
             .Where(g => db.Activities.Any(a => a.GroupId == g.Id && old.Contains(a.UserId)) && g.Members.All(m => old.Contains(m.UserId)))
             .Select(g => g.Id).ToListAsync();
         await using var tx = await db.Database.BeginTransactionAsync();
-        await db.Expenses.Where(e => groups.Contains(e.GroupId)).ExecuteDeleteAsync(); // önce: harcamadaki kişi silinemez
+        await db.DeleteExpensesOf(groups); // önce: harcamadaki kişi silinemez
         await db.Groups.Where(g => groups.Contains(g.Id)).ExecuteDeleteAsync();
         await db.Users.Where(u => old.Contains(u.Id) && !db.Activities.Any(a => a.UserId == u.Id)
             && !db.People.Any(p => p.UserId == u.Id) && !db.Members.Any(m => m.UserId == u.Id)).ExecuteDeleteAsync();
+        // Gerçek biri katıldığı için kalan grubun demo hesapları: oturumları kapanır, demo yerlerinden sayılmaz.
+        await db.Sessions.Where(s => old.Contains(s.UserId)).ExecuteDeleteAsync();
+        await db.Users.Where(u => old.Contains(u.Id)).ExecuteUpdateAsync(u => u.SetProperty(x => x.Email, x => "eski-" + x.Email));
         await tx.CommitAsync();
     }
 }

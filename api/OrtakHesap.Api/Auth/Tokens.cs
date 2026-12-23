@@ -13,12 +13,12 @@ public class Tokens
     public readonly SymmetricSecurityKey Key;
     readonly bool development;
 
-    // Anahtar kodda değil: geliştirmede user-secrets (README), testte test ayarı, yayında ortam değişkeni Jwt__Key.
+    // Anahtar kodda değil: geliştirmede user-secrets (docs/gelistirme.md), testte test ayarı, yayında ortam değişkeni Jwt__Key.
     public Tokens(IConfiguration config, IHostEnvironment env)
     {
         var jwtKey = config["Jwt:Key"];
         if (string.IsNullOrEmpty(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
-            throw new InvalidOperationException("Jwt:Key ayarı yok veya 32 bayttan kısa. README'deki user-secrets adımına bakın.");
+            throw new InvalidOperationException("Jwt:Key ayarı yok veya 32 bayttan kısa. docs/gelistirme.md içindeki user-secrets adımına bakın.");
         Key = new(Encoding.UTF8.GetBytes(jwtKey));
         development = env.IsDevelopment();
     }
@@ -43,7 +43,8 @@ public class Tokens
         return SendToken(http, session);
     }
 
-    // Giriş: token gövdede (telefon uygulaması saklar) ve httpOnly çerezde (web; JavaScript okuyamaz, XSS'te çalınamaz).
+    // Giriş: telefon uygulamasına token gövdede gider; tarayıcıya yalnız httpOnly çerezde (JavaScript okuyamaz, XSS'te çalınamaz).
+    // Tarayıcı POST'ta Origin başlığını kendisi koyar, sayfadaki kod kaldıramaz; telefon uygulaması hiç göndermez.
     // SameSite=Strict: başka siteden gelen istekte çerez gitmez, CSRF olmaz. Path=/api: yalnız API isteklerine gider.
     // Ortak cihazda çerezin süresi yoktur: tarayıcı kapanınca silinir.
     public IResult SendToken(HttpContext http, Session session)
@@ -54,7 +55,7 @@ public class Tokens
             HttpOnly = true, SameSite = SameSiteMode.Strict, Path = "/api", MaxAge = session.Shared ? null : session.Lifetime,
             Secure = http.Request.IsHttps || !development,
         });
-        return Results.Ok(new { token, userId = session.UserId });
+        return http.Request.Headers.Origin.Count > 0 ? Results.Ok(new { userId = session.UserId }) : Results.Ok(new { token, userId = session.UserId });
     }
 
     public static void AddTo(IServiceCollection services, Tokens tokens)

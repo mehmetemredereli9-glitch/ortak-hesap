@@ -8,6 +8,8 @@ public static class ExpenseCommands
     internal static async Task<Result> Add(Guid groupId, ExpenseReq r, Guid uid, AppDb db, Push push)
     {
         await using var tx = await LockGroup(db, groupId);
+        // Önce kimlik: kaydedilmiş harcama yeniden gelirse, arada bir kişi silinmiş olsa da "kabul edilmedi" denmesin.
+        if (await AlreadyAdded(groupId, r.Id, db) is { } known) return known;
         if (await Invalid(groupId, r, db) is { } bad) return bad;
         var result = await AddExpense(groupId, r, uid, db);
         await tx.CommitAsync();

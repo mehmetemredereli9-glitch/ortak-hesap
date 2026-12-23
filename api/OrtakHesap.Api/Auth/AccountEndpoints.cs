@@ -76,7 +76,8 @@ public static class AccountEndpoints
             if (await db.Users.AnyAsync(x => x.Email == email && x.Id != uid)) return Error("Bu e-posta zaten kayıtlı", 409);
             if (user.Email == email) return Results.NoContent();
             (user.Email, user.EmailVerifiedAt) = (email, null);
-            await db.SaveChangesAsync();
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException e) when (Db.IsConstraint(e)) { return Error("Bu e-posta zaten kayıtlı", 409); } // aynı anda başkası aldı
             verification.Send(user, http);
             return Results.NoContent();
         }).RequireAuthorization().RequireRateLimiting("auth");

@@ -14,6 +14,7 @@ Ortam değişkenleri:
 | `Email__BrevoApiKey` | Şifre sıfırlama e-postaları için [Brevo](https://www.brevo.com) API anahtarı. Yoksa "Şifremi unuttum" hata verir, geri kalan her şey çalışır. |
 | `Email__From` | Gönderen e-posta adresi; Brevo'da doğrulanmış olmalı. Kendi alan adı gerekmez (Gmail adresi olursa Brevo, gönderen adresini kendi alan adıyla değiştirir). |
 | `App__Url` | Sıfırlama bağlantısının başındaki site adresi. Render'da verilmez (`RENDER_EXTERNAL_URL` kullanılır). |
+| `Demo__PerIpPerDay` | Bir IP adresinden günde açılabilecek demo sayısı (varsayılan 40). |
 | `Demo__Enabled` | `true` ise "Demo olarak dene" çalışır (`render.yaml`de açık). |
 
 ### Yedek

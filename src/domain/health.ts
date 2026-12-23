@@ -7,7 +7,8 @@ export const TARGET = 99.5; // istek başarı hedefi, yüzde (docs/isletim.md)
 export function errorBudget(history: Slot[]) {
   const requests = history.reduce((sum, x) => sum + x.requests, 0);
   const errors = history.reduce((sum, x) => sum + x.errors, 0);
-  const allowed = requests * (1 - TARGET / 100);
+  // Az istekte tek hata payın tamamını bitirmesin: en az 1000 istek sayılır.
+  const allowed = Math.max(requests, 1000) * (1 - TARGET / 100);
   return {
     requests, errors,
     success: requests ? Math.floor((1 - errors / requests) * 10_000) / 100 : 100,

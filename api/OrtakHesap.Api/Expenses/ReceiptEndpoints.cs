@@ -26,10 +26,10 @@ public static class ReceiptEndpoints
 
         grp.MapGet("/expenses/{id:guid}/receipt", async (Guid groupId, Guid id, HttpResponse res, AppDb db) =>
         {
-            var e = await db.Expenses.FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
-            if (e?.Receipt is null) return Results.NotFound();
+            var receipt = await db.Expenses.Where(x => x.Id == id && x.GroupId == groupId).Select(x => new { x.Receipt!.Bytes, x.Receipt.Type }).FirstOrDefaultAsync();
+            if (receipt?.Bytes is null) return Results.NotFound();
             res.Headers.XContentTypeOptions = "nosniff";
-            return Results.File(e.Receipt, e.ReceiptType);
+            return Results.File(receipt.Bytes, receipt.Type);
         });
     }
 }

@@ -11,7 +11,8 @@ public static class Common
         ["market"] = "Market", ["food"] = "Yemek", ["bills"] = "Fatura", ["rent"] = "Kira", ["transport"] = "Ulaşım", ["fun"] = "Eğlence", ["other"] = "Diğer",
     };
 
-    internal static IResult Error(string message, int status = 400) => Results.Json(new { error = message }, statusCode: status);
+    internal static IResult Error(string message, int status = 400, params object[] args) =>
+        Results.Json(new { error = args.Length == 0 ? message : string.Format(message, args), code = ErrorCodes.Of(message), args }, statusCode: status);
     // Servislerin HTTP bilmeyen sonucunu cevaba çevirir; başka dönüş değerleri olduğu gibi geçer.
     internal static object? Http(object? value) => value is not Result r ? value : r.Outcome switch
     {

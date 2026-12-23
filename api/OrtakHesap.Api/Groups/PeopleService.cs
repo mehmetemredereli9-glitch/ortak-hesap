@@ -74,7 +74,7 @@ public static class PeopleService
         var person = await db.People.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
         if (person?.UserId is not { } target) return Result.NotFound();
         if (target == uid) return Result.Invalid("Kendini çıkaramazsın; gruptan ayrılabilirsin");
-        await using var tx = await db.Database.BeginTransactionAsync();
+        await using var tx = await LockGroup(db, groupId); // aynı anda eski kodla yeniden katılmasın
         if (await db.Members.Where(m => m.GroupId == groupId && m.UserId == target).ExecuteDeleteAsync() == 0) return Result.NotFound();
         await db.Invites.Where(i => i.GroupId == groupId).ExecuteDeleteAsync();
         Log(db, groupId, uid, "member_removed", person.Name);

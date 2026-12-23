@@ -58,7 +58,7 @@ sequenceDiagram
   S-->>C: Aynı kayıt, ikinci kez açılmaz
   C->>S: Eski sürümle düzenleme
   S-->>C: 409: kayıt bu arada değişti
-  C-->>K: "Gönderilemeyenler" listesinde düzelt ya da vazgeç
+  C-->>K: "Gönderilemeyenler" listesinde düzelt, "Benimki kalsın" ya da vazgeç
 ```
 
 Kuyruk bir kaydı gönderirken cevaba göre şunu yapar:
@@ -171,3 +171,15 @@ erDiagram
     string Kind
     datetime At }
 ```
+
+## Tasarım kararları
+
+- **Tutarlar kuruş cinsinden tam sayı.** Ondalık hata olmaz. 100 ₺ üç kişiye 33,34 + 33,33 + 33,33 olarak bölünür; artan kuruş kişi listesindeki sırayla dağıtılır.
+- **Bakiye saklanmaz, her seferinde harcamalardan hesaplanır.** Bu yüzden ekranlar arasında tutarsızlık çıkmaz.
+- **"Ödendi" bir ödeme kaydıdır** (`kind = 'settlement'`). Borçlu ödeyen, alacaklı tek katılımcı olur; bakiyeyi kapatır ama "ödedi / payı" toplamlarını şişirmez.
+- **Hesaplaşma açgözlü eşleştirmeyle yapılır:** en çok borçlu en çok alacaklıya öder, en fazla n−1 transfer çıkar. Her zaman en az transfer sayısını garanti etmez, ama küçük gruplarda pratikte yeterlidir.
+- **Yetki sunucuda:** `/groups/{id}` altındaki her uç nokta kullanıcının o grubun üyesi olduğunu kontrol eder, değilse 403. Ödeyen ve katılımcıların aynı grubun kişileri olduğu da sunucuda doğrulanır.
+- **Kişi ≠ kullanıcı:** grupta kayıtlı olmayan arkadaşlar isim olarak eklenebilir; gruba katılan kullanıcı için kendiliğinden bir kişi açılır. Grup üyesinin kişisi ve harcamada geçen kişi silinemez.
+- **Davet kodu** 10 haneli, rastgele (`RandomNumberGenerator`, ~50 bit), 7 gün geçerli. "Kodu yenile" eskisini hemen iptal eder.
+- **Harcamalar ay ay eşitlenir:** `GET /groups/{id}?byMonth=true` harcamaları değil her ayın kayıt sayısını ve içerik özetini verir; uygulama yalnız özeti değişen ayları `GET /groups/{id}/expenses?months=…` ile ister. Uzun geçmiş her değişiklikte baştan inmez, ama cihazda kayıtların hepsi bulunur: bakiye, istatistik, arama ve internetsiz kullanım eksik kayıtla hesap yapmaz. Harcamalar sekmesi listeyi 50'şer çizer.
+- **Başkasının değişikliği anında görünür:** SignalR yalnız "grup değişti" der, uygulama değişen ayı her zamanki yoldan ister. Bağlantı kurulamazsa 15 saniyelik yoklama sürer ([ADR 0008](adr/0008-anlik-haber.md)).

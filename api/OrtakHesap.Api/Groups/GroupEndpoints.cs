@@ -24,7 +24,7 @@ public static class GroupEndpoints
         // version: yeni sürüm cevaba alan eklerse eski kopya kullanılmasın.
         var build = app.Configuration["RENDER_GIT_COMMIT"] ?? "dev";
         async Task<string> Tag(Guid groupId, AppDb db) =>
-            $"{build}-{await db.Activities.CountAsync(a => a.GroupId == groupId)}-{await db.Expenses.CountAsync(e => e.GroupId == groupId && e.Receipt != null)}";
+            $"{build}-{await db.Activities.CountAsync(a => a.GroupId == groupId)}-{await db.Expenses.CountAsync(e => e.GroupId == groupId && e.Receipt!.Bytes != null)}";
 
         // Katılımcılar ayrı, tek sorguyla gelir: harcama başına alt sorgu 100.000 kayıtta kat kat yavaştı (docs/performans.md).
         // İki sorgu aynı anı görsün: arada düzenlenen kaydın tutarı eski, payları yeni gelmesin.
@@ -33,7 +33,7 @@ public static class GroupEndpoints
             await using var tx = db.Database.IsNpgsql() ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead) : null;
             var rows = await list.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id).Select(e => new
             {
-                e.Id, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category, e.Version, e.Date, HasReceipt = e.Receipt != null, e.DisputedBy, e.DisputeNote, e.DisputedAt,
+                e.Id, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category, e.Version, e.Date, HasReceipt = e.Receipt!.Bytes != null, e.DisputedBy, e.DisputeNote, e.DisputedAt,
                 By = e.DisputedBy == null ? null : db.People.Where(p => p.GroupId == e.GroupId && p.UserId == e.DisputedBy).Select(p => p.Name).FirstOrDefault() ?? db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
             }).ToListAsync();
             var parts = (await list.SelectMany(e => e.Participants).Select(p => new { p.ExpenseId, p.PersonId, p.Pos, p.ShareCents }).ToListAsync()).ToLookup(p => p.ExpenseId);
@@ -57,7 +57,7 @@ public static class GroupEndpoints
         async Task<IEnumerable<object>> Months(Guid groupId, AppDb db) =>
             (await db.Expenses.Where(e => e.GroupId == groupId).Select(e => new
             {
-                e.Id, e.Date, e.Version, HasReceipt = e.Receipt != null, e.DisputedAt,
+                e.Id, e.Date, e.Version, HasReceipt = e.Receipt!.Bytes != null, e.DisputedAt,
                 By = e.DisputedBy == null ? null : db.People.Where(p => p.GroupId == e.GroupId && p.UserId == e.DisputedBy).Select(p => p.Name).FirstOrDefault() ?? db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
             }).ToListAsync())
             .GroupBy(e => e.Date.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)).OrderByDescending(m => m.Key).Select(m => new

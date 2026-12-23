@@ -53,9 +53,7 @@ public class Expense
     public required string Method { get; set; }
     public required string Category { get; set; }
     public DateTime Date { get; set; } = DateTime.UtcNow;
-    public byte[]? Receipt { get; set; }
-    public string? ReceiptType { get; set; }
-    public Guid? ReceiptBy { get; set; } // yükleyen: kişi başı fiş alanı buradan sayılır
+    public Receipt? Receipt { get; set; } // yalnız istenince okunur
     // İtiraz: bir üye "bu kayıt yanlış" diye not düşer; kaldırılana kadar harcamada uyarı görünür.
     public Guid? DisputedBy { get; set; }
     public string? DisputeNote { get; set; }
@@ -64,6 +62,15 @@ public class Expense
     [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
     public int Version { get; set; }
     public List<ExpenseParticipant> Participants { get; set; } = [];
+}
+
+// Harcamanın fişi. Harcamayla aynı satırda durur ama ayrı okunur: başlığı düzeltmek 5 MB'lık resmi belleğe almasın.
+public class Receipt
+{
+    public Guid Id { get; set; } // harcamanın kimliği
+    public byte[]? Bytes { get; set; }
+    public string? Type { get; set; }
+    public Guid? By { get; set; } // yükleyen: kişi başı fiş alanı buradan sayılır
 }
 
 // Pos: kalan kuruşun kime düşeceği sıraya bağlı (splitCents), sıra korunur.
@@ -133,6 +140,12 @@ public class AppDb(DbContextOptions options) : DbContext(options)
 
     public DbSet<DailyWrite> DailyWrites => Set<DailyWrite>();
 
+    // Düz SQL: fiş aynı satırda ayrı sınıf olduğu için ExecuteDelete bu tabloda çalışmaz.
+    public async Task DeleteExpensesOf(IEnumerable<Guid> groupIds)
+    {
+        foreach (var id in groupIds) await Database.ExecuteSqlAsync($"DELETE FROM \"Expenses\" WHERE \"GroupId\" = {id}");
+    }
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<User>().HasIndex(u => u.Email).IsUnique();
@@ -152,6 +165,14 @@ public class AppDb(DbContextOptions options) : DbContext(options)
         b.Entity<Expense>().HasOne<Group>().WithMany().HasForeignKey(e => e.GroupId);
         // Harcamada geçen kişi silinemez: veritabanı da reddeder.
         b.Entity<Expense>().HasOne<Person>().WithMany().HasForeignKey(e => e.PayerId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Expense>().ToTable("Expenses").HasOne(e => e.Receipt).WithOne().HasForeignKey<Receipt>(r => r.Id);
+        b.Entity<Receipt>(r =>
+        {
+            r.ToTable("Expenses");
+            r.Property(x => x.Bytes).HasColumnName("Receipt");
+            r.Property(x => x.Type).HasColumnName("ReceiptType");
+            r.Property(x => x.By).HasColumnName("ReceiptBy");
+        });
         b.Entity<ExpenseParticipant>().HasKey(p => new { p.ExpenseId, p.PersonId });
         b.Entity<ExpenseParticipant>().HasOne<Person>().WithMany().HasForeignKey(p => p.PersonId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<InviteCode>().HasKey(i => i.Code);

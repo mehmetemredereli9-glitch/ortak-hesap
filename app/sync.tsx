@@ -1,6 +1,6 @@
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Redirect } from 'expo-router';
-import { discardPending, lastSync, pendingItems, sendNow, session } from '../src/api';
+import { discardPending, lastSync, pendingItems, rejected, sendNow, session } from '../src/api';
 import { useData } from '../src/useData';
 import { formatCents } from '../src/domain/settle';
 import { Rejected } from '../src/Rejected';
@@ -38,7 +38,7 @@ function SyncScreen() {
       <Rejected people={people} expenses={expenses} reload={reload} />
 
       <Text style={s.section} accessibilityRole="header">{t('Bekleyenler ({0})', waiting.length)}</Text>
-      {waiting.length === 0 ? <Empty icon="check" title={t('Bekleyen kayıt yok')} text={t('Bu cihazdaki her şey sunucuda.')} /> : (
+      {waiting.length === 0 ? <Empty icon="check" title={t('Bekleyen kayıt yok')} text={rejected().length > 0 ? t('Gönderilemeyenler dışında her şey sunucuda.') : t('Bu cihazdaki her şey sunucuda.')} /> : (
         <View style={[s.card, s.table]}>
           {waiting.map((q, i) => {
             const op = OP[q.op ?? 'add'];
@@ -51,7 +51,7 @@ function SyncScreen() {
                   <Text style={[s.trSub, { color: colors.warn }]}>{q.tries && q.nextAt ? t('{0} kez denendi, sonraki deneme {1}', q.tries, timeOf(new Date(q.nextAt).toISOString())) : offline ? t('Bağlantı bekliyor') : t('Sırada')}</Text>
                 </View>
                 <Button small secondary icon="close" label={t('{0}: göndermekten vazgeç', q.body.title)} onPress={() =>
-                  confirm(t('Göndermekten vazgeç?'), t('Bu değişiklik cihazdan silinir ve geri gelmez.'), t('Sil'), () => { discardPending(q.body.id); reload(); }, true)} />
+                  confirm(t('Göndermekten vazgeç?'), t('Bu değişiklik cihazdan silinir ve geri gelmez.'), t('Sil'), () => { discardPending(q); reload(); }, true)} />
               </View>
             );
           })}

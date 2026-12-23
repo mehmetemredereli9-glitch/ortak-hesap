@@ -25,7 +25,7 @@ public static class GroupService
     internal static async Task DeleteGroups(AppDb db, IQueryable<Group> groups)
     {
         var ids = await groups.Select(g => g.Id).ToListAsync();
-        await db.Expenses.Where(e => ids.Contains(e.GroupId)).ExecuteDeleteAsync(); // önce: harcamadaki kişi silinemez
+        await db.DeleteExpensesOf(ids); // önce: harcamadaki kişi silinemez
         await db.Groups.Where(g => ids.Contains(g.Id)).ExecuteDeleteAsync();
     }
 
@@ -76,7 +76,7 @@ public static class GroupService
         var selfIds = self.Select(x => x.Id).ToList();
         foreach (var x in self) Log(db, groupId, userId, "settlement_deleted", x.Title, x.AmountCents, id: x.Id);
         await db.Participants.Where(p => selfIds.Contains(p.ExpenseId)).ExecuteDeleteAsync();
-        await db.Expenses.Where(e => selfIds.Contains(e.Id)).ExecuteDeleteAsync();
+        foreach (var id in selfIds) await db.Database.ExecuteSqlAsync($"DELETE FROM \"Expenses\" WHERE \"Id\" = {id}");
 
         // Açık kalmış düzenleme formları eski kişiyi geri yazmasın: sürüm artar.
         await db.Expenses.Where(e => e.PayerId == old || e.Participants.Any(p => p.PersonId == old)).ExecuteUpdateAsync(s => s.SetProperty(e => e.Version, e => e.Version + 1));

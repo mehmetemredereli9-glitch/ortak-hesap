@@ -168,7 +168,8 @@ test('tutarla bölmede payı sıfır olan kişiyle kayıt sonradan düzenlenir',
   await page.getByLabel('Açıklama').fill('E2E pay');
   await page.getByRole('tab', { name: 'Tutarla' }).click();
   await page.getByLabel('Deniz payı').fill('20');
-  await page.getByLabel('Ayşe payı').fill('30'); // Bora boş
+  await page.getByLabel('Ayşe payı').fill('30');
+  await page.getByLabel('Bora payı').fill('');
   await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
   await page.getByRole('button', { name: /E2E pay/ }).click();
   await page.getByRole('button', { name: 'Düzenle' }).click();
@@ -923,6 +924,9 @@ test('pay çubuğu sürüklenince toplam korunur, kayıt o paylarla gider', asyn
   await page.getByLabel('Tutar (TL)').fill('300');
   await page.getByLabel('Açıklama').fill('E2E çubuk');
   await page.getByRole('tab', { name: 'Tutarla' }).click();
+  // Açılır açılmaz eşit payla dolu ve kaydedilebilir.
+  await expect(page.getByLabel('Deniz payı')).toHaveValue('100,00');
+  await expect(page.getByText('✓ Tutarlar toplamı tutuyor')).toBeVisible();
   const bar = page.getByRole('slider').first();
   await bar.scrollIntoViewIfNeeded();
   const box = (await bar.boundingBox())!;
@@ -932,9 +936,55 @@ test('pay çubuğu sürüklenince toplam korunur, kayıt o paylarla gider', asyn
   await page.mouse.up();
   await bar.press('ArrowUp');
   await expect(page.getByText('✓ Tutarlar toplamı tutuyor')).toBeVisible();
+  // Sona çekip geri getirmek ötekilerin payını bozmaz.
+  const others = () => Promise.all(['Ayşe payı', 'Bora payı'].map((n) => page.getByLabel(n).inputValue()));
+  const before = await others();
+  const y = box.y + box.height - 80;
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, y - 200, { steps: 5 });
+  await page.mouse.move(box.x + box.width / 2, y, { steps: 5 });
+  await page.mouse.up();
+  expect(await others()).toEqual(before);
   await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
   await expect(page.getByRole('button', { name: /E2E çubuk/ })).toBeVisible();
   const { list: [saved] } = await onServer(page, 'E2E çubuk');
   expect(saved.shares[0]).toBeGreaterThan(15000); // eşitte 10000 idi
   expect(saved.shares.reduce((x: number, y: number) => x + y, 0)).toBe(30000);
+});
+
+test('internetsiz eklenen harcamanın düzenlemesinden vazgeçince harcama kaybolmaz', async ({ page, context }) => {
+  await demo(page);
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Harcama ekle' }).click();
+  await page.getByLabel('Tutar (TL)').fill('40');
+  await page.getByLabel('Açıklama').fill('E2E vazgeç');
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  await page.getByRole('alertdialog').getByRole('button').last().click();
+  await page.getByRole('button', { name: /E2E vazgeç/ }).click();
+  await page.getByRole('button', { name: 'Düzenle' }).click();
+  await page.getByLabel('Tutar (TL)').last().fill('90');
+  await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+  await page.getByRole('alertdialog').getByRole('button').last().click();
+  await page.goBack().catch(() => {});
+  await page.getByRole('button', { name: /Eşitleme durumunu aç/ }).filter({ visible: true }).click();
+  await expect(page.getByRole('heading', { name: 'Bekleyenler (2)' })).toBeVisible();
+  await page.getByRole('button', { name: 'E2E vazgeç: göndermekten vazgeç' }).last().click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Sil' }).click();
+  await expect(page.getByRole('heading', { name: 'Bekleyenler (1)' })).toBeVisible();
+  await page.goto('about:blank');
+  await context.setOffline(false);
+  await page.goto('/');
+  await expect.poll(() => amounts(page, 'E2E vazgeç')).toEqual([4000]);
+});
+
+test('İngilizcede sunucu hatası ve geçmiş ayrıntısı da İngilizcedir', async ({ page }) => {
+  await demo(page);
+  await page.evaluate(() => localStorage.setItem('ortakhesap.lang', 'en'));
+  await page.goto('/activity');
+  await expect(page.getByLabel(/^Method: before Cash, after Card$|^Method: .*Cash.*Card$/)).toBeVisible();
+  await page.goto('/groups');
+  await page.getByLabel(/invite code/i).first().fill('YOKYOKYOK');
+  await page.getByRole('button', { name: /join/i }).last().click();
+  await expect(page.getByText(/A demo account cannot join a group|The invite code was not found/)).toBeVisible();
 });

@@ -50,6 +50,7 @@ export function Rejected({ people, expenses, reload }: Pick<Data, 'people' | 'ex
       <Text style={s.trSub}>{t('Bakiyeye katılmaz; düzeltip yeniden gönder ya da vazgeç.')}</Text>
       {failed.map((q) => {
         const now = q.groupId === session.groupId ? expenses.find((e) => e.id === q.body.id) : undefined;
+        const gone = q.op === 'edit' && q.groupId === session.groupId && !now; // düzenlenen harcamayı bu arada başkası silmiş
         const clash = q.conflict && q.op === 'edit' && now;
         return (
           <View key={q.body.id + q.op} style={{ gap: 6, marginTop: 6 }}>
@@ -62,7 +63,7 @@ export function Rejected({ people, expenses, reload }: Pick<Data, 'people' | 'ex
               {q.groupId === session.groupId && q.body.kind === 'expense' && (q.op !== 'edit' || now) &&
                 <Button small secondary={!!clash} title={t('Düzelt')} onPress={() => router.push(`/add?id=${q.body.id}`)} />}
               {q.body.kind === 'settlement' && !exhausted(q) && <Button small title={t('Ayrı ödeme, gönder')} onPress={() => { resendPayment(q.body.id); reload(); }} />}
-              <Button small secondary title={t('Vazgeç')} onPress={() => confirm(q.op === 'edit' ? t('Düzenlemen silinsin mi?') : t('Kayıt silinsin mi?'), q.op === 'edit' ? t('Harcama, gruptaki hâliyle kalır.') : t('Sunucuya hiç gönderilmedi; silinirse geri gelmez.'), t('Sil'), () => { discardRejected(q.body.id); reload(); }, true)} />
+              <Button small secondary title={t('Vazgeç')} onPress={() => confirm(q.op === 'edit' ? t('Düzenlemen silinsin mi?') : t('Kayıt silinsin mi?'), gone ? t('Harcama gruptan silinmiş; yazdıkların da silinir.') : q.op === 'edit' ? t('Harcama, gruptaki hâliyle kalır.') : t('Sunucuya hiç gönderilmedi; silinirse geri gelmez.'), t('Sil'), () => { discardRejected(q.body.id); reload(); }, true)} />
             </View>
           </View>
         );

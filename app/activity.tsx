@@ -46,12 +46,18 @@ const Chip = ({ label, on, onPress }: { label: string; on: boolean; onPress: () 
 );
 
 // Kaydın ayrıntısı satır satırdır; "Alan: önceki → yeni" olan satır iki renkli kutuyla gösterilir.
+// Ayrıntı sunucuda Türkçe saklanır. İngilizcede alan adı ve bilinen değerler çevrilir; kullanıcının yazdığı ad çevrilmez.
+const value = (field: string, v: string) =>
+  field === 'Yöntem' || field === 'Kategori' ? t(v) : field === 'Tarih' ? v.replace(/ (\S+) /, (_, m) => ` ${t(m)} `) : v.replace(/ \(eşit\)$/, t(' (eşit)')).replace(/^yok$/, t('yok'));
+const translated = (line: string) => line.replace(/^([^:]+): (.*)$/, (_, f, v) => `${t(f)}: ${value(f, v)}`);
+
 function Detail({ text }: { text: string }) {
   return (
     <View style={{ gap: 6, marginTop: 4 }}>
       {text.split('\n').map((line, i) => {
-        const m = /^([^:]+): (.*) → (.*)$/.exec(line);
-        if (!m) return <Text key={i} style={s.trSub}>{line}</Text>;
+        const found = /^([^:]+): (.*) → (.*)$/.exec(line);
+        if (!found) return <Text key={i} style={s.trSub}>{translated(line)}</Text>;
+        const m = [line, t(found[1]), value(found[1], found[2]), value(found[1], found[3])];
         return (
           <View key={i} accessible accessibilityLabel={t('{0}: önceki {1}, yeni {2}', m[1], m[2], m[3])}>
             <Text style={st.field}>{m[1]}</Text>

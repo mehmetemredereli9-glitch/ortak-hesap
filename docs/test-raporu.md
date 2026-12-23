@@ -4,10 +4,10 @@
 
 | Test | Sonuç | Neye karşı |
 |---|---|---|
-| Hesap mantığı | 35 / 35 | Satır kapsamı %100, dal %97 |
-| API, SQLite | 141 / 141 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
-| API, PostgreSQL | 141 / 141 | Yayındaki veritabanı türü |
-| Tarayıcı | 96 / 96 | 48 senaryo; Chromium (Android ölçüsü) ve WebKit (iPhone ölçüsü), ikisi de yayın ayarıyla, WebKit https üzerinden |
+| Hesap mantığı | 45 / 45 | Satır kapsamı %99, dal %96 |
+| API, SQLite | 148 / 148 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
+| API, PostgreSQL | 148 / 148 | Yayındaki veritabanı türü |
+| Tarayıcı | 100 / 100 | 50 senaryo; Chromium (Android ölçüsü) ve WebKit (iPhone ölçüsü), ikisi de yayın ayarıyla, WebKit https üzerinden |
 
 ## Canlı sitede
 
@@ -34,6 +34,10 @@
 | Geri alma | Yarıda kalan birleştirme hiçbir şeyi değiştirmez | `A_merge_that_fails_halfway_changes_nothing` |
 | | Çakışan düzenlemede iki hâl gösterilir, kullanıcının seçtiği kalır | `app.spec.ts` |
 | Pay çubuğu | Sürüklenen payda toplam kuruşu kuruşuna korunur, kimse eksiye düşmez | `settle.test.ts`, `app.spec.ts` |
+| | Açılınca eşit payla doludur; sona çekip geri getirmek ötekilerin payını bozmaz | `settle.test.ts`, `app.spec.ts` |
+| Vazgeçme | İnternetsiz eklenen kaydın düzenlemesinden vazgeçince ekleme kaybolmaz | `sender.test.ts`, `app.spec.ts` |
+| Tarayıcı oturumu | Token cevap gövdesinde tarayıcıya gitmez | `A_browser_never_gets_the_token_in_the_body` |
+| Hata kodları | Sunucunun her hata metninin kodu, her kodun İngilizcesi vardır | `errors.test.ts` |
 | Denetim kaydı | Süzgeçler hiçbir kaydı dışarıda bırakmaz; bütçe ve limitte önceki değer yazar | `Activity_is_filtered_by_type_and_person…` |
 | Gözlem | Ölçümlerde adres ve kişi yoktur, yalnız adres kalıbı | `Metrics_show_routes_and_queries_without_addresses` |
 | Fiş | HEIC diye gönderilen video, sahte resim ve 5 MB üstü dosya reddedilir | `RulesTests` |

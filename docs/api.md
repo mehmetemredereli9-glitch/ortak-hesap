@@ -3,7 +3,7 @@
 Kök adres: `https://ortak-hesap.onrender.com/api`. Gövdeler JSON'dur, tutarlar **kuruş** cinsinden tam sayıdır, tarihler UTC'dir.
 
 **Kimlik:** web'de `oh_token` çerezi (HttpOnly), telefonda `Authorization: Bearer <token>`.
-**Hata biçimi:** `{ "error": "Türkçe açıklama" }`. 400 geçersiz istek, 401 oturum yok, 403 grubun üyesi değil, 404 yok, 409 çakışma, 429 çok fazla istek, 500 beklenmeyen hata (metinde günlükte aranacak kod vardır), 503 veritabanına ulaşılamıyor (aynı istek sonra yeniden gönderilebilir).
+**Hata biçimi:** `{ "error": "Türkçe açıklama", "code": "title_required", "args": [] }`. `code` değişmez, istemci çeviriyi ondan bulur; `args` metindeki değişen değerlerdir. 400 geçersiz istek, 401 oturum yok, 403 grubun üyesi değil, 404 yok, 409 çakışma, 429 çok fazla istek, 500 beklenmeyen hata (metinde günlükte aranacak kod vardır), 503 veritabanına ulaşılamıyor (aynı istek sonra yeniden gönderilebilir).
 **Sürüm:** alanlar yalnız eklenir ([karar 0003](adr/0003-api-surumu.md)).
 
 Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.Belgede_her_uc_nokta_var`).
@@ -15,7 +15,7 @@ Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.
 | `POST /auth/register` | `email, password, name, shared?` | Hesap açar, oturum başlatır |
 | `POST /auth/login` | `email, password, shared?` | Oturum başlatır |
 | `POST /auth/logout` | | Oturumu siler |
-| `POST /auth/demo` | | 24 saatlik örnek hesap |
+| `POST /auth/demo` | | 24 saatlik örnek hesap; IP başına günde 40 |
 | `POST /auth/forgot` | `email` | Sıfırlama bağlantısı; hesabın varlığını söylemez |
 | `POST /auth/verify` | `token` | E-postadaki bağlantıyla adresi doğrular |
 | `POST /auth/reset` | `token, password` | Yeni şifre, eski oturumlar kapanır |

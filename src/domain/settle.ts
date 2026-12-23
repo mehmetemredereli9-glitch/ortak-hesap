@@ -29,17 +29,17 @@ export function splitCents(total: number, ids: string[]): Map<string, number> {
   return new Map(ids.map((id, i) => [id, base + (i < rest ? 1 : 0)]));
 }
 
-// Bir kişinin payını değiştirir, farkı diğerlerine payları oranında dağıtır. Toplam kuruşu kuruşuna aynı kalır.
-export function moveShare(shares: number[], index: number, cents: number): number[] {
-  const total = shares.reduce((t, x) => t + x, 0);
+// Bir kişinin payını değiştirir, kalanı diğerlerine payları oranında dağıtır. Sonucun toplamı kuruşu kuruşuna total olur
+// (elle yazılan paylar total'i tutmuyorsa da). Payı sıfır olan, başka payı olan varken sıfır kalır.
+export function moveShare(shares: number[], index: number, cents: number, total = shares.reduce((t, x) => t + x, 0)): number[] {
   if (shares.length < 2) return shares;
   const next = Math.min(total, Math.max(0, cents));
   const rest = total - next;
-  const others = total - shares[index];
+  const others = shares.reduce((t, x, i) => (i === index ? t : t + x), 0);
   const out = shares.map((x, i) => (i === index ? next : Math.floor(others > 0 ? (x / others) * rest : rest / (shares.length - 1))));
-  // Yuvarlamadan artan kuruşlar baştan sırayla verilir; eksiye düşen olmaz.
+  // Yuvarlamadan artan kuruşlar baştan sırayla, payı olanlara verilir; eksiye düşen olmaz.
   let left = total - out.reduce((t, x) => t + x, 0);
-  for (let i = 0; left > 0; i = (i + 1) % out.length) if (i !== index) { out[i]++; left--; }
+  for (let i = 0; left > 0; i = (i + 1) % out.length) if (i !== index && (others === 0 || shares[i] > 0)) { out[i]++; left--; }
   return out;
 }
 

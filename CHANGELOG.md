@@ -1,6 +1,25 @@
 # Sürüm notları
 
-Sürüm numarası [anlamsal sürümlemeye](https://semver.org/lang/tr/) göre verilir. Her sürümün etiketi ve GitHub yayını vardır.
+Sürüm numarası [anlamsal sürümlemeye](https://semver.org/lang/tr/) göre verilir. Her sürümün etiketi, 1.1.0 ve sonrasının GitHub yayını vardır.
+
+## 1.2.0 (23 Aralık 2026)
+
+### Düzeltilen
+
+- İnternetsiz eklenen bir harcamanın düzenlemesinden vazgeçince harcamanın kendisi de kuyruktan siliniyordu.
+- Tarayıcıya oturum anahtarı cevap gövdesinde de gidiyordu; artık yalnız HttpOnly çerezde.
+- Cevabı kaybolan ekleme, kişi o arada silindiyse yeniden gönderilince reddediliyordu; artık kayıtlı sayılır.
+- Tutarla bölme boş alanlarla açılıyordu; eşit payla dolu gelir. Pay çubuğunu sona çekip geri getirmek ötekilerin payını bozmaz.
+- Aynı e-postayla aynı anda gelen iki kayıttan biri 500 alıyordu; 409 alır.
+- İngilizcede bazı sunucu hataları ve geçmiş ayrıntıları Türkçe kalıyordu.
+
+### Değişen
+
+- Hata cevaplarında değişmez bir `code` vardır.
+- Bir bağlantıdan günde en çok 40 demo açılır. Demo açılırken şifre özeti hesaplanmaz.
+- Harcama düzenlenirken ya da silinirken fişi veritabanından okunmaz.
+- `src/api.ts` oturum, internetsiz kuyruk ve uç noktalar olarak üçe ayrıldı.
+- Ön sayfa İngilizce, Türkçesi `README.tr.md`.
 
 ## 1.1.0 (23 Aralık 2026)
 

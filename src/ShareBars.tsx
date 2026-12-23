@@ -8,32 +8,35 @@ const HEIGHT = 150;
 
 type Person = { id: string; name: string; index: number };
 
-// Sürüklenen pay çubukları: birinin payı değişince fark ötekilere dağılır, toplam hep harcama tutarıdır.
+// Sürüklenen pay çubukları: birinin payı değişince kalan ötekilere dağılır, toplam hep harcama tutarı olur.
 export function ShareBars({ people, shares, total, onChange }: { people: Person[]; shares: number[]; total: number; onChange: (shares: number[]) => void }) {
   return (
     <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 8 }}>
       <Text style={s.trSub}>{t('Çubuğu yukarı ya da aşağı sürükle; fark diğerlerine dağılır.')}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', gap: 10 }}>
-        {people.map((p, i) => <Bar key={p.id} person={p} cents={shares[i]} total={total} onMove={(cents) => onChange(moveShare(shares, i, cents))} />)}
+        {people.map((p, i) => <Bar key={p.id} person={p} index={i} shares={shares} total={total} onMove={(from, cents) => onChange(moveShare(from, i, cents, total))} />)}
       </View>
     </View>
   );
 }
 
-function Bar({ person, cents, total, onMove }: { person: Person; cents: number; total: number; onMove: (cents: number) => void }) {
+function Bar({ person, index, shares, total, onMove }: { person: Person; index: number; shares: number[]; total: number; onMove: (from: number[], cents: number) => void }) {
+  const cents = shares[index];
+  const part = Math.min(1, cents / total); // elle yazılan pay toplamı aşabilir
   const step = total >= 10_000 ? 100 : 1; // 100 ₺ ve üstünde tam liraya oturur
-  const move = (to: number) => onMove(Math.min(total, Math.max(0, Math.round(to / step) * step)));
+  const move = (to: number, from = shares) => onMove(from, Math.min(total, Math.max(0, Math.round(to / step) * step)));
   // PanResponder bir kez kurulur; her çizimde değişen değerleri buradan okur.
-  const live = useRef({ cents, total, move });
-  useEffect(() => { live.current = { cents, total, move }; });
-  const start = useRef(0);
+  const live = useRef({ shares, total, move });
+  useEffect(() => { live.current = { shares, total, move }; });
+  // Sürükleme boyunca hep ilk paylardan hesaplanır: çubuk sona çekilip geri getirilince ötekilerin oranı bozulmaz.
+  const start = useRef(shares);
   // eslint-disable-next-line react-hooks/refs -- ref yalnız dokunma anında okunur
   const [pan] = useState(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false, // sürüklerken sayfa kaymasın
-    onPanResponderGrant: () => { start.current = live.current.cents; },
-    onPanResponderMove: (_, g) => live.current.move(start.current - (g.dy / HEIGHT) * live.current.total),
+    onPanResponderGrant: () => { start.current = live.current.shares; },
+    onPanResponderMove: (_, g) => live.current.move(start.current[index] - (g.dy / HEIGHT) * live.current.total, start.current),
   }));
   const jump = Math.max(step, Math.round(total / 20 / step) * step);
   const keys = Platform.OS === 'web' ? {
@@ -52,7 +55,7 @@ function Bar({ person, cents, total, onMove }: { person: Person; cents: number; 
         accessible accessibilityRole="adjustable" accessibilityLabel={t('Çubuk: {0}', person.name)}
         aria-valuemin={0} aria-valuemax={total / 100} aria-valuenow={cents / 100} aria-valuetext={formatCents(cents)}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => move(cents + (e.nativeEvent.actionName === 'increment' ? jump : -jump))}>
-        <View style={{ height: Math.max((cents / total) * HEIGHT, 26), borderRadius: 24, backgroundColor: avatarColor(person.index), alignItems: 'center', paddingTop: 9 }}>
+        <View style={{ height: Math.max(part * HEIGHT, 26), borderRadius: 24, backgroundColor: avatarColor(person.index), alignItems: 'center', paddingTop: 9 }}>
           <View style={st.grip} />
         </View>
       </View>

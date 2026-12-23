@@ -41,7 +41,8 @@ public static class AuthEndpoints
             var user = new User { Email = email, Name = name };
             user.PasswordHash = hasher.HashPassword(user, r.Password!);
             db.Users.Add(user);
-            await db.SaveChangesAsync();
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException e) when (Db.IsConstraint(e)) { return Error("Bu e-posta zaten kayıtlı", 409); } // aynı anda iki kayıt
             verification.Send(user, http);
             await LoginGuard.Succeeded(db, user.Id, IpHash(user.Id, http));
             return await tokens.SignIn(http, db, user, r.Shared);
@@ -50,7 +51,7 @@ public static class AuthEndpoints
         string IpHash(Guid userId, HttpContext http) => LoginGuard.IpHash(tokens.Key.Key, userId, ClientIp.Key(http.Connection.RemoteIpAddress));
 
         static IResult TooManyTries(TimeSpan wait) =>
-            Error($"Çok fazla hatalı deneme. {Math.Ceiling(wait.TotalMinutes)} dakika sonra tekrar dene ya da şifreni sıfırla.", 429);
+            Error("Çok fazla hatalı deneme. {0} dakika sonra tekrar dene ya da şifreni sıfırla.", 429, Math.Ceiling(wait.TotalMinutes));
 
         // Kayıtlı olmayan e-postaya yapılan denemeler de kayıtlı olan gibi bekletilir: bekletmeden hesap varlığı anlaşılmasın.
         // shortcut: sayaç bellekte, sunucu yeniden başlayınca sıfırlanır; korunacak hesap olmadığı için yeter.

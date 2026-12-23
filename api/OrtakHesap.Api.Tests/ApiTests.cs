@@ -27,6 +27,7 @@ public class Factory : WebApplicationFactory<Program>
             builder.UseSetting("ConnectionStrings:Postgres", $"{pg};Database={pgName}");
         builder.UseSetting("RateLimit:AuthPerMinute", AuthPerMinute.ToString());
         builder.UseSetting("RateLimit:JoinPerMinute", "1000");
+        builder.UseSetting("Demo:PerIpPerDay", "1000");
         builder.UseSetting("RateLimit:WritesPerMinute", "1000");
         builder.UseSetting("VerifyMails:PerIpPerDay", "100000");
         builder.UseSetting("VerifyMails:PerDay", "100000");
@@ -288,6 +289,9 @@ public class DemoTests(DemoFactory f) : IClassFixture<DemoFactory>
         var left = await db.Groups.Select(g => g.Id).ToListAsync();
         Assert.DoesNotContain(gOld, left);
         Assert.Contains(gShared, left);
+        // Kalan grubun demo hesabı artık demo yeri tutmaz ve oturumu kapanır.
+        Assert.True(await db.Users.AnyAsync(u => u.Email.StartsWith("eski-") && db.Members.Any(m => m.GroupId == gShared && m.UserId == u.Id)));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await shared.GetAsync("/groups")).StatusCode);
         Assert.Contains(gFresh, left);
         Assert.True(await db.Users.AnyAsync(u => u.Email == realEmail));
         Assert.Equal(HttpStatusCode.Unauthorized, (await old.GetAsync("/groups")).StatusCode);

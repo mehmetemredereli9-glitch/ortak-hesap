@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace OrtakHesap.Api;
@@ -14,20 +12,19 @@ public static class DemoEndpoints
         // demosunu görmez ya da bozmaz. Yalnız Demo:Enabled açıkken vardır. 24 saati geçen demolar yeni demo açılırken silinir.
         if (app.Configuration.GetValue("Demo:Enabled", false))
         {
+            // Tek bağlantı bütün demo yerlerini doldurup düğmeyi herkese kapatamasın.
+            var perIp = EmailVerification.MailLimit(x => x.Ip, app.Configuration.GetValue("Demo:PerIpPerDay", 40), TimeSpan.FromDays(1));
             app.MapPost("/auth/demo", async (AppDb db, HttpContext http) =>
             {
+                if (!perIp.AttemptAcquire((default, ClientIp.Key(http.Connection.RemoteIpAddress))).IsAcquired) return Error("Bu bağlantıdan bugün çok fazla demo açıldı. Ücretsiz kayıt olup deneyebilirsin.", 429);
                 var now = DateTime.UtcNow;
                 await Demo.DeleteOlderThan(db, now.AddHours(-24));
                 // Ücretsiz veritabanı küçük: demo düğmesine art arda basan biri onu dolduramasın.
                 if (await Demo.Users(db).CountAsync() >= 500 * 3) return Error("Demo şu an çok yoğun. Ücretsiz kayıt olup deneyebilirsin.", 503);
                 const string DemoName = "Deniz";
-                User NewUser(string name)
-                {
-                    var u = new User { Email = Demo.NewEmail(now), Name = name };
-                    u.PasswordHash = hasher.HashPassword(u, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
-                    return u;
-                }
-                // Ev arkadaşlarının da hesabı var (kimse giremez, şifreleri rastgele): geçmişte kimin ne yaptığı görünsün.
+                // Şifre özeti boş kalır: hiçbir şifre boş özetle eşleşmez, yani bu hesaplara şifreyle girilemez.
+                User NewUser(string name) => new() { Email = Demo.NewEmail(now), Name = name };
+                // Ev arkadaşlarının da hesabı var (kimse giremez): geçmişte kimin ne yaptığı görünsün.
                 User user = NewUser(DemoName), ayseUser = NewUser("Ayşe"), boraUser = NewUser("Bora");
                 var group = new Group { Name = "Demo Ev", BudgetCents = 150_000 };
                 group.Members.AddRange(new[] { user, ayseUser, boraUser }.Select(u => new GroupMember { UserId = u.Id }));

@@ -13,6 +13,8 @@ import { ShareBars } from '../src/ShareBars';
 import { Avatar, Button, CATEGORY, CheckBox, Chip, Label, METHOD_ICON, METHOD_LABEL, Segment, colors, notify, s, toast } from '../src/ui';
 import { t } from '../src/i18n';
 
+const toText = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
+
 export default function AddExpense() {
   if (!session.token || !session.groupId) return <Redirect href={session.token ? '/groups' : '/login'} />;
   return <AddExpenseScreen />;
@@ -47,14 +49,14 @@ function AddExpenseScreen() {
       setVersion(editing.version);
       setTitle(editing.title);
       setDay(dayKey(new Date(editing.date)));
-      setAmount((editing.amountCents / 100).toFixed(2).replace('.', ','));
+      setAmount(toText(editing.amountCents));
       setPayerId(editing.payerId);
       setMethod(editing.method);
       setCategory(editing.category);
       setParticipants(editing.participantIds.filter((pid) => people.some((p) => p.id === pid))); // gönderilemeyen kayıttaki kişi silinmiş olabilir
       if (editing.shares) {
         setByAmount(true);
-        setAmounts(Object.fromEntries(editing.participantIds.map((pid, i) => [pid, (editing.shares![i] / 100).toFixed(2).replace('.', ',')])));
+        setAmounts(Object.fromEntries(editing.participantIds.map((pid, i) => [pid, toText(editing.shares![i])])));
       }
     } else {
       // Harcamayı çoğunlukla ödeyen kişi ekler.
@@ -112,7 +114,10 @@ function AddExpenseScreen() {
   const perHead = cents !== null && participants.length > 0 ? Math.ceil(cents / participants.length) : null;
   // Tutarla bölme: kişi listesindeki sırayla; boş ya da geçersiz alan varsa null.
   const ordered = people.map((p) => p.id).filter((pid) => participants.includes(pid));
-  const parsed = ordered.map((pid) => parseShare(amounts[pid]));
+  // Hiçbir pay elle değiştirilmediyse alanlar ve çubuklar eşit payla dolu gelir, tutar ya da kişi değişince yenilenir.
+  const equal = byAmount && cents !== null && ordered.length > 0 && ordered.every((pid) => amounts[pid] === undefined) ? splitCents(cents, ordered) : null;
+  const shareText = (pid: string) => (equal?.has(pid) ? toText(equal.get(pid)!) : amounts[pid] ?? '');
+  const parsed = ordered.map((pid) => parseShare(shareText(pid)));
   const shares = parsed.every((x) => x !== null) ? (parsed as number[]) : null;
   const remaining = cents !== null && shares ? cents - shares.reduce((t, x) => t + x, 0) : 0;
 
@@ -165,9 +170,9 @@ function AddExpenseScreen() {
           </Text>
         </View>}
         {byAmount && cents !== null && ordered.length > 1 && (
-          <ShareBars total={cents} shares={shares && remaining === 0 ? shares : [...splitCents(cents, ordered).values()]}
+          <ShareBars total={cents} shares={parsed.map((x) => x ?? 0)}
             people={people.map((p, index) => ({ id: p.id, name: p.name, index })).filter((p) => ordered.includes(p.id)).sort((a, b) => ordered.indexOf(a.id) - ordered.indexOf(b.id))}
-            onChange={(list) => setAmounts(Object.fromEntries(ordered.map((pid, i) => [pid, (list[i] / 100).toFixed(2).replace('.', ',')])))} />
+            onChange={(list) => setAmounts(Object.fromEntries(ordered.map((pid, i) => [pid, toText(list[i])])))} />
         )}
         {people.map((p, i) => {
           const on = participants.includes(p.id);
@@ -181,8 +186,8 @@ function AddExpenseScreen() {
                 <Text style={[s.trTitle, { flex: 1 }, !on && { color: colors.muted }]}>{hasLeft(p) ? t('{0} (ayrıldı)', p.name) : p.name}</Text>
               </Pressable>
               {byAmount && on && (
-                <TextInput style={[s.input, st.share]} placeholder="0,00" keyboardType="decimal-pad" value={amounts[p.id] ?? ''}
-                  onChangeText={(v) => setAmounts((cur) => ({ ...cur, [p.id]: v }))} accessibilityLabel={t('{0} payı', p.name)} />
+                <TextInput style={[s.input, st.share]} placeholder="0,00" keyboardType="decimal-pad" value={shareText(p.id)}
+                  onChangeText={(v) => setAmounts({ ...Object.fromEntries(ordered.map((pid) => [pid, shareText(pid)])), [p.id]: v })} accessibilityLabel={t('{0} payı', p.name)} />
               )}
             </View>
           );

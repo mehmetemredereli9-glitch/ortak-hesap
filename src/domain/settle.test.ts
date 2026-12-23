@@ -134,3 +134,9 @@ test('sürüklenen pay: toplam kuruşu kuruşuna korunur, kimse eksiye düşmez'
     assert.ok(out.every((x) => x >= 0));
   }
 });
+
+test('pay çubuğu: sıfır pay sıfır kalır, elle yazılan paylar toplamı tutmuyorsa da sonuç tutar', () => {
+  assert.deepEqual(moveShare([5000, 0, 3333, 1667], 0, 5001), [5001, 0, 3333, 1666]);
+  assert.deepEqual(moveShare([2000, 1000, 0], 0, 4000, 10_000), [4000, 6000, 0]);
+  assert.deepEqual(moveShare([0, 0, 0], 0, 1000, 10_000), [1000, 4500, 4500]);
+});

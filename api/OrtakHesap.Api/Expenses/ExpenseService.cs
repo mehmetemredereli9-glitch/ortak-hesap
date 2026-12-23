@@ -56,15 +56,18 @@ public static class ExpenseService
 
     internal static bool ValidDate(DateTime utc) => utc <= DateTime.UtcNow.AddMinutes(5) && utc >= DateTime.UtcNow.AddDays(-366);
 
+    // Kimliği istemci üretebilir (internetsiz eklenen harcama). Aynı kimlik tekrar gelirse (bağlantı koptu, istemci yeniden
+    // denedi) ikinci kayıt açılmaz: idempotent. Silinen kaydın kimliği geçmişte durur (Delete): silinen harcama geri gelmesin.
+    internal static async Task<Result?> AlreadyAdded(Guid groupId, Guid? id, AppDb db)
+    {
+        if (id is null) return null;
+        var owner = await db.Expenses.Where(x => x.Id == id).Select(x => (Guid?)x.GroupId).FirstOrDefaultAsync()
+            ?? await db.Activities.Where(a => a.Id == id).Select(a => (Guid?)a.GroupId).FirstOrDefaultAsync();
+        return owner is null ? null : owner == groupId ? Result.Of(new { Id = id }) : Result.Conflict("Bu kimlik kullanılıyor");
+    }
+
     internal static async Task<Result> AddExpense(Guid groupId, ExpenseReq r, Guid uid, AppDb db)
     {
-        // Kimliği istemci üretebilir (internetsiz eklenen harcama). Aynı kimlik tekrar gelirse (bağlantı koptu,
-        // istemci yeniden denedi) ikinci kayıt açılmaz: idempotent.
-        if (r.Id is { } cid && await db.Expenses.Where(x => x.Id == cid).Select(x => (Guid?)x.GroupId).FirstOrDefaultAsync() is { } owner)
-            return owner == groupId ? Result.Of(new { Id = cid }) : Result.Conflict("Bu kimlik kullanılıyor");
-        // Silinen kaydın kimliği geçmişte durur (Delete): cevabı kaybolan ekleme yeniden gelirse, arada silinen harcama geri gelmesin.
-        if (r.Id is { } old && await db.Activities.Where(a => a.Id == old).Select(a => (Guid?)a.GroupId).FirstOrDefaultAsync() is { } where)
-            return where == groupId ? Result.Of(new { Id = old }) : Result.Conflict("Bu kimlik kullanılıyor");
         var title = r.Title!.Trim();
         var ids = r.ParticipantIds!;
         var e = new Expense
