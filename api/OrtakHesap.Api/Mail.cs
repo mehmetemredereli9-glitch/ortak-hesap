@@ -26,7 +26,7 @@ public class Mailer(IConfiguration config, IHostEnvironment env, ILogger<Mailer>
         };
         req.Headers.Add("api-key", config["Email:BrevoApiKey"]);
         using var res = await http.SendAsync(req);
-        if (!res.IsSuccessStatusCode) log.LogError("E-posta gönderilemedi: {Status} {Body}", (int)res.StatusCode, await res.Content.ReadAsStringAsync());
+        if (!res.IsSuccessStatusCode) log.LogError("E-posta gönderilemedi: {Status} {Body}", (int)res.StatusCode, OrtakHesap.Api.Observability.Scrub(await res.Content.ReadAsStringAsync()));
     }
 
     // E-postalar gerçekten ulaşıyor mu: Brevo'nun son 30 günlük teslim sayıları. Hiç gönderim yoksa gönderen adrese bir deneme e-postası
@@ -45,7 +45,7 @@ public class Mailer(IConfiguration config, IHostEnvironment env, ILogger<Mailer>
                 using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.brevo.com/v3/smtp/statistics/aggregatedReport?days=30");
                 req.Headers.Add("api-key", config["Email:BrevoApiKey"]);
                 using var res = await http.SendAsync(req);
-                if (!res.IsSuccessStatusCode) log.LogWarning("E-posta raporu alınamadı: {Status} {Body}", (int)res.StatusCode, await res.Content.ReadAsStringAsync());
+                if (!res.IsSuccessStatusCode) log.LogWarning("E-posta raporu alınamadı: {Status} {Body}", (int)res.StatusCode, OrtakHesap.Api.Observability.Scrub(await res.Content.ReadAsStringAsync()));
                 else
                 {
                     var r = (await res.Content.ReadFromJsonAsync<MailReport>())!;

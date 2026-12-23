@@ -159,6 +159,51 @@ public class SecurityTests(Factory f) : IClassFixture<Factory>
         Assert.Equal("/reset\nx", (await db.ErrorLogs.AsNoTracking().SingleAsync(e => e.Message == "kalıcı")).Detail);
     }
 
+    [Theory]
+    [InlineData("duplicate key (Email)=(ali.veli@ornek.com.tr)", "ali.veli")]
+    [InlineData("Bearer eyJhbGciOi.eyJzdWIi.c2ln", "eyJ")]
+    [InlineData("at https://x.app/reset?token=abc123 (a.js:1:2)", "abc123")]
+    [InlineData("{\"password\":\"cok-gizli\",\"name\":\"x\"}", "cok-gizli")]
+    [InlineData("api-key: xkey-55", "xkey-55")]
+    public void Error_records_drop_personal_data_and_keys(string text, string secret) => Assert.DoesNotContain(secret, Observability.Scrub(text));
+
+    [Fact]
+    public async Task Client_error_is_cleaned_before_it_is_stored()
+    {
+        var mark = Guid.NewGuid().ToString("N");
+        await f.CreateClient().PostAsJsonAsync("/client-errors", new { message = $"{mark} ayse@ornek.com", page = "/", stack = "token=sir-123 ayse@ornek.com" });
+        using var scope = f.Services.CreateScope();
+        var log = await scope.ServiceProvider.GetRequiredService<AppDb>().ErrorLogs.AsNoTracking().SingleAsync(e => e.Message.StartsWith(mark));
+        Assert.DoesNotContain("ayse", log.Message + log.Detail);
+        Assert.DoesNotContain("sir-123", log.Detail);
+    }
+
+    // Hesap silinince e-posta, parola özeti ve ad hiçbir tabloda kalmaz; oturum, bildirim ve bağlantı kayıtları da gider.
+    [Fact]
+    public async Task Deleted_account_leaves_no_trace_in_any_table()
+    {
+        var name = "Silinecek" + Guid.NewGuid().ToString("N")[..8];
+        var email = name.ToLowerInvariant() + "@ornek.com";
+        var c = f.CreateClient();
+        var token = (await (await c.PostAsJsonAsync("/auth/register", new { email, password = "uzun-parola-1", name })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
+        c.DefaultRequestHeaders.Authorization = new("Bearer", token);
+        var g = (await (await c.PostAsJsonAsync("/groups", new { name = "Ev" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        var other = await UserWithGroup();
+        var code = (await (await c.PostAsync($"/groups/{g}/invite", null)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+        await other.Http.PostAsJsonAsync("/groups/join", new { code });
+        await c.PostAsJsonAsync("/me/push", new { endpoint = "https://fcm.googleapis.com/fcm/send/" + name });
+        await f.CreateClient().PostAsJsonAsync("/auth/login", new { email, password = "yanlis-parola" });
+        Assert.Equal(HttpStatusCode.NoContent, (await c.PostAsJsonAsync("/me/delete", new { password = "uzun-parola-1", removeName = true })).StatusCode);
+
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        var all = JsonSerializer.Serialize(new object[] { await db.Users.AsNoTracking().ToListAsync(), await db.People.AsNoTracking().Select(p => p.Name).ToListAsync(),
+            await db.Activities.AsNoTracking().Select(a => a.Title + a.Detail).ToListAsync(), await db.PushSubscriptions.AsNoTracking().Select(p => p.Endpoint).ToListAsync(),
+            await db.ErrorLogs.AsNoTracking().Select(e => e.Message + e.Detail).ToListAsync() });
+        Assert.DoesNotContain(name, all, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/me")).StatusCode);
+    }
+
     [Fact]
     public async Task Claiming_a_person_keeps_my_limit()
     {

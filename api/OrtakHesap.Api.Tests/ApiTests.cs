@@ -67,9 +67,9 @@ public class SmallQuotaFactory : Factory
         builder.UseSetting("RateLimit:WritesPerDay", "40");
         builder.UseSetting("RateLimit:AuthPerMinute", "20");
         builder.UseSetting("RateLimit:IpHeader", "X-Test-Ip");
-        builder.UseSetting("Receipts:GroupBytes", "10");
-        builder.UseSetting("Receipts:DemoBytes", "5");
-        builder.UseSetting("Receipts:TotalBytes", "18");
+        builder.UseSetting("Receipts:GroupBytes", "100");
+        builder.UseSetting("Receipts:DemoBytes", "50");
+        builder.UseSetting("Receipts:TotalBytes", "180");
     }
 }
 
@@ -96,7 +96,7 @@ public class QuotaTests(SmallQuotaFactory f) : IClassFixture<SmallQuotaFactory>
 
     static async Task<HttpStatusCode> Upload((HttpClient C, string Group, string[] Expenses) u, int expense, int size)
     {
-        var body = new ByteArrayContent([0xFF, 0xD8, 0xFF, .. new byte[size - 3]]);
+        var body = new ByteArrayContent(Images.Jpeg(size));
         body.Headers.ContentType = new("image/jpeg");
         return (await u.C.PutAsync($"/groups/{u.Group}/expenses/{u.Expenses[expense]}/receipt", body)).StatusCode;
     }
@@ -105,17 +105,17 @@ public class QuotaTests(SmallQuotaFactory f) : IClassFixture<SmallQuotaFactory>
     public async Task Receipts_are_capped_per_demo_per_group_and_in_total()
     {
         var demo = await Open(demo: true);
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Upload(demo, 0, 6));
-        Assert.Equal(HttpStatusCode.NoContent, await Upload(demo, 0, 4)); // toplam 4
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Upload(demo, 0, 60));
+        Assert.Equal(HttpStatusCode.NoContent, await Upload(demo, 0, 40)); // toplam 40
 
         var a = await Open(demo: false);
-        Assert.Equal(HttpStatusCode.NoContent, await Upload(a, 0, 8)); // toplam 12
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Upload(a, 1, 3)); // grup 11 > 10
-        Assert.Equal(HttpStatusCode.NoContent, await Upload(a, 0, 10)); // aynı fişi değiştirmek: eskisi sayılmaz, toplam 14
+        Assert.Equal(HttpStatusCode.NoContent, await Upload(a, 0, 80)); // toplam 120
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Upload(a, 1, 30)); // grup 110 > 100
+        Assert.Equal(HttpStatusCode.NoContent, await Upload(a, 0, 100)); // aynı fişi değiştirmek: eskisi sayılmaz, toplam 140
 
         var b = await Open(demo: false);
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Upload(b, 0, 5)); // grup boş ama toplam 19 > 18
-        Assert.Equal(HttpStatusCode.NoContent, await Upload(b, 0, 4));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Upload(b, 0, 50)); // grup boş ama toplam 190 > 180
+        Assert.Equal(HttpStatusCode.NoContent, await Upload(b, 0, 40));
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public class QuotaTests(SmallQuotaFactory f) : IClassFixture<SmallQuotaFactory>
         await db.DailyWrites.Where(x => x.UserId == me).ExecuteUpdateAsync(s => s.SetProperty(x => x.Count, 37));
 
         // Geçmişe yazılmayan ve reddedilen istekler de sayılır; grubu silmek sayıyı sıfırlamaz.
-        Assert.Equal(HttpStatusCode.NoContent, await Upload(a, 0, 4));
+        Assert.Equal(HttpStatusCode.NoContent, await Upload(a, 0, 40));
         Assert.Equal(HttpStatusCode.BadRequest, (await a.C.PostAsJsonAsync("/groups", new { name = "" })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await a.C.PostAsync($"/groups/{a.Group}/leave?deleteGroup=true", null)).StatusCode);
         Assert.False(await db.Activities.AnyAsync(x => x.UserId == me));
@@ -582,7 +582,7 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         var e = Id(await Json(await AddExpense(a, g, me, [me])));
         Assert.Equal(HttpStatusCode.OK, await Since(tag));
         tag = await Tag();
-        var image = new ByteArrayContent([0xFF, 0xD8, 0xFF, 0]);
+        var image = new ByteArrayContent(Images.Jpeg());
         image.Headers.ContentType = new("image/jpeg");
         Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsync($"/groups/{g}/expenses/{e}/receipt", image)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, await Since(tag)); // ilk fiş geçmişe yazılmaz ama değişikliktir
@@ -729,7 +729,7 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
 
         // Orta aydaki bir kayıt düzenlenir, itiraz edilir, fişi eklenir: her seferinde yalnız o ayın özeti değişir.
         var id = old.GetProperty("expenses")[0].GetProperty("id").GetString();
-        var receipt = new ByteArrayContent([0xFF, 0xD8, 0xFF, 1]);
+        var receipt = new ByteArrayContent(Images.Jpeg());
         receipt.Headers.ContentType = new("image/jpeg");
         var before = Hashes(first);
         foreach (var change in new Func<Task<HttpResponseMessage>>[]
@@ -1383,7 +1383,7 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         var g = await NewGroup(a);
         var me = FirstPerson(await Group(a, g));
         var e = (await Json(await AddExpense(a, g, me, [me]))).GetProperty("id").GetString();
-        byte[] jpeg = [0xFF, 0xD8, 0xFF, 1, 2, 3];
+        var jpeg = Images.Jpeg();
 
         var bad = new ByteArrayContent(jpeg);
         bad.Headers.ContentType = new("image/svg+xml");
@@ -1398,7 +1398,7 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         Assert.True((await Group(a, g)).GetProperty("expenses")[0].GetProperty("hasReceipt").GetBoolean());
 
         // Telefon PNG'yi de JPEG diye gönderir: gerçek türüyle saklanır.
-        var png = new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1]);
+        var png = new ByteArrayContent(Images.Png());
         png.Headers.ContentType = new("image/jpeg");
         Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsync($"/groups/{g}/expenses/{e}/receipt", png)).StatusCode);
         Assert.Single((await Json(await a.GetAsync($"/groups/{g}/activity"))).EnumerateArray(), x => x.GetProperty("kind").GetString() == "receipt_changed");

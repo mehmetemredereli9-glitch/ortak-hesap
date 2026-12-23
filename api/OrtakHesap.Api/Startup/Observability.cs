@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 
@@ -64,7 +65,7 @@ public static class Observability
                 var code = Guid.NewGuid().ToString("N")[..8];
                 app.Logger.LogError("Hata kodu {Code}", code); // hatanın kendisini hemen önce ara katman yazar
                 var route = (ctx.Features.Get<IExceptionHandlerFeature>()!.Endpoint as RouteEndpoint)?.RoutePattern.RawText;
-                await Save(app, new() { Source = "server", Code = code, Message = Cut($"{ctx.Request.Method} {route}: {error.Message}", 300), Detail = Cut(error.ToString(), 4000) });
+                await Save(app, new() { Source = "server", Code = code, Message = Cut(Scrub($"{ctx.Request.Method} {route}: {error.Message}"), 300), Detail = Cut(Scrub(error.ToString()), 4000) });
                 await Error($"Beklenmeyen bir hata oldu. Sürerse bize bu kodu yaz: {code}", 500).ExecuteAsync(ctx);
             },
         });
@@ -75,11 +76,18 @@ public static class Observability
         app.MapPost("/client-errors", async (ClientErrorReq r, Metrics metrics) =>
         {
             metrics.ClientError();
-            var (message, page, stack) = (Cut(r.Message, 300), Cut(r.Page?.Split('?')[0], 100), Cut(r.Stack, 2000));
+            var (message, page, stack) = (Cut(Scrub(r.Message), 300), Cut(Scrub(r.Page?.Split('?')[0]), 100), Cut(Scrub(r.Stack), 2000));
             app.Logger.LogError("Uygulama hatası: {Message} {Page} {Stack}", message, page, stack);
             await Save(app, new() { Source = "client", Message = message, Detail = $"{page}\n{stack}" });
             return Results.NoContent();
         }).RequireRateLimiting("report");
+
+    // Hata metnine karışan e-posta, oturum anahtarı, adres sorgusu ve parola kayda girmez.
+    public static string Scrub(string? s) => s is null ? "" : Regex.Replace(Regex.Replace(Regex.Replace(Regex.Replace(s,
+        @"[\w.+-]+@[\w-]+(\.[\w-]+)+", "[e-posta]"),
+        @"eyJ[\w-]+(\.[\w-]+)*", "[anahtar]"),
+        @"\?[\w-]+=[^\s)""']+", "?[sorgu]"),
+        @"(?i)(password|parola|token|secret|api-?key|authorization)(""?\s*[:=]\s*""?)(Bearer\s+)?[^\s"",;}]+", "$1$2[gizli]");
 
     static string Cut(string? s, int n) => s is null ? "" : s.Length > n ? s[..n] : s;
 

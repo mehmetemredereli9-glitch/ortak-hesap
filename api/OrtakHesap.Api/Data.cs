@@ -174,6 +174,10 @@ public class PgDbDesignFactory : Microsoft.EntityFrameworkCore.Design.IDesignTim
 
 public static class Db
 {
+    // Veritabanının reddettiği çakışma: aynı kimlik ya da artık olmayan kişi. Diğer hatalar (bağlantı, zaman aşımı) sayılmaz.
+    public static bool IsConstraint(DbUpdateException e) => e.InnerException is Npgsql.PostgresException { SqlState: "23505" or "23503" }
+        or Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 };
+
     // Barındırma servisleri (Neon, Render, Railway) bağlantıyı postgresql://kullanıcı:şifre@host/db?sslmode=require
     // biçiminde verir; Npgsql anahtar=değer biçimi ister. Zaten anahtar=değer ise olduğu gibi döner.
     public static string NpgsqlConnectionString(string s)

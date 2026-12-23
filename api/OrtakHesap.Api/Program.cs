@@ -91,6 +91,7 @@ var grp = app.MapGroup("/groups/{groupId:guid}").RequireAuthorization().AddEndpo
     if (!await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId == uid)) return Results.Forbid();
     try { return Http(await next(ctx)); }
     catch (DbUpdateConcurrencyException) { return Error(changedMeanwhile, 409); } // iki kişi aynı anda kaydetti
+    catch (DbUpdateException e) when (Db.IsConstraint(e)) { return Error("Bu sırada grupta bir şey değişti. Yenileyip yeniden deneyin.", 409); }
 });
 app.MapGroups(grp);
 grp.MapPeople();

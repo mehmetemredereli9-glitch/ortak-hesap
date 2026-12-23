@@ -112,27 +112,121 @@ public class RulesTests(Factory f) : IClassFixture<Factory>
         Assert.Equal(b, await Balances(h.A, h.G));
     }
 
-    static byte[] Box(string major, params string[] compatible)
+    // Cihaz cevabı alamadan yeniden gönderirse iki istek aynı anda sunucuda olabilir: ikisi de başarı alır, tek kayıt oluşur.
+    [Theory]
+    [InlineData("expense")]
+    [InlineData("settlement")]
+    public async Task Same_id_sent_at_the_same_moment_is_saved_once_without_an_error(string kind)
     {
-        byte[] body = [.. "ftyp"u8, .. Encoding.ASCII.GetBytes(major), 0, 0, 0, 0, .. compatible.SelectMany(Encoding.ASCII.GetBytes)];
-        return [0, 0, 0, (byte)(body.Length + 4), .. body, .. new byte[20]];
+        var h = await House();
+        for (var round = 0; round < 8; round++)
+        {
+            var id = Guid.NewGuid();
+            var all = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Save(h.A, h.G, h.Bora, [h.Ayse], 700, kind: kind, id: id)));
+            Assert.All(all, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        }
+        Assert.Equal(8, (await h.A.GetFromJsonAsync<JsonElement>($"/groups/{h.G}")).GetProperty("expenses").GetArrayLength());
+    }
+
+    // Aynı kimlik aynı anda iki ayrı gruba yazılamaz: biri kazanır, diğeri 409 alır.
+    [Fact]
+    public async Task Same_id_in_two_groups_goes_to_only_one()
+    {
+        var (x, y) = (await House(), await House());
+        for (var round = 0; round < 8; round++)
+        {
+            var id = Guid.NewGuid();
+            var both = await Task.WhenAll(Save(x.A, x.G, x.Ayse, [x.Bora], 700, id: id), Save(y.A, y.G, y.Ayse, [y.Bora], 700, id: id));
+            Assert.Equal([200, 409], both.Select(r => (int)r.StatusCode).Order());
+        }
+    }
+
+    // Kişi silinirken ona harcama yazılırsa biri kazanır; ikisi de olmaz, sunucu hatası da çıkmaz.
+    [Fact]
+    public async Task Person_deleted_while_an_expense_is_added_never_breaks_the_books()
+    {
+        var h = await House();
+        for (var round = 0; round < 12; round++)
+        {
+            var p = (await Json(await h.A.PostAsJsonAsync($"/groups/{h.G}/people", new { name = $"Geçici {round}" }))).GetProperty("id").GetString()!;
+            var add = Save(h.A, h.G, h.Ayse, [h.Ayse, p], 1001);
+            var delete = h.B.DeleteAsync($"/groups/{h.G}/people/{p}");
+            await Task.WhenAll(add, delete);
+            Assert.True((int)(await add).StatusCode < 500 && (int)(await delete).StatusCode < 500, $"{(await add).StatusCode} {(await delete).StatusCode}");
+            Assert.NotEqual((await add).IsSuccessStatusCode, (await delete).IsSuccessStatusCode);
+        }
+        await Balances(h.A, h.G);
+    }
+
+    // Biri kişileri birleştirirken diğeri harcama yazarsa da toplam korunur.
+    [Fact]
+    public async Task Expenses_written_during_a_merge_are_not_lost()
+    {
+        for (var round = 0; round < 4; round++)
+        {
+            var h = await House();
+            (await Save(h.A, h.G, h.Bora, [h.Ayse, h.Bora, h.Can], 10000)).EnsureSuccessStatusCode();
+            var writes = Enumerable.Range(0, 6).Select(i => Save(h.A, h.G, h.Ayse, [h.Ayse, i % 2 == 0 ? h.Bora : h.Can], 1000)).ToArray();
+            var merge = h.B.PostAsync($"/groups/{h.G}/people/{h.Can}/claim", null);
+            await Task.WhenAll([.. writes, merge]);
+            Assert.DoesNotContain(await Task.WhenAll(writes), r => (int)r.StatusCode >= 500);
+            Assert.True((int)(await merge).StatusCode < 500, (await merge).StatusCode.ToString());
+            var saved = (await Task.WhenAll(writes)).Count(r => r.IsSuccessStatusCode);
+            var b = await Balances(h.A, h.G);
+            Assert.Equal(saved * 500 - 3334, b[h.Ayse]); // Ayşe'nin hesabı birleşmeden etkilenmez
+        }
     }
 
     [Fact]
     public void Receipt_type_comes_from_the_content()
     {
-        Assert.Equal("image/heic", ReceiptService.TypeOf(Box("heic", "mif1", "heic")));
-        Assert.Equal("image/heic", ReceiptService.TypeOf(Box("mif1", "mif1", "heic")));
-        Assert.Null(ReceiptService.TypeOf(Box("isom", "iso2", "mp41"))); // MP4
-        Assert.Null(ReceiptService.TypeOf(Box("qt  "))); // MOV
-        Assert.Null(ReceiptService.TypeOf(Box("avif", "mif1"))); // AVIF
-        Assert.Null(ReceiptService.TypeOf(Box("mif1", "mif1", "avif")));
-        Assert.Null(ReceiptService.TypeOf(Box("mp42", "heic"))); // video, uyumlu markada yalan söylüyor
-        Assert.Null(ReceiptService.TypeOf([.. Box("mif1")[..16], .. "heic"u8])); // marka kutunun dışında
-        Assert.Null(ReceiptService.TypeOf([0xFF, 0xFF, 0xFF, 0xFF, .. "ftypmif1"u8])); // yalan boy, kısa dosya
-        Assert.Null(ReceiptService.TypeOf("RIFF1234WAVE"u8));
-        Assert.Null(ReceiptService.TypeOf([]));
+        static byte[] Heic(string major, params string[] compatible) => Images.Heic(major, compatible);
+        Assert.Equal("image/heic", ImageFormat.TypeOf(Heic("heic", "mif1", "heic")));
+        Assert.Equal("image/heic", ImageFormat.TypeOf(Heic("mif1", "mif1", "heic")));
+        Assert.Null(ImageFormat.TypeOf(Heic("isom", "iso2", "mp41"))); // MP4
+        Assert.Null(ImageFormat.TypeOf(Heic("qt  "))); // MOV
+        Assert.Null(ImageFormat.TypeOf(Heic("avif", "mif1"))); // AVIF
+        Assert.Null(ImageFormat.TypeOf(Heic("mif1", "mif1", "avif")));
+        Assert.Null(ImageFormat.TypeOf(Heic("mp42", "heic"))); // video, uyumlu markada yalan söylüyor
+        Assert.Null(ImageFormat.TypeOf([0xFF, 0xFF, 0xFF, 0xFF, .. "ftypmif1"u8])); // yalan boy, kısa dosya
+        Assert.Null(ImageFormat.TypeOf("RIFF1234WAVE"u8));
+        Assert.Null(ImageFormat.TypeOf([]));
+        Assert.Equal("image/webp", ImageFormat.TypeOf(Images.Webp()));
+        Assert.Equal("image/png", ImageFormat.TypeOf(File.ReadAllBytes(Path.Combine(Root, "assets/favicon.png")))); // gerçek dosya
+        Assert.Equal("image/jpeg", ImageFormat.TypeOf([.. Images.Jpeg(), 1, 2, 3])); // bazı telefonlar sona kendi verisini ekler
     }
+
+    // Yarım kalan dosya resim sayılmaz: hangi baytta kesilirse kesilsin ne kabul edilir ne de sunucu hata verir.
+    [Fact]
+    public void Truncated_or_random_files_are_never_accepted()
+    {
+        foreach (var image in new[] { Images.Jpeg(), Images.Png(), Images.Webp(), Images.Heic() })
+        {
+            Assert.NotNull(ImageFormat.TypeOf(image));
+            for (var n = 0; n < image.Length; n++) Assert.Null(ImageFormat.TypeOf(image.AsSpan(0, n)));
+        }
+        var rnd = new Random(7);
+        for (var i = 0; i < 20000; i++) // bozuk kutu boyları sonsuz döngüye ya da taşmaya yol açmasın
+        {
+            var image = (i % 4) switch { 0 => Images.Jpeg(), 1 => Images.Png(), 2 => Images.Webp(), _ => Images.Heic() };
+            for (var k = 0; k < 4; k++) image[rnd.Next(image.Length)] = (byte)rnd.Next(256);
+            ImageFormat.TypeOf(image);
+        }
+    }
+
+    // Birkaç yüz baytlık dosyanın içinde dev resim: açan telefonu kilitlerdi.
+    [Fact]
+    public void Decompression_bombs_and_empty_sizes_are_refused()
+    {
+        Assert.Null(ImageFormat.TypeOf(Images.Jpeg(width: 60000, height: 60000)));
+        Assert.Null(ImageFormat.TypeOf(Images.Png(uint.MaxValue, uint.MaxValue)));
+        Assert.Null(ImageFormat.TypeOf(Images.Webp(16000, 16000)));
+        Assert.Null(ImageFormat.TypeOf(Images.Heic(width: 100000, height: 100000)));
+        Assert.Null(ImageFormat.TypeOf(Images.Jpeg(width: 0)));
+        Assert.NotNull(ImageFormat.TypeOf(Images.Jpeg(width: 8160, height: 6120))); // 50 MP telefon fotoğrafı
+    }
+
+    static string Root => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
 
     [Fact]
     public async Task Video_named_as_heic_and_oversized_file_are_refused()
@@ -145,17 +239,17 @@ public class RulesTests(Factory f) : IClassFixture<Factory>
             body.Headers.ContentType = new(type);
             return (await h.A.PutAsync($"/groups/{h.G}/expenses/{e}/receipt", body)).StatusCode;
         }
-        Assert.Equal(HttpStatusCode.BadRequest, await Put(Box("isom", "mp41"), "image/heic"));
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Put([0xFF, 0xD8, 0xFF, .. new byte[5 * 1024 * 1024]], "image/jpeg"));
+        Assert.Equal(HttpStatusCode.BadRequest, await Put(Images.Heic("isom", ["mp41"]), "image/heic"));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Put(Images.Jpeg(5 * 1024 * 1024 + 1), "image/jpeg"));
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Put([], "image/jpeg"));
-        Assert.Equal(HttpStatusCode.NoContent, await Put(Box("heic", "mif1"), "image/heic"));
+        Assert.Equal(HttpStatusCode.NoContent, await Put(Images.Heic(), "image/heic"));
     }
 
     // İş kuralları HTTP'ye bağlanmasın: servislerin imzasında ASP.NET tipi ve istek kullanıcısı bulunamaz.
     [Fact]
     public void Services_do_not_know_http()
     {
-        Type[] services = [typeof(ExpenseCommands), typeof(ExpenseService), typeof(ReceiptService), typeof(GroupService), typeof(MembershipService), typeof(PeopleService)];
+        Type[] services = [typeof(ExpenseCommands), typeof(ExpenseService), typeof(ReceiptService), typeof(ImageFormat), typeof(GroupService), typeof(MembershipService), typeof(PeopleService)];
         static IEnumerable<Type> Flat(Type t) => t.GetGenericArguments().SelectMany(Flat).Append(t);
         var bad = services.SelectMany(s => s.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             .Where(m => m.GetParameters().Select(p => p.ParameterType).Append(m.ReturnType).SelectMany(Flat)

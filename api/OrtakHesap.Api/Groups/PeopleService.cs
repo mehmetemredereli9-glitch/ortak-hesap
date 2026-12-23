@@ -8,7 +8,7 @@ public static class PeopleService
     internal static async Task<Result> Add(Guid groupId, NameReq r, Guid uid, AppDb db)
     {
         if (BadName(r.Name, "İsim girin", out var name) is { } bad) return bad;
-        await using var tx = await OneAtATime(db, $"kisi-{groupId}");
+        await using var tx = await LockGroup(db, groupId);
         var names = await PeopleNames(db, groupId);
         if (names.Any(n => SameName(n, name))) return Result.Conflict("Bu isim zaten var");
         if (names.Count >= MaxPeople) return TooManyPeople();
@@ -24,7 +24,7 @@ public static class PeopleService
     internal static async Task<Result> Rename(Guid groupId, Guid id, NameReq r, Guid uid, AppDb db)
     {
         if (BadName(r.Name, "İsim girin", out var name) is { } bad) return bad;
-        await using var tx = await OneAtATime(db, $"kisi-{groupId}");
+        await using var tx = await LockGroup(db, groupId);
         var person = await db.People.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
         if (person is null) return Result.NotFound();
         if (person.UserId is { } owner && owner != uid && await Owner(db, groupId) != uid) return Result.Forbidden("Bu adı yalnız kişinin kendisi ya da grubu kuran değiştirebilir");
@@ -52,6 +52,7 @@ public static class PeopleService
 
     internal static async Task<Result> Delete(Guid groupId, Guid id, Guid uid, AppDb db)
     {
+        await using var tx = await LockGroup(db, groupId);
         var person = await db.People.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
         if (person is null) return Result.NotFound();
         if (person.UserId is not null && await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId == person.UserId)) return Result.Conflict("Grup üyesi silinemez");
@@ -60,6 +61,7 @@ public static class PeopleService
         db.People.Remove(person);
         Log(db, groupId, uid, "person_deleted", person.Name);
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return Result.Done;
     }
 
@@ -97,7 +99,7 @@ public static class PeopleService
     // sahibi seçebilir. Kendisi ya da grubu kuran yapabilir. Hâlâ üyeyse kendi adıyla yeni bir kişi açılır.
     internal static async Task<Result> Unlink(Guid groupId, Guid id, Guid uid, AppDb db)
     {
-        await using var tx = await OneAtATime(db, $"kisi-{groupId}");
+        await using var tx = await LockGroup(db, groupId);
         var person = await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
         if (person?.UserId is not { } target) return Result.NotFound();
         if (target != uid && await Owner(db, groupId) != uid) return Result.Forbidden("Bunu yalnız kişinin kendisi ya da grubu kuran yapabilir");
@@ -120,7 +122,7 @@ public static class PeopleService
     // kişisi silinir. Diğer üyelerin payı ve toplamlar değişmez.
     internal static async Task<Result> ClaimAsMine(Guid groupId, Guid id, Guid uid, AppDb db)
     {
-        await using var tx = await db.Database.BeginTransactionAsync();
+        await using var tx = await LockGroup(db, groupId);
         var mine = await db.People.Where(p => p.GroupId == groupId && p.UserId == uid).Select(p => p.Id).ToListAsync();
         if (await Claim(db, groupId, id, uid) is { } bad) return bad;
         foreach (var old in mine) await Merge(db, groupId, old, id, uid);

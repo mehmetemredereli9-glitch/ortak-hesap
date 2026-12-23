@@ -43,7 +43,7 @@ public static class MembershipService
         if (invite is null) return Result.NotFound("Davet kodu bulunamadı veya süresi doldu");
         var user = await db.Users.FindAsync(uid);
         if (user is null) return Result.Unauthorized;
-        await using var tx = await OneAtATime(db, $"kisi-{invite.GroupId}");
+        await using var tx = await LockGroup(db, invite.GroupId);
         var known = await db.People.AnyAsync(p => p.GroupId == invite.GroupId && p.UserId == user.Id);
         if (!known && r.PersonId is { } pid)
         {
@@ -111,7 +111,7 @@ public static class MembershipService
     // Son üye ayrılınca grup silinir: ona bir daha kimse erişemezdi. deleteGroup, uygulamanın bunu sorduğunu bildirir.
     internal static async Task<Result> Leave(Guid groupId, bool? deleteGroup, Guid uid, AppDb db)
     {
-        await using var tx = await OneAtATime(db, $"kisi-{groupId}"); // son iki üye aynı anda ayrılırsa grup sahipsiz kalmasın
+        await using var tx = await LockGroup(db, groupId); // son iki üye aynı anda ayrılırsa grup sahipsiz kalmasın
         var last = !await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId != uid);
         if (last && deleteGroup != true)
             return Result.Conflict("Grupta senden başka üye kalmadı; ayrılırsan grup bütün kayıtlarıyla silinir. Uygulamayı yenileyip yeniden dene.");

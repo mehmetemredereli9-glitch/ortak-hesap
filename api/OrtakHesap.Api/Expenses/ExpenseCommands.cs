@@ -7,14 +7,8 @@ public static class ExpenseCommands
 {
     internal static async Task<Result> Add(Guid groupId, ExpenseReq r, Guid uid, AppDb db, Push push)
     {
+        await using var tx = await LockGroup(db, groupId);
         if (await Invalid(groupId, r, db) is { } bad) return bad;
-        if (r.Kind != "settlement")
-        {
-            var added = await AddExpense(groupId, r, uid, db);
-            if (added.Succeeded) push.Notify(groupId, uid); // reddedilen kayıt için bildirim gitmez
-            return added;
-        }
-        await using var tx = await OneAtATime(db, $"odeme-{groupId}");
         var result = await AddExpense(groupId, r, uid, db);
         await tx.CommitAsync();
         if (result.Succeeded) push.Notify(groupId, uid); // reddedilen kayıt için bildirim gitmez
@@ -24,6 +18,7 @@ public static class ExpenseCommands
     // Düzenleme: fiş ve itiraz korunur, tarih yalnız gönderilirse değişir; tür değişmez (harcama ödemeye dönüşmez). Eski hâl geçmişte kalır.
     internal static async Task<Result> Edit(Guid groupId, Guid id, ExpenseReq r, Guid uid, AppDb db)
     {
+        await using var tx = await LockGroup(db, groupId);
         var e = await db.Expenses.Include(x => x.Participants).FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
         if (e is null) return Result.NotFound();
         if (r.Kind != e.Kind) return Result.Invalid("Kaydın türü değiştirilemez");
@@ -53,6 +48,7 @@ public static class ExpenseCommands
         // Eski ad ve tutar; ayrıntıda yalnız değişen alanlar.
         Log(db, groupId, uid, "expense_edited", oldTitle, oldAmount, Lines(changes));
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return Result.Done;
     }
 
