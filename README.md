@@ -14,9 +14,9 @@ Kısa tanıtım videosu (internetsiz kayıt dahil): [docs/tanitim.webm](docs/tan
 |---|---|---|---|
 | <img src="docs/ekran-ana.png" width="240" alt="Grup özeti, bütçe ve hesaplaşma"> | <img src="docs/ekran-istatistik.png" width="240" alt="Aylık istatistik ve önceki ayla karşılaştırma"> | <img src="docs/ekran-karanlik.png" width="240" alt="Ana ekranın karanlık teması"> | <img src="docs/ekran-ingilizce.png" width="240" alt="Uygulamanın İngilizce hâli"> |
 
-**Gerçek telefonda:** Redmi Note 13 Pro, internetsiz kayıt ve istatistik (önceki tasarım).
+**Gerçek telefonda:** Redmi Note 13 Pro, Chrome'da canlı site (23 Aralık 2026): ana ekran, internetsiz kayıt, karanlık temada istatistik ve harcamalar.
 
-<img src="docs/telefon-denemesi.png" width="480" alt="Redmi Note 13 Pro'da internetsiz kayıt uyarısı ve aylık istatistik">
+<img src="docs/telefon-denemesi.png" width="720" alt="Redmi Note 13 Pro'da ana ekran, internetsiz kayıt uyarısı, istatistik ve harcama geçmişi">
 
 **Belgeler:** [mimari](#mimari) · [veritabanı diyagramı](docs/mimari.md#veritabanı) · [API](docs/api.md) · [güvenlik denetimi](docs/guvenlik.md) · [performans ölçümü](docs/performans.md) · [test raporu](docs/test-raporu.md) · [bilinen sınırlamalar](docs/sinirlamalar.md) · [işletim ve geri dönüş](docs/isletim.md) · [teknik kararlar](docs/adr/README.md) · [mülakat soruları](docs/mulakat.md) · [yol haritası durumu](docs/yol-haritasi.md) · [abonelik](#abonelik-ve-servisler) · [lisans](#lisans)
 
