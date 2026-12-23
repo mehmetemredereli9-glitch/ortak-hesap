@@ -15,4 +15,4 @@ public record AmountReq(long? AmountCents);
 public record PushReq(string? Endpoint);
 public record ClientErrorReq(string? Message, string? Stack, string? Page);
 public record NoteReq(string? Note);
-public record ExpenseReq(string? Title, long AmountCents, Guid PayerId, Guid[]? ParticipantIds, string? Kind, string? Method, string? Category, Guid? Id = null, DateTime? Date = null, long[]? Shares = null, int? Version = null);
+public record ExpenseReq(string? Title, long AmountCents, Guid PayerId, Guid[]? ParticipantIds, string? Kind, string? Method, string? Category, Guid? Id = null, DateTime? Date = null, long[]? Shares = null, int? Version = null, bool? Confirmed = null);

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { addExpense, myUserId, session } from '../src/api';
+import { addExpense, ApiError, myUserId, session } from '../src/api';
 import { useData } from '../src/useData';
 import { formatCents, parseAmount, type PaymentMethod } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
-import { Button, Chip, Loading, METHOD_LABEL, notify, s } from '../src/ui';
+import { Button, Chip, confirm, Loading, METHOD_LABEL, notify, s } from '../src/ui';
 import { t } from '../src/i18n';
 
 // Ödeme kaydet: hesaplaşma satırından (kim, kime, borç dolu gelir) ya da boş açılır. Tutar değişebilir: borcun bir kısmı ödenmiş olabilir.
@@ -25,18 +25,20 @@ export default function Pay() {
   const value = parseAmount(amount);
   const rest = debt && value && payerId === from && receiver === to ? debt - value : 0;
 
-  const save = async () => {
+  // confirmed: aynı görünen ödeme varken kullanıcı bunun ayrı olduğunu söyledi.
+  const save = async (confirmed = false) => {
     if (!payerId || !receiver) return notify(t('Kimin kime ödediğini seçin'));
     if (payerId === receiver) return notify(t('Ödeyen ve alan aynı kişi olamaz'));
     if (value === null) return notify(t('Geçerli bir tutar girin'), t('Örnek: 300 veya 1.250,75'));
     setSaving(true);
     try {
-      const warning = await addExpense({ title: 'Ödeme', amountCents: value, payerId, participantIds: [receiver], kind: 'settlement', method, category: 'other' }, null);
+      const warning = await addExpense({ title: 'Ödeme', amountCents: value, payerId, participantIds: [receiver], kind: 'settlement', method, category: 'other', confirmed }, null);
       if (warning) notify(t('Uyarı'), warning);
       if (router.canGoBack()) router.back();
       else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
     } catch (e) {
       setSaving(false);
+      if ((e as ApiError).status === 409 && !confirmed) return confirm(t('Aynı ödeme mi?'), `${(e as Error).message}\n${t('Bu ayrı bir ödemeyse yine de kaydedilsin mi?')}`, t('Yine de kaydet'), () => save(true));
       notify(t('Kaydedilemedi'), (e as Error).message);
     }
   };
@@ -62,7 +64,7 @@ export default function Pay() {
           {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => <Chip key={m} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />)}
         </View>
       </View>
-      <Button title={saving ? t('Kaydediliyor…') : t('Ödemeyi kaydet')} onPress={save} disabled={saving} />
+      <Button title={saving ? t('Kaydediliyor…') : t('Ödemeyi kaydet')} onPress={() => save()} disabled={saving} />
     </Screen>
   );
 }

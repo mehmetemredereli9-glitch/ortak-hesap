@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 1 | Program.cs modüler | 🟢 | 1269 satırdan yaklaşık 100'e indi |
 | 2 | Uç noktaları ayır | 🟢 | Konu başına bir dosya |
-| 3 | Servis katmanı | 🟢 | `PeopleService`, `MembershipService`, `ExpenseCommands` |
+| 3 | Servis katmanı | 🟡 | `PeopleService`, `MembershipService`, `ExpenseCommands` iş kurallarını uç noktalardan ayırır, ama HTTP cevabı (`IResult`) döner; HTTP'den bağımsız değil ([ADR 0005](adr/0005-dogrulama-ve-katmanlar.md)) |
 | 4 | DTO standardı | 🟢 | `Contracts.cs` |
 | 5 | Merkezi hata yakalama | 🟢 | `Observability.cs` |
 | 6 | Doğrulama yapısı | 🟢 | Kütüphanesiz, ortak işlevlerle ([0005](adr/0005-dogrulama-ve-katmanlar.md)) |
@@ -33,7 +33,7 @@
 | 27 | Yedeği doğrula | 🟢 | Gerçek yedek alındı, 13 dosyanın özeti eşit |
 | 28 | Geri yükleme | 🟢 | CI her gönderimde dener |
 | 29 | Büyük veri | 🟢 | 100 kişi, 10.000 harcama |
-| 30-36 | İnternetsiz çalışma ve kuyruk | 🟢 | Tarayıcı testleri |
+| 30-36 | İnternetsiz çalışma ve kuyruk | 🟢 | Tarayıcı testleri. 23 Aralık incelemesi testlerin kaçırdığı üç hata buldu (silme, gönderim sırası, eski düzenleme); düzeltildi, her birinin testi var |
 | 37 | Eşitleme durumu | 🟢 | "Gönderiliyor", "Gönderilemeyenler" |
 | 38 | Tasarım sistemi | 🟢 | `src/ui.tsx` |
 | 39 | Yükleniyor durumu | 🟢 | Ortak `Loading` |
@@ -49,7 +49,7 @@
 | 49 | Entegrasyon kapsamı | 🟢 | Satır %94, dal %80; CI sınırı %90 ve %70 |
 | 50 | Gerçek cihazda E2E | 🟡 | Android 14 emülatöründe APK ile denendi: güncelleme, demo, PDF, internetsiz kayıt, dil. Gerçek telefonda denenmedi |
 | 51 | Otomatik güvenlik testi | 🟢 | `SecurityTests` |
-| 52 | Yük testi | 🟢 | 20 eşzamanlı istemci |
+| 52 | Yük testi | 🟡 | 20 eşzamanlı istemciyle okuma ve yazma, PostgreSQL'de. Test sunucusu aynı süreçtedir; canlı siteye yük bindirilmedi |
 | 53 | CI tamamı yeşil | 🟢 | `5780141` gönderiminde üç iş de yeşil (23 Aralık 2026) |
 | 54 | Raporları Actions'ta yayımla | 🟢 | Özet ve rapor dosyası yükleyen adımlar `5780141` koşusunda hatasız bitti |
 | 55 | Regresyon testleri | 🟢 | |
@@ -79,4 +79,4 @@
 | 82 | Çoklu dil | 🟢 | Türkçe ve İngilizce; gizlilik metni Türkçe |
 | 83 | Kişi limiti | 🟢 | |
 
-23 Aralık 2026'da kod incelemesi yapıldı: 9 bulgu, hepsi düzeltildi. Dışarıdan bir güvenlik uzmanı incelemedi.
+23 Aralık 2026'da iki kod incelemesi yapıldı: ilkinde 9 bulgu, ikincisinde silme, kuyruk, pay toplamı ve çift ödeme hataları çıktı; düzeltildi. Dışarıdan bir güvenlik uzmanı incelemedi.

@@ -1046,8 +1046,8 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         var g = await NewGroup(a);
         var me = (await Group(a, g)).GetProperty("people")[0].GetProperty("id").GetString()!;
         var bora = (await Json(await a.PostAsJsonAsync($"/groups/{g}/people", new { name = "Bora" }))).GetProperty("id").GetString()!;
-        Task<HttpResponseMessage> Pay(string from, string to, long cents, DateTime? date = null) => a.PostAsJsonAsync($"/groups/{g}/expenses",
-            new { id = Guid.NewGuid(), title = "Ödeme", amountCents = cents, payerId = from, participantIds = new[] { to }, kind = "settlement", method = "transfer", category = "other", date });
+        Task<HttpResponseMessage> Pay(string from, string to, long cents, DateTime? date = null, bool? confirmed = null) => a.PostAsJsonAsync($"/groups/{g}/expenses",
+            new { id = Guid.NewGuid(), title = "Ödeme", amountCents = cents, payerId = from, participantIds = new[] { to }, kind = "settlement", method = "transfer", category = "other", date, confirmed });
 
         var codes = (await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Pay(bora, me, 5000)))).Select(r => r.StatusCode).ToList();
         Assert.Single(codes, HttpStatusCode.OK);
@@ -1065,6 +1065,13 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         Assert.Equal(HttpStatusCode.OK, (await Pay(me, bora, 5000)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Pay(bora, me, 5000, DateTime.UtcNow.AddHours(-1))).StatusCode);
         Assert.Equal(5, (await Group(a, g)).GetProperty("expenses").GetArrayLength());
+
+        // İki taraf internetsizken saatler arayla girdi: onay sorabilen uygulama uyarılır, kullanıcı onaylarsa kaydolur.
+        var hoursAgo = DateTime.UtcNow.AddHours(-5);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pay(bora, me, 5000, hoursAgo, confirmed: false)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Pay(bora, me, 5000, hoursAgo, confirmed: true)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Pay(bora, me, 5000, DateTime.UtcNow.AddDays(-30), confirmed: false)).StatusCode); // geçen ayın kirası
+        Assert.Equal(7, (await Group(a, g)).GetProperty("expenses").GetArrayLength());
     }
 
     [Fact]
@@ -1221,6 +1228,41 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.Conflict], both.Select(r => r.StatusCode).Order());
         Assert.Equal(2, (await Now()).Item3);
         Assert.Equal(HttpStatusCode.NoContent, (await Put("Eski uygulama", 300, null)).StatusCode); // sürüm göndermeyen APK
+    }
+
+    [Fact]
+    public async Task Stale_delete_does_not_remove_a_newer_edit()
+    {
+        var a = await User("Ayşe");
+        var g = await NewGroup(a);
+        var me = FirstPerson(await Group(a, g));
+        async Task<string> New() => $"/groups/{g}/expenses/{(await Json(await AddExpense(a, g, me, [me]))).GetProperty("id").GetString()}";
+        var edited = new { title = "Market", amountCents = 15000, payerId = me, participantIds = new[] { me }, kind = "expense", method = "card", category = "market", version = 0 };
+
+        var url = await New();
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync(url, edited)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await a.DeleteAsync($"{url}?version=0")).StatusCode); // düzeltmeyi görmeden silinemez
+        Assert.Equal(15000, (await Group(a, g)).GetProperty("expenses")[0].GetProperty("amountCents").GetInt64());
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"{url}?version=1")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync(await New())).StatusCode); // sürüm göndermeyen APK
+
+        // Aynı anda düzenleme ve silme: ikisi birden geçemez.
+        var race = await New();
+        var both = await Task.WhenAll(a.PutAsJsonAsync(race, edited), a.DeleteAsync($"{race}?version=0"));
+        Assert.Single(both, r => r.IsSuccessStatusCode);
+        Assert.DoesNotContain(both, r => (int)r.StatusCode >= 500);
+    }
+
+    [Fact]
+    public async Task Huge_shares_are_rejected_not_crashed()
+    {
+        var a = await User("Ayşe");
+        var g = await NewGroup(a);
+        var me = FirstPerson(await Group(a, g));
+        var other = (await Json(await a.PostAsJsonAsync($"/groups/{g}/people", new { name = "Bora" }))).GetProperty("id").GetString()!;
+        var r = await a.PostAsJsonAsync($"/groups/{g}/expenses", new { title = "Dev", amountCents = 100, payerId = me, participantIds = new[] { me, other }, kind = "expense", method = "card", category = "market", shares = new[] { long.MaxValue, long.MaxValue } });
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
     }
 
     [Fact]

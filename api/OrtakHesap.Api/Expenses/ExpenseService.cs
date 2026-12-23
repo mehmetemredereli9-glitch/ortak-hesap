@@ -11,6 +11,7 @@ public static class ExpenseService
 
     internal const long MaxAmountCents = 100_000_000_000; // 1 milyar ₺; JS'in güvenli tam sayı sınırının çok altında
 
+    internal const string changedBeforeDelete = "Bu kayıt sen silerken değişti. Güncel hâline bakıp yeniden deneyin.";
     internal const string changedMeanwhile = "Bu kayıt sen düzenlerken değişti. Geri dönüp güncel hâlini açın, sonra yeniden deneyin.";
 
     // Geçmişte görünecek ayrıntı: sonradan silinse ya da değişse de kimin ödediği ve kimin ne kadar payı olduğu okunur.
@@ -46,13 +47,15 @@ public static class ExpenseService
         if (r.Kind == "settlement" && (ids.Length != 1 || ids[0] == r.PayerId)) return Error("Ödeme tek bir başka kişiye yapılır");
         var groupPeople = await db.People.Where(p => p.GroupId == groupId).Select(p => p.Id).ToListAsync();
         if (!groupPeople.Contains(r.PayerId) || ids.Any(id => !groupPeople.Contains(id))) return Error("Ödeyen ve katılımcılar bu grubun kişileri olmalı");
-        if (r.Shares is { } sh && (r.Kind != "expense" || sh.Length != ids.Length || sh.Any(x => x < 0) || sh.Sum() != r.AmountCents))
+        if (r.Shares is { } sh && (r.Kind != "expense" || sh.Length != ids.Length || sh.Any(x => x is < 0 or > MaxAmountCents) || sh.Sum() != r.AmountCents))
             return Error("Kişi başı tutarların toplamı harcama tutarına eşit olmalı");
         return null;
     }
 
     // Ödeyen ve alan aynı anda "Ödendi"ye basarsa ödeme iki kez kaydedilip bakiye ters dönmesin: kontrol ve kayıt sırayla yapılır.
-    internal static readonly TimeSpan sameSettlement = TimeSpan.FromMinutes(10);
+    // İkisi de internetsizse arada saatler olabilir: onay sorabilen uygulama (Confirmed: false) son 7 güne bakar,
+    // kullanıcı "ayrı ödeme" derse Confirmed: true gelir. Alanı göndermeyen eski uygulama onay soramaz, onda 10 dakika.
+    internal static readonly TimeSpan sameSettlement = TimeSpan.FromMinutes(10), maybeSameSettlement = TimeSpan.FromDays(7);
 
     internal static bool ValidDate(DateTime utc) => utc <= DateTime.UtcNow.AddMinutes(5) && utc >= DateTime.UtcNow.AddDays(-366);
 
@@ -76,12 +79,13 @@ public static class ExpenseService
             Kind = r.Kind!, Method = r.Method!, Category = r.Category!, // yukarıda listelerle doğrulandı
             Participants = ids.Select((id, pos) => new ExpenseParticipant { PersonId = id, Pos = pos, ShareCents = r.Shares?[pos] }).ToList(),
         };
-        if (e.Kind == "settlement")
+        if (e.Kind == "settlement" && r.Confirmed != true)
         {
-            var (from, to, receiver) = (e.Date - sameSettlement, e.Date + sameSettlement, ids[0]);
+            var window = r.Confirmed is null ? sameSettlement : maybeSameSettlement;
+            var (from, to, receiver) = (e.Date - window, e.Date + window, ids[0]);
             if (await db.Expenses.AnyAsync(x => x.GroupId == groupId && x.Kind == "settlement" && x.PayerId == e.PayerId && x.AmountCents == e.AmountCents
                 && x.Date > from && x.Date < to && x.Participants.Any(p => p.PersonId == receiver)))
-                return Error("Bu ödeme az önce zaten kaydedildi. Aynı tutarda ikinci bir ödemeyse 10 dakika sonra ekleyin.", 409);
+                return Error(r.Confirmed == false ? "Bu ödeme zaten kaydedilmiş olabilir: aynı kişiler arasında, bir hafta içinde, aynı tutarda bir ödeme var." : "Bu ödeme az önce zaten kaydedildi. Aynı tutarda ikinci bir ödemeyse 10 dakika sonra ekleyin.", 409);
         }
         db.Expenses.Add(e);
         Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_added" : "expense_added", e.Title, e.AmountCents, await Detail(e, db));

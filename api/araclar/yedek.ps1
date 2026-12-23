@@ -1,4 +1,4 @@
-# Yayindaki veritabanini %USERPROFILE%\OrtakHesap-yedek klasorune yedekler (README, Yedek).
+# Yayindaki veritabanini %USERPROFILE%\OrtakHesap-yedek klasorune yedekler (docs/yayin.md, Yedek).
 # Adres Neon CLI'dan alinir (once bir kez: npx neon@9.22.2 auth); hicbir yere yazilmaz.
 # Ikinci kopya Neon'un kendisinde: gunluk "yedek-YYYYAAGG" dali, en yeni 3'u durur (bilgisayar bozulursa).
 # Ucuncu kopya OneDrive'daki OrtakHesap-yedek klasorunde: ayni sifreli dosyalar, en yeni 30'u durur. Anahtar oraya gitmez.

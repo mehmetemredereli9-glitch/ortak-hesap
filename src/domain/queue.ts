@@ -13,7 +13,11 @@ type Item = { op?: 'add' | 'edit' | 'delete'; body: { id: string; date?: string 
 const sameEdit = (id: string) => (q: Item) => q.body.id === id && q.op === 'edit';
 
 // Aynı kayda önceki bekleyen düzenleme varsa yerini alır.
-export const queueEdit = <T extends Item>(queue: T[], edit: T): T[] => [...queue.filter((q) => !sameEdit(edit.body.id)(q)), edit];
+// Boş tarih "değişmedi" demek: önceki düzenlemenin değiştirdiği tarih kaybolmaz.
+export const queueEdit = <T extends Item>(queue: T[], edit: T): T[] => {
+  const before = queue.find(sameEdit(edit.body.id));
+  return [...queue.filter((q) => q !== before), before && !edit.body.date ? { ...edit, body: { ...edit.body, date: before.body.date } } : edit];
+};
 
 // Kaydın bekleyen her işi silmeyle yer değiştirir; sunucuya hiç gitmemişse silme 404 alır, o da "silinmiş" sayılır.
 export const queueDelete = <T extends Item>(queue: T[], del: T): T[] => [...queue.filter((q) => q.body.id !== del.body.id), del];

@@ -101,4 +101,44 @@ public class PerformanceTests(Factory f, ITestOutputHelper output) : IClassFixtu
             if (Environment.GetEnvironmentVariable("PERF_REPORT") is { Length: > 0 } file) File.AppendAllText(file, line + "\n");
         }
     }
+
+    // Yazma yükü: 20 istemci aynı gruba aynı anda yazar. Hiçbiri kaybolmamalı, çift yazılmamalı, 500 dönmemeli.
+    [Fact]
+    public async Task Concurrent_writes_are_all_saved_once()
+    {
+        if (Environment.GetEnvironmentVariable("TEST_POSTGRES") is not { Length: > 0 }) return;
+        var http = f.CreateClient();
+        var auth = await (await http.PostAsJsonAsync("/auth/register", new { email = $"{Guid.NewGuid():N}@test.com", password = "gizli-sifre-1", name = "Yük" })).Content.ReadFromJsonAsync<JsonElement>();
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.GetProperty("token").GetString());
+        var url = $"/groups/{(await (await http.PostAsJsonAsync("/groups", new { name = "Yazma" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid()}";
+        var me = (await http.GetFromJsonAsync<JsonElement>(url)).GetProperty("people")[0].GetProperty("id").GetGuid();
+        object Req(Guid? id, long cents, int? version = null) => new { id, title = "Yük", amountCents = cents, payerId = me, participantIds = new[] { me }, kind = "expense", method = "card", category = "market", version };
+
+        var clock = Stopwatch.StartNew();
+        var times = (await Task.WhenAll(Enumerable.Range(0, 20).Select(async _ =>
+        {
+            var list = new List<double>();
+            for (var i = 0; i < 10; i++)
+            {
+                var (id, t) = (Guid.NewGuid(), Stopwatch.StartNew());
+                (await http.PostAsJsonAsync($"{url}/expenses", Req(id, 100))).EnsureSuccessStatusCode();
+                list.Add(t.Elapsed.TotalMilliseconds);
+                if (i == 0) (await http.PostAsJsonAsync($"{url}/expenses", Req(id, 100))).EnsureSuccessStatusCode(); // cevabı kaybolan isteğin tekrarı
+            }
+            return list;
+        }))).SelectMany(x => x).Order().ToList();
+        var line = $"Eşzamanlı 20 yazma: {220 / clock.Elapsed.TotalSeconds:0} istek/sn, p95 {times[190]:0} ms";
+        output.WriteLine(line);
+        if (Environment.GetEnvironmentVariable("PERF_REPORT") is { Length: > 0 } file) File.AppendAllText(file, line + "\n");
+        Assert.True(times[190] < 3000, line);
+
+        var saved = (await http.GetFromJsonAsync<JsonElement>(url)).GetProperty("expenses");
+        Assert.Equal((200, 20_000L), (saved.GetArrayLength(), saved.EnumerateArray().Sum(e => e.GetProperty("amountCents").GetInt64())));
+
+        // 20 kişi aynı kaydı aynı anda düzenler: biri kazanır, diğerleri 409 alır.
+        var one = $"{url}/expenses/{saved[0].GetProperty("id").GetGuid()}";
+        var edits = await Task.WhenAll(Enumerable.Range(1, 20).Select(n => http.PutAsJsonAsync(one, Req(null, 1000 + n, 0))));
+        Assert.Single(edits, r => r.IsSuccessStatusCode);
+        Assert.Equal(19, edits.Count(r => (int)r.StatusCode == 409));
+    }
 }

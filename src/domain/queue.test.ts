@@ -39,3 +39,10 @@ test('reddedilen düzenleme bekleyen eklemeleri etkilemez', () => {
   const edit: Q = { op: 'edit', body: { id: 'a', amount: 2 } };
   assert.deepEqual(queueReject<Q>([{ op: 'add', body: { id: 'b', amount: 1 } }, edit], edit, 'değişti'), [{ op: 'add', body: { id: 'b', amount: 1 } }, { ...edit, error: 'değişti' }]);
 });
+
+test('ikinci düzenleme tarihi değiştirmediyse ilk düzenlemenin tarihi korunur', () => {
+  type Q = { op: 'edit'; body: { id: string; date?: string; amount: number } };
+  const first: Q = { op: 'edit', body: { id: 'a', date: 'd2', amount: 1 } };
+  assert.deepEqual(queueEdit([first], { op: 'edit', body: { id: 'a', date: '', amount: 2 } }), [{ op: 'edit', body: { id: 'a', date: 'd2', amount: 2 } }]);
+  assert.equal(queueEdit([first], { op: 'edit', body: { id: 'a', date: 'd3', amount: 2 } })[0].body.date, 'd3');
+});

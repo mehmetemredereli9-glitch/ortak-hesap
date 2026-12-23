@@ -1,0 +1,23 @@
+# Özellikler
+
+- Kişi ekleme (grupta en çok 50); harcamada geçen kişi silinemez. Kişinin gruptaki adı kişi ekranından düzeltilir; aynı adla katılan "Mehmet (2)" olur.
+- Harcama: açıklama, tutar, ödeyen, ödeme yöntemi (Kart / Nakit / Havale), kimler arasında eşit bölüneceği, fiş fotoğrafı (kamera veya galeri).
+- **Grup özeti:** her kişi için ödedi / payı / bakiye.
+- **Kişi detayı:** bakiyenin harcama harcama dökümü.
+- **Harcama detayı:** kim ne kadar pay aldı, dahil olmayanlar, fiş.
+- **Hesaplaşma:** az sayıda transferle kim kime ne ödeyecek; "Ödendi" ile kapatılır.
+- **Hesap ve gruplar:** e-posta + şifreyle giriş, birden çok grup, davet koduyla katılma. Veriler kendi API'mizde (`api/`) durur.
+- **Değişiklik geçmişi:** grupta kim neyi ne zaman ekledi veya sildi (grup, üye, kişi, harcama, ödeme, davet kodu). Silinen kaydın adı ve tutarı geçmişte kalır. Ana ekrandan "Değişiklik geçmişi".
+- **İnternetsiz çalışma:** son alınan grup verisi cihazda saklanır, internet yokken uygulama onunla açılır ve "📴 İnternet yok" der. İnternetsiz eklenen harcama ve ödeme cihazda kuyruğa girer, listede "⏳ gönderilmedi" görünür; bağlantı gelince sırayla gönderilir. Kimlik ve saat cihazda üretilir, sunucu aynı kaydı iki kez açmaz. İnternetsiz düzenleme ve silme de kuyruğa girer: liste hemen güncel hâli gösterir, bağlantı gelince sırayla gönderilir. Silinmiş bir kaydın silmesi sorun sayılmaz. İtiraz bağlantı ister. Çıkışta grup verisi cihazdan silinir; kuyruk kullanıcıya bağlıdır, aynı cihazda başka biri girerse öncekinin kayıtları onun adına gönderilmez.
+- **Grup ayarları:** ana ekranın altında grup adını değiştirme, dışa aktarma (Excel'de açılan CSV; web'de dosya iner, telefonda paylaşılır) ve gruptan ayrılma. Ayrılan kişinin harcamaları defterde kalır; davet koduyla dönerse eski kişisine bağlanır. Son üye ayrılırken uyarılır ve grup kalıcı olarak silinir.
+- **Şifremi unuttum:** giriş ekranından e-posta yazılır, 30 dakika geçerli sıfırlama bağlantısı gider (`/reset?token=…`). Bağlantı tek kullanımlıktır, yeni şifre konunca açık oturumlar kapanır. E-postanın kayıtlı olup olmadığı yanıttan anlaşılmaz. Geliştirmede e-posta gönderilmez, bağlantı API çıktısına yazılır.
+- **Hesap güvenliği:** gruplar ekranında "Şifreyi değiştir" (mevcut şifre ister, diğer cihazlardaki oturumları kapatır) ve "Hesabı sil" (şifre ve onay ister; e-posta ve istenirse gruplardaki ad silinir, harcamalar diğer üyeler için kalır; başka üyesi olmayan grup bütünüyle silinir). "Açık cihazlar" listesinden istenen cihazın oturumu uzaktan kapatılır.
+- **Ortak cihaz:** web'de girişte "Bu ortak bir cihaz" seçilirse grup verisi yalnız sekmede durur, oturum tarayıcı kapanınca (en geç 12 saatte) biter. Normal cihazda da 7 gün kullanılmazsa yerel grup verisi silinir.
+- **Arama ve paylaşma:** ana ekranda harcama ya da kişi adıyla arama; hesaplaşma listesi "Paylaş" ile WhatsApp'a ya da telefonun paylaşım penceresine gider.
+- **Tutarla bölme:** harcama eklerken "Eşit" ya da "Tutarla" seçilir; tutarla bölmede her kişinin payı girilir, toplam tutmadan kaydedilmez.
+- **Düzenleme:** harcama detayında "✏️ Düzenle" ile ad, tutar, ödeyen, yöntem, kategori ve kişiler değiştirilir; tarih ve fiş korunur, eski ad ve tutar geçmişe yazılır.
+- **Bütçe ve limit:** gruba aylık bütçe, kişiye aylık pay limiti konur; %80'de uyarır, aşılınca kırmızı olur. Harcamayı engellemez.
+- **Aylık rapor:** istatistik ekranı kategorileri önceki dönemle karşılaştırır; "Aylık rapor" yazdırma penceresini açar, oradan PDF kaydedilir.
+- **Bildirim (web):** açılırsa gruba harcama eklenince ya da itiraz edilince tarayıcı bildirimi gelir. İçi boştur; tutar ve ad bildirim sunucularından geçmez.
+- **Dil:** Türkçe ve İngilizce (giriş ve Gruplar ekranında). Gizlilik metni ve bazı sunucu mesajları yalnız Türkçedir.
+- **İtiraz:** bir üye harcama detayından "İtiraz et" ile nedenini yazar; harcamada ve listede "⚠️ itiraz var" görünür. Herhangi bir üye itirazı kaldırabilir; iki işlem de geçmişe yazılır.

@@ -1,5 +1,5 @@
 #:package Npgsql@10.0.4
-// Yayındaki veritabanının yedeği ve geri yüklemesi (README, Yedek). Bağlantı adresi DB_URL ortam değişkeninden okunur.
+// Yayındaki veritabanının yedeği ve geri yüklemesi (docs/yayin.md, Yedek). Bağlantı adresi DB_URL ortam değişkeninden okunur.
 // Yedekler AES-256-GCM ile şifrelidir; anahtar YEDEK_ANAHTAR ortam değişkeninden okunur (base64, 32 bayt), dosyada durmaz.
 //   dotnet run yedek.cs -- al <klasör>          → <klasör>/ortakhesap-<zaman>.zip.sifreli yazar, en yeni 30 yedeği tutar
 //   dotnet run yedek.cs -- sifrele <klasör>     → eski sürümden kalan şifresiz .zip yedekleri şifreler, açılıp aynı çıkanın şifresizini siler

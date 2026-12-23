@@ -57,10 +57,11 @@ public static class ExpenseCommands
         return Results.NoContent();
     }
 
-    internal static async Task<IResult> Delete(Guid groupId, Guid id, ClaimsPrincipal u, AppDb db)
+    internal static async Task<IResult> Delete(Guid groupId, Guid id, int? version, ClaimsPrincipal u, AppDb db)
     {
         var e = await db.Expenses.Include(x => x.Participants).FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
         if (e is null) return Results.NotFound();
+        if (version is { } v && v != e.Version) return Error(changedBeforeDelete, 409); // sürüm göndermeyen eski uygulama eskisi gibi siler
         var detail = await Detail(e, db); // silinmeden önce
         db.Expenses.Remove(e);
         Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_deleted" : "expense_deleted", e.Title, e.AmountCents, detail, e.Id);

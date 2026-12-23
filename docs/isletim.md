@@ -32,6 +32,6 @@ Veritabanı geri alınmaz ve gerekmez: şema değişiklikleri yalnız ekler, ön
 
 1. Son 6 saat içindeyse Neon panelinden o ana dönün.
 2. Daha eskiyse Neon'daki `yedek-YYYYAAGG` dalına geçin.
-3. Neon erişilemiyorsa şifreli dosyayı boş bir veritabanına yükleyin (README, "Yedek"). Yedek anahtarı şifre yöneticinizde olmalı.
+3. Neon erişilemiyorsa şifreli dosyayı boş bir veritabanına yükleyin ([yayin.md](yayin.md), "Yedek"). Yedek anahtarı şifre yöneticinizde olmalı.
 
 Geri yükleme her gönderimde CI'da gerçek dosyayla denenir.

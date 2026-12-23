@@ -74,7 +74,7 @@ Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.
 | `GET /groups/{groupId}/expenses` | `?months=2026-12,2026-11` | Ayların kayıtları |
 | `POST /groups/{groupId}/expenses` | aşağıda | Ekler; aynı `id` ikinci kez kayıt açmaz |
 | `PUT /groups/{groupId}/expenses/{id}` | aşağıda, `version` ile | Düzenler; kayıt değiştiyse 409 |
-| `DELETE /groups/{groupId}/expenses/{id}` | | Siler |
+| `DELETE /groups/{groupId}/expenses/{id}` | `?version=3` | Siler; kayıt değiştiyse 409 |
 | `GET /groups/{groupId}/expenses/{id}/receipt` | | Fiş |
 | `PUT /groups/{groupId}/expenses/{id}/receipt` | dosya (en çok 5 MB) | Fiş yükler |
 | `POST /groups/{groupId}/expenses/{id}/dispute` | `note` | İtiraz eder |
@@ -91,4 +91,4 @@ Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.
 }
 ```
 
-`kind`: `expense`, `settlement` (tek alıcılı ödeme). `method`: `card`, `cash`, `transfer`. `category`: `market`, `food`, `bills`, `rent`, `transport`, `fun`, `other`. `shares` verilmezse eşit bölünür.
+`kind`: `expense`, `settlement` (tek alıcılı ödeme). `method`: `card`, `cash`, `transfer`. `category`: `market`, `food`, `bills`, `rent`, `transport`, `fun`, `other`. `shares` verilmezse eşit bölünür. Ödemede `confirmed: false`: aynı kişiler arasında 7 gün içinde aynı tutarda ödeme varsa 409; kullanıcı ayrı ödeme olduğunu onaylarsa `true` ile yeniden gönderilir. Alan yoksa yalnız 10 dakikaya bakılır.

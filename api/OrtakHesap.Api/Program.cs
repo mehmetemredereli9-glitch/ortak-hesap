@@ -9,7 +9,7 @@ var tokens = new Tokens(builder.Configuration, builder.Environment); // anahtar 
 var pg = builder.Configuration.GetConnectionString("Postgres");
 // Yayında konteyner dosyaları silinir; SQLite'a sessizce düşüp veriyi kaybetme.
 if (string.IsNullOrEmpty(pg) && builder.Environment.IsProduction())
-    throw new InvalidOperationException("Yayında ConnectionStrings__Postgres ortam değişkeni gerekli (README, Yayına alma).");
+    throw new InvalidOperationException("Yayında ConnectionStrings__Postgres ortam değişkeni gerekli (docs/yayin.md).");
 if (!string.IsNullOrEmpty(pg))
     builder.Services.AddDbContext<AppDb, PgDb>(o => o.UseNpgsql(Db.NpgsqlConnectionString(pg)));
 else

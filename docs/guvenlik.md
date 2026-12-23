@@ -27,3 +27,20 @@ Gizli anahtarlar yalnız Render ortam değişkenlerinde ve yerelde `user-secrets
 - NuGet taramasında açık yoktur; CI yüksek ve kritik bildirimde kırmızı olur.
 - E-posta doğrulaması yoktur: biri başkasının adresiyle kayıt olabilir, ama o adresin gruplarına erişemez.
 - `/health/metrics` herkese açıktır; yalnız toplam sayı ve süre verir.
+
+## Önlemlerin ayrıntısı
+
+- **Şifre:** ASP.NET `PasswordHasher` (PBKDF2, tuzlu). 8–128 karakter; yaygın şifreler, e-postanın kendisi ve çok az farklı karakterli şifreler reddedilir.
+- **Deneme yanılma:** giriş ve kayıt IP başına dakikada 10, davet koduyla katılma kullanıcı başına dakikada 10 istek. Hatalı şifre hesabı değil, denemeyi yapan bağlantıyı bekletir (`LoginGuard.cs`): aynı hesaba aynı IP'den 5 hatadan sonra 1, 2, 4… en çok 15 dakika. E-postayı bilen biri hesabın sahibini dışarıda bırakamaz. Çok sayıda IP'den toplam 20 hata olursa hesap da bekletilir, ama sahibinin daha önce girdiği bağlantılar etkilenmez; şifre sıfırlamak beklemeyi kaldırır. Her hatalı giriş günlüğe yazılır, IP'nin kendisi değil anahtarlı özeti saklanır. Kayıtlı olmayan e-postada da şifre hash'i hesaplanır, yanıt süresinden hesabın varlığı anlaşılmaz.
+- **JWT:** HS256, imza anahtarı user-secrets'ta veya ortam değişkeninde (`Jwt__Key`, en az 32 bayt). Issuer, audience, süre (7 gün) ve algoritma doğrulanır.
+- **Oturumlar:** her giriş `Sessions` tablosunda bir satırdır, token onun kimliğini (`sid`) taşır ve her istekte kontrol edilir. Çıkış satırı siler: kopyalanmış token işe yaramaz. `GET /me/sessions` açık cihazları listeler, `DELETE /me/sessions/{id}` birini, `DELETE /me/sessions` diğerlerinin hepsini kapatır.
+- **Çift ödeme:** aynı ödemenin iki kez yazılmasını engelleyen kontrol, veritabanı kilidi altında yapılır (`pg_advisory_xact_lock`); birden çok sunucu çalışsa da geçerlidir.
+- **Toplu oturum iptali:** `TokensValidAfter`; şifre değişince ve hesap silinince bu andan önce verilmiş token'lar her istekte reddedilir.
+- **Web oturumu:** token JavaScript'e verilmez; `oh_token` çerezinde (HttpOnly, SameSite=Strict, Path=/api, yayında Secure). XSS token'ı çalamaz, başka site çerezle istek atamaz. Çıkışta sunucu çerezi siler (`POST /auth/logout`).
+- **Yetki:** `/groups/{id}` altındaki her uç nokta üyeliği kontrol eder (403). Kişi ve harcama kimliklerinin o gruba ait olduğu ayrıca kontrol edilir.
+- **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; tür dosyanın ilk baytlarından belirlenir. İstek gövdesi 6 MB ile sınırlı. Toplam fiş alanı grup başına 50 MB, demo grubunda 5 MB, bütün uygulamada 250 MB (`Receipts__GroupBytes`, `Receipts__DemoBytes`, `Receipts__TotalBytes`).
+- **Yazma sınırı:** kullanıcı başına dakikada 60, günde 1000 yazma isteği (`RateLimit__WritesPerMinute`, `RateLimit__WritesPerDay`); okuma sınırsız. Günlük sayı veritabanından okunur, sunucu yeniden başlayınca sıfırlanmaz.
+- **Başlıklar:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. Geliştirme dışında HSTS ve https yönlendirmesi açık.
+- **CORS:** yayında kapalıdır: site ile API aynı adrestedir. Başka bir site gerekirse `Cors:Origins` ile verilir. Geliştirmede açıktır.
+- **Veritabanı:** geliştirmede SQLite, yayında PostgreSQL (şifreli bağlantı zorunlu). Şema EF Core migrations ile açılışta uygulanır.
+- **Ters proxy:** Docker imajında `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`; önünde birden çok proxy olan barındırıcıda gerçek IP'yi taşıyan başlık `RateLimit__IpHeader` ile verilir (Render: `CF-Connecting-IP`). Başlığı dışarıdan gelen istekte silmeyen bir barındırıcıda bu ayarı kullanmayın.

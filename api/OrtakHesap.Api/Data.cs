@@ -149,7 +149,7 @@ public class AppDb(DbContextOptions options) : DbContext(options)
 }
 
 // Yayın veritabanı. Model AppDb ile aynı; migration'lar Migrations/Postgres altında ayrı tutulur
-// (SQLite ve PostgreSQL'in SQL'i farklı). Yeni migration: README, "Veritabanı şeması".
+// (SQLite ve PostgreSQL'in SQL'i farklı). Yeni migration: docs/yayin.md.
 public class PgDb(DbContextOptions<PgDb> options) : AppDb(options);
 
 // dotnet ef için: migration üretmek canlı veritabanı istemez, bağlantı dizesi yalnız sağlayıcıyı seçer.

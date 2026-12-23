@@ -63,6 +63,36 @@ test('oturumu geçersiz kalan kişi boş grup değil giriş ekranını görür',
   await expect(page.getByText('Oturumun kapandı')).toBeVisible();
 });
 
+type Saved = { id: string; title: string; amountCents: number; payerId: string; participantIds: string[]; kind: string; method: string; category: string; version: number };
+// Cihazdaki kopya değil, sunucudaki kayıtlar.
+async function onServer(page: Page, title: string) {
+  const [group] = await (await page.request.get('/api/groups')).json();
+  const { expenses } = await (await page.request.get('/api/groups/' + group.id)).json();
+  return { groupId: group.id as string, list: (expenses as Saved[]).filter((e) => e.title === title) };
+}
+const amounts = async (page: Page, title: string) => (await onServer(page, title)).list.map((e) => e.amountCents);
+
+async function demo(page: Page) {
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
+}
+async function add(page: Page, title: string, amount: string) {
+  await page.getByRole('button', { name: 'Harcama ekle' }).click();
+  await page.getByLabel('Tutar (TL)').fill(amount);
+  await page.getByLabel('Açıklama').fill(title);
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  await expect(page.getByRole('button', { name: new RegExp(title) })).toContainText(amount);
+}
+async function edit(page: Page, title: string, amount: string) {
+  await page.getByRole('button', { name: new RegExp(title) }).click();
+  await page.getByRole('button', { name: 'Düzenle' }).click();
+  await page.getByLabel('Tutar (TL)').last().fill(amount);
+  await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+  await expect(page.getByText(new RegExp(`^${amount},00\\s₺$`)).filter({ visible: true }).first()).toBeVisible();
+}
+
 test('internetsiz eklenip düzenlenen harcama bağlantı gelince son hâliyle kaydedilir', async ({ page, context }) => {
   page.on('dialog', (d) => d.accept());
   await page.goto('/login');
@@ -474,6 +504,81 @@ test.describe('sahte sunucu cevabıyla', () => {
     await page.clock.runFor(46_000);
     await page.clock.runFor(120_000); // ana ekranın yenilemesi de zaman aşımına uğrar, cihazdaki veri gösterilir
     await expect(page.getByRole('button', { name: /E2E donuk/ })).toContainText('gönderilmedi');
+  });
+
+  test('ekleme geçici hata alırsa düzenlemesi de bekler, sonra son hâliyle kaydedilir', async ({ page, context }) => {
+    await demo(page);
+    await context.setOffline(true);
+    await add(page, 'E2E sıra', '100');
+    await edit(page, 'E2E sıra', '150');
+    let tries = 0;
+    await page.route(/\/expenses$/, (r) => { tries++; return r.fulfill({ status: 500, json: { error: 'Geçici hata' } }); });
+    await context.setOffline(false);
+    await page.goto('/');
+    await expect.poll(() => tries).toBeGreaterThan(0);
+    await expect(page.getByRole('button', { name: /E2E sıra/ })).toContainText('150,00');
+    await expect(page.getByText('Gönderilemeyenler')).toHaveCount(0);
+    await page.unroute(/\/expenses$/);
+    await page.goto('/');
+    await expect.poll(() => amounts(page, 'E2E sıra')).toEqual([15000]);
+  });
+
+  test('bağlantıyla kaydedilen düzenleme, aynı kaydın bekleyen eski düzenlemesini kaldırır', async ({ page, context }) => {
+    await demo(page);
+    await add(page, 'E2E eski', '100');
+    await context.setOffline(true);
+    await edit(page, 'E2E eski', '110');
+    // Bekleyen düzenleme sunucuda takılı kalır, yenisi geçer.
+    await page.route(/\/expenses\/[^/]+$/, (r) => (r.request().postDataJSON()?.amountCents === 11000 ? r.fulfill({ status: 500, json: { error: 'Geçici hata' } }) : r.continue()));
+    await context.setOffline(false);
+    await page.goto('/');
+    await edit(page, 'E2E eski', '120');
+    await expect.poll(() => amounts(page, 'E2E eski')).toEqual([12000]);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('ortakhesap.queue'))).toBe('[]');
+  });
+
+  test('iki taraf aynı ödemeyi internetsiz girerse ikincisi sorulur; ayrı ödemeyse onayla kaydedilir', async ({ page, context }) => {
+    await demo(page);
+    await page.getByRole('button', { name: 'Ödendi' }).first().click();
+    await page.getByLabel('Ödenen tutar (TL)').fill('12,34');
+    const { from, to } = Object.fromEntries(new URL(page.url()).searchParams);
+    const { groupId } = await onServer(page, '');
+    await context.setOffline(true);
+    await page.getByRole('button', { name: 'Ödemeyi kaydet' }).click();
+    await expect(page.getByRole('button', { name: /12,34/ })).toContainText('gönderilmedi');
+    // Karşı taraf aynı ödemeyi 3 saat önce girmiş.
+    const twin = { title: 'Ödeme', amountCents: 1234, payerId: from, participantIds: [to], kind: 'settlement', method: 'transfer', category: 'other', date: new Date(Date.now() - 3 * 3600_000).toISOString() };
+    expect((await page.request.post(`/api/groups/${groupId}/expenses`, { data: twin })).status()).toBe(200);
+    const paid = async () => (await amounts(page, 'Ödeme')).filter((c) => c === 1234).length;
+    await context.setOffline(false);
+    await page.goto('/');
+    await expect(page.getByText(/zaten kaydedilmiş olabilir/)).toBeVisible();
+    expect(await paid()).toBe(1);
+    await page.getByRole('button', { name: 'Ayrı ödeme, gönder' }).click();
+    await expect.poll(paid).toBe(2);
+    await expect(page.getByText('Gönderilemeyenler')).toHaveCount(0);
+
+    // Bağlantı varken: önce sorar (testte onaylanır), sonra kaydeder.
+    await page.goto(`/pay?from=${from}&to=${to}&cents=1234`);
+    const asked = page.waitForEvent('dialog');
+    await page.getByRole('button', { name: 'Ödemeyi kaydet' }).click();
+    expect((await asked).message()).toContain('Aynı ödeme mi?');
+    await expect.poll(paid).toBe(3);
+  });
+
+  test('internetsiz silme, o arada başkasının düzelttiği kaydı silmez', async ({ page, context }) => {
+    await demo(page);
+    await add(page, 'E2E silme', '100');
+    const { groupId, list: [e] } = await onServer(page, 'E2E silme');
+    await context.setOffline(true);
+    await page.getByRole('button', { name: /E2E silme/ }).click();
+    await page.getByRole('button', { name: 'Kaydı sil' }).click();
+    await expect(page.getByRole('button', { name: /E2E silme/ })).toHaveCount(0);
+    expect((await page.request.put(`/api/groups/${groupId}/expenses/${e.id}`, { data: { ...e, date: undefined, amountCents: 15000 } })).status()).toBe(204);
+    await context.setOffline(false);
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: /E2E silme/ })).toContainText('150,00');
+    expect(await amounts(page, 'E2E silme')).toEqual([15000]);
   });
 });
 
