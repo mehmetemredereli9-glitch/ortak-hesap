@@ -1,6 +1,6 @@
 # Ortak Hesap
 
-Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması. Harcamaları girin; uygulama kimin ne ödediğini, payına ne düştüğünü ve kimin kime ne kadar ödemesi gerektiğini gösterir. Web ve Android (Expo / React Native, TypeScript). iPhone'da site tarayıcıdan kullanılır, proje sahibi kendi telefonunda denedi; ayrı bir iOS uygulaması derlenmedi. Android uygulaması emülatörde denendi, gerçek Android telefonda henüz denenmedi.
+Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması. Harcamaları girin; uygulama kimin ne ödediğini, payına ne düştüğünü ve kimin kime ne kadar ödemesi gerektiğini gösterir. Web ve Android (Expo / React Native, TypeScript). iPhone'da site tarayıcıdan kullanılır, proje sahibi kendi telefonunda denedi; ayrı bir iOS uygulaması derlenmedi. Android uygulaması emülatörde denendi, gerçek telefona henüz kurulmadı. Site gerçek bir Android telefonda (Redmi Note 13 Pro, Android 15, Chrome) denendi: giriş, harcama ekleme, internetsiz kayıt ve bağlantı gelince gönderme, grafikler.
 
 **▶ Hemen deneyin: [ortak-hesap.onrender.com](https://ortak-hesap.onrender.com)** · "Demo olarak dene"ye basın, kayıt gerekmez.
 
@@ -11,6 +11,10 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 | Ana ekran | İstatistik | İngilizce |
 |---|---|---|
 | <img src="docs/ekran-ana.png" width="240" alt="Grup özeti, bütçe ve hesaplaşma"> | <img src="docs/ekran-istatistik.png" width="240" alt="Aylık istatistik ve önceki ayla karşılaştırma"> | <img src="docs/ekran-ingilizce.png" width="240" alt="Uygulamanın İngilizce hâli"> |
+
+**Gerçek telefonda:** Redmi Note 13 Pro, internetsiz kayıt ve istatistik.
+
+<img src="docs/telefon-denemesi.png" width="480" alt="Redmi Note 13 Pro'da internetsiz kayıt uyarısı ve aylık istatistik">
 
 **Belgeler:** [mimari](#mimari) · [veritabanı diyagramı](docs/mimari.md#veritabanı) · [API](docs/api.md) · [güvenlik denetimi](docs/guvenlik.md) · [performans ölçümü](docs/performans.md) · [işletim ve geri dönüş](docs/isletim.md) · [teknik kararlar](docs/adr/README.md) · [yol haritası durumu](docs/yol-haritasi.md) · [abonelik](#abonelik-ve-servisler) · [lisans](#lisans)
 

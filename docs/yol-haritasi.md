@@ -47,7 +47,7 @@
 | 47 | Açılış süresi | 🟢 | Yerelde ilk 0,7-1,4 sn, sonraki 0,1-0,3 sn |
 | 48 | Birim kapsamı | 🟢 | Hesap mantığında satır %100, dal %97 |
 | 49 | Entegrasyon kapsamı | 🟢 | Satır %94, dal %80; CI sınırı %90 ve %70 |
-| 50 | Gerçek cihazda E2E | 🟡 | Site iPhone'da tarayıcıdan proje sahibi tarafından elle denendi. Android uygulaması Android 14 emülatöründe denendi: güncelleme, demo, PDF, internetsiz kayıt, dil; gerçek Android telefonda denenmedi |
+| 50 | Gerçek cihazda E2E | 🟡 | Site, Redmi Note 13 Pro'da (Android 15, Chrome 159) USB üzerinden betikle denendi: demo, harcama, internetsiz kayıt ve gönderim, istatistik; ağ tarayıcıdan kapatıldı. iPhone'da proje sahibi elle denedi. Android uygulaması yalnız Android 14 emülatöründe denendi, gerçek telefona kurulmadı |
 | 51 | Otomatik güvenlik testi | 🟢 | `SecurityTests` |
 | 52 | Yük testi | 🟡 | 20 eşzamanlı istemciyle okuma ve yazma, PostgreSQL'de. Test sunucusu aynı süreçtedir; canlı siteye yük bindirilmedi |
 | 53 | CI tamamı yeşil | 🟢 | `5780141` gönderiminde üç iş de yeşil (23 Aralık 2026) |
