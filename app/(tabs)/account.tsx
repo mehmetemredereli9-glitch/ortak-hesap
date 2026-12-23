@@ -45,7 +45,8 @@ export default function Account() {
       {/* Demo hesabının şifresi yok, 24 saat sonra kendiliğinden silinir. */}
       {!isDemo() && <AccountSecurity onEmail={(e) => { setEmail(e); me().then((u) => setUnverified(!!u.verifyEmail)).catch(() => {}); }} />}
       <View style={[s.card, s.table]}>
-        <LinkRow icon="pulse" title={t('Sistem durumu')} sub={t('Sunucunun hızı ve hataları')} onPress={() => router.push('/status')} />
+        <LinkRow icon="swap" title={t('Eşitleme durumu')} sub={t('Gönderilmeyi bekleyen kayıtlar')} onPress={() => router.push('/sync')} />
+        <LinkRow icon="pulse" title={t('Sistem durumu')} sub={t('Sunucunun hızı ve hataları')} border onPress={() => router.push('/status')} />
         <LinkRow icon="shield" title={t('Gizlilik')} sub={t('Hangi bilgi neden saklanıyor')} border onPress={() => router.push('/privacy')} />
       </View>
     </Screen>

@@ -29,6 +29,20 @@ export function splitCents(total: number, ids: string[]): Map<string, number> {
   return new Map(ids.map((id, i) => [id, base + (i < rest ? 1 : 0)]));
 }
 
+// Bir kişinin payını değiştirir, farkı diğerlerine payları oranında dağıtır. Toplam kuruşu kuruşuna aynı kalır.
+export function moveShare(shares: number[], index: number, cents: number): number[] {
+  const total = shares.reduce((t, x) => t + x, 0);
+  if (shares.length < 2) return shares;
+  const next = Math.min(total, Math.max(0, cents));
+  const rest = total - next;
+  const others = total - shares[index];
+  const out = shares.map((x, i) => (i === index ? next : Math.floor(others > 0 ? (x / others) * rest : rest / (shares.length - 1))));
+  // Yuvarlamadan artan kuruşlar baştan sırayla verilir; eksiye düşen olmaz.
+  let left = total - out.reduce((t, x) => t + x, 0);
+  for (let i = 0; left > 0; i = (i + 1) % out.length) if (i !== index) { out[i]++; left--; }
+  return out;
+}
+
 // Harcamanın kişi başı payı: tutar verilmişse o, yoksa eşit bölüşüm.
 export function sharesOf(e: Pick<Expense, 'amountCents' | 'participantIds' | 'shares'>): Map<string, number> {
   if (e.shares && e.shares.length === e.participantIds.length) return new Map(e.participantIds.map((id, i) => [id, e.shares![i]]));

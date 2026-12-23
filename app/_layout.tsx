@@ -44,6 +44,7 @@ export default function Layout() {
       <Stack.Screen name="add" options={{ title: t('Yeni harcama'), presentation: 'modal' }} />
       <Stack.Screen name="pay" options={{ title: t('Ödeme kaydet'), presentation: 'modal' }} />
       <Stack.Screen name="settle" options={{ title: t('Hesaplaşma') }} />
+      <Stack.Screen name="sync" options={{ title: t('Eşitleme durumu') }} />
       <Stack.Screen name="activity" options={{ title: t('Değişiklik geçmişi') }} />
       <Stack.Screen name="person/[id]" options={{ title: t('Kişi') }} />
       <Stack.Screen name="expense/[id]" options={{ title: t('Harcama') }} />

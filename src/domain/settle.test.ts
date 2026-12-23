@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sharesOf, splitCents, summarize, settle, ledger, parseAmount, parseShare, formatCents, type Expense } from './settle.ts';
+import { sharesOf, splitCents, summarize, settle, ledger, parseAmount, parseShare, formatCents, moveShare, type Expense } from './settle.ts';
 
 const people = [
   { id: 'ali', name: 'Ali' },
@@ -121,5 +121,16 @@ test('rastgele 500 grupta kuruş kaybolmaz: paylar tutara, bakiyeler sıfıra e�
     assert.ok(transfers.length < group.length);
     const paid = transfers.map((x, i) => e('t' + i, x.amount, x.from, [x.to], 'settlement'));
     assert.ok([...summarize(group, [...list, ...paid]).values()].every((v) => v.balance === 0));
+  }
+});
+
+test('sürüklenen pay: toplam kuruşu kuruşuna korunur, kimse eksiye düşmez', () => {
+  assert.deepEqual(moveShare([5000, 5000], 0, 7000), [7000, 3000]);
+  assert.deepEqual(moveShare([10000, 0, 0], 0, 9999), [9999, 1, 0]); // ötekiler sıfırken eşit dağılır
+  assert.deepEqual(moveShare([3334, 3333, 3333], 1, 99999), [0, 10000, 0]);
+  for (let total = 1; total < 400; total += 7) for (let to = -5; to <= total + 5; to += 3) {
+    const out = moveShare([...splitCents(total, ['a', 'b', 'c', 'd']).values()], 2, to);
+    assert.equal(out.reduce((x, y) => x + y, 0), total);
+    assert.ok(out.every((x) => x >= 0));
   }
 });

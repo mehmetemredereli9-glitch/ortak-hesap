@@ -159,6 +159,24 @@ public class SecurityTests(Factory f) : IClassFixture<Factory>
         Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/health/ready")).StatusCode);
     }
 
+    [Fact]
+    public async Task Metrics_show_routes_and_queries_without_addresses()
+    {
+        using var fresh = f.WithWebHostBuilder(_ => { });
+        var c = fresh.CreateClient();
+        for (var i = 0; i < 3; i++) await c.PostAsJsonAsync("/auth/login", new { email = "yok@ornek.com", password = "yanlis-parola" });
+        await c.GetAsync($"/groups/{Guid.NewGuid()}");
+        var text = await c.GetStringAsync("/health/metrics");
+        var m = JsonDocument.Parse(text).RootElement;
+        var top = m.GetProperty("routes")[0];
+        Assert.Equal(("POST /auth/login", 3), (top.GetProperty("route").GetString(), top.GetProperty("count").GetInt32()));
+        Assert.Contains("GET /groups/{groupId", text); // adresin kendisi değil, kalıbı
+        Assert.DoesNotContain("ornek.com", text);
+        Assert.Equal(m.GetProperty("requests").GetInt32(), m.GetProperty("spread").EnumerateArray().Sum(x => x.GetProperty("count").GetInt32()));
+        Assert.True(m.GetProperty("database").GetProperty("queries").GetInt32() > 0);
+        Assert.True(m.GetProperty("process").GetProperty("memoryMb").GetInt32() > 0);
+    }
+
     [Theory, InlineData(""), InlineData("/api")] // yayında adresler /api altında
     public async Task Health_polls_do_not_distort_the_metrics(string root)
     {

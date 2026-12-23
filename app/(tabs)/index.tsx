@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
-import { addPerson, discardRejected, hasLeft, inviteCode, inviteLink, isDemo, logout, myUserId, pendingCount, rejected, resendPayment, retryRejected, session, useGroupId, useSignedIn } from '../../src/api';
+import { addPerson, hasLeft, inviteCode, inviteLink, isDemo, logout, myUserId, pendingCount, rejected, useGroupId, useSignedIn } from '../../src/api';
 import { useData } from '../../src/useData';
 import { ExpenseRows } from '../../src/ExpenseList';
 import { Icon, type IconName } from '../../src/Icon';
 import { monthSpending } from '../../src/domain/budget';
-import { exhausted } from '../../src/domain/queue';
 import { formatCents, summarize } from '../../src/domain/settle';
+import { Rejected } from '../../src/Rejected';
 import { Screen } from '../../src/Screen';
 import { Avatar, BudgetBar, Button, Empty, Loading, balanceColor, colors, confirm, notify, s, shareText, signed, toast } from '../../src/ui';
 import { HeroBackground } from '../../src/Decor';
@@ -32,8 +32,7 @@ const Quick = ({ icon, label, onPress, disabled, open }: { icon: IconName; label
 
 function GroupHome() {
   const [{ name: groupName, people, expenses, budgetCents }, reload, offline] = useData();
-  const failed = rejected();
-  const waiting = pendingCount() - failed.length; // kuyruktaki ekleme, düzenleme ve silmeler (silinen listede görünmez)
+  const waiting = pendingCount() - rejected().length; // kuyruktaki ekleme, düzenleme ve silmeler (silinen listede görünmez)
   const [name, setName] = useState('');
   const [code, setCode] = useState<string | null>(null);
   const [raw, setRaw] = useState('');
@@ -85,34 +84,17 @@ function GroupHome() {
     <Screen
       refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
       {(offline || waiting > 0) && (
-        <View style={[s.card, st.offline]}>
+        <Pressable style={({ pressed }) => [s.card, st.offline, pressed && s.pressed]} onPress={() => router.push('/sync')} accessibilityRole="button">
           <View style={st.offlineRow}><Icon name={offline ? 'offline' : 'clock'} size={20} color={colors.warnText} /><Text style={st.offlineTitle}>{offline ? t('İnternet yok') : t('Gönderiliyor')}</Text></View>
           <Text style={s.trSub}>
             {offline ? t('Son kaydedilen veriler gösteriliyor. Değişiklikler bu cihazda tutulur, bağlantı gelince gönderilir.') : ''}
             {waiting > 0 ? t('{0}{1} değişiklik gönderilmeyi bekliyor.', offline ? ' ' : '', waiting) : ''}
           </Text>
-        </View>
+          <Text style={st.more}>{t('Eşitleme durumunu aç')}</Text>
+        </Pressable>
       )}
 
-      {failed.length > 0 && (
-        <View style={[s.card, st.offline]}>
-          <View style={st.offlineRow}><Icon name="alert" size={20} color={colors.warnText} /><Text style={st.offlineTitle} accessibilityRole="header">{t('Gönderilemeyenler')}</Text></View>
-          <Text style={s.trSub}>{t('Bakiyeye katılmaz; düzeltip yeniden gönder ya da vazgeç.')}</Text>
-          {failed.map((q) => (
-            <View key={q.body.id + q.op} style={{ gap: 6, marginTop: 6 }}>
-              <Text style={s.trTitle}>{`${q.body.title} · ${formatCents(q.body.amountCents)}${q.op === 'edit' ? t(' (düzenleme)') : ''}`}</Text>
-              <Text style={s.trSub}>{q.error}</Text>
-              <View style={[s.row, { justifyContent: 'flex-start' }]}>
-                {exhausted(q) && <Button small title={t('Yeniden dene')} onPress={() => { retryRejected(q.body.id); reload(); }} />}
-                {q.groupId === session.groupId && q.body.kind === 'expense' && (q.op !== 'edit' || expenses.some((e) => e.id === q.body.id)) &&
-                  <Button small title={t('Düzelt')} onPress={() => router.push(`/add?id=${q.body.id}`)} />}
-                {q.body.kind === 'settlement' && !exhausted(q) && <Button small title={t('Ayrı ödeme, gönder')} onPress={() => { resendPayment(q.body.id); reload(); }} />}
-                <Button small secondary title={t('Vazgeç')} onPress={() => confirm(q.op === 'edit' ? t('Düzenlemen silinsin mi?') : t('Kayıt silinsin mi?'), q.op === 'edit' ? t('Harcama, gruptaki hâliyle kalır.') : t('Sunucuya hiç gönderilmedi; silinirse geri gelmez.'), t('Sil'), () => { discardRejected(q.body.id); reload(); }, true)} />
-              </View>
-            </View>
-          ))}
-        </View>
-      )}
+      <Rejected people={people} expenses={expenses} reload={reload} />
 
       {isDemo() && (
         <View style={[s.card, s.row]}>
@@ -219,6 +201,7 @@ function GroupHome() {
 }
 
 const st = StyleSheet.create({
+  more: { fontSize: 13, fontWeight: '700', color: colors.accent },
   code: { fontSize: 26, fontWeight: '800', letterSpacing: 3, color: colors.text },
   offline: { backgroundColor: colors.warnBg, borderColor: colors.warnBorder, gap: 4 },
   offlineRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

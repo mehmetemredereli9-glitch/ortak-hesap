@@ -89,8 +89,9 @@ public static class MembershipService
     {
         if (BadName(r.Name, "Grup adı girin (en fazla 50 karakter)", out var name) is { } bad) return bad;
         var g = await db.Groups.FirstAsync(x => x.Id == groupId);
+        var old = g.Name;
         g.Name = name;
-        Log(db, groupId, uid, "group_renamed", name);
+        Log(db, groupId, uid, "group_renamed", name, detail: $"Ad: {old} → {name}");
         await db.SaveChangesAsync();
         return Result.Done;
     }
@@ -101,8 +102,9 @@ public static class MembershipService
         if (BadAmount(r.AmountCents) is { } bad) return bad;
         var g = await db.Groups.FirstAsync(x => x.Id == groupId);
         if (g.BudgetCents == r.AmountCents) return Result.Done;
+        var old = g.BudgetCents;
         g.BudgetCents = r.AmountCents;
-        Log(db, groupId, uid, "budget_set", cents: r.AmountCents);
+        Log(db, groupId, uid, "budget_set", cents: r.AmountCents, detail: $"Bütçe: {Tl(old)} → {Tl(r.AmountCents)}");
         await db.SaveChangesAsync();
         return Result.Done;
     }

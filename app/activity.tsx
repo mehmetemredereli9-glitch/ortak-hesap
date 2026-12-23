@@ -1,12 +1,13 @@
-import { useCallback, useState } from 'react';
-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Redirect, useFocusEffect } from 'expo-router';
-import { ACTIVITY_PAGE, activity, myUserId, session, type Activity } from '../src/api';
+import { ACTIVITY_PAGE, activity, myUserId, session, type Activity, type ActivityFilter } from '../src/api';
 import { formatCents } from '../src/domain/settle';
 import { Avatar, Button, Empty, colors, dayLabel, notify, s, timeOf } from '../src/ui';
 import { Icon, type IconName } from '../src/Icon';
+import { useData } from '../src/useData';
 import { Screen } from '../src/Screen';
-import { t } from '../src/i18n';
+import { t, locale } from '../src/i18n';
 
 // Her tür için simge, renk ve cümle; bilinmeyen tür (ileride eklenen) düz metinle görünür.
 const KIND: Record<string, { icon: IconName; color: string; verb: string }> = {
@@ -36,12 +37,46 @@ const KIND: Record<string, { icon: IconName; color: string; verb: string }> = {
   invite_renewed: { icon: 'key', color: colors.warn, verb: t('davet kodunu yeniledi') },
 };
 
+const TYPES: [ActivityFilter['type'], string][] = [[undefined, t('Tümü')], ['added', t('Ekleme')], ['edited', t('Düzenleme')], ['deleted', t('Silme')], ['other', t('Diğer')]];
+
+const Chip = ({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) => (
+  <Pressable onPress={onPress} accessibilityRole="button" aria-pressed={on} style={({ pressed }) => [st.chip, on && st.chipOn, pressed && s.pressed]}>
+    <Text style={[st.chipText, on && { color: '#fff' }]}>{label}</Text>
+  </Pressable>
+);
+
+// Kaydın ayrıntısı satır satırdır; "Alan: önceki → yeni" olan satır iki renkli kutuyla gösterilir.
+function Detail({ text }: { text: string }) {
+  return (
+    <View style={{ gap: 6, marginTop: 4 }}>
+      {text.split('\n').map((line, i) => {
+        const m = /^([^:]+): (.*) → (.*)$/.exec(line);
+        if (!m) return <Text key={i} style={s.trSub}>{line}</Text>;
+        return (
+          <View key={i} accessible accessibilityLabel={t('{0}: önceki {1}, yeni {2}', m[1], m[2], m[3])}>
+            <Text style={st.field}>{m[1]}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+              <Text style={[st.value, { color: colors.minus, borderColor: colors.minus, textDecorationLine: 'line-through' }]}>{m[2]}</Text>
+              <Icon name="right" size={14} color={colors.muted} />
+              <Text style={[st.value, { color: colors.plus, borderColor: colors.plus }]}>{m[3]}</Text>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function ActivityScreen() {
   if (!session.token || !session.groupId) return <Redirect href={session.token ? '/groups' : '/login'} />;
   return <ActivityList />;
 }
 
 function ActivityList() {
+  const [{ people }] = useData();
+  const [filter, setFilter] = useState<ActivityFilter>({});
+  const [exact, setExact] = useState<string | null>(null); // saniyesiyle gösterilen kayıt
+  const asked = useRef(0); // süzgeç hızlı değişirse geç gelen eski cevap yenisinin üstüne yazmasın
   const [list, setList] = useState<Activity[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(false); // son sayfa doluysa daha eski kayıt olabilir
@@ -49,13 +84,16 @@ function ActivityList() {
   // Hata pencere yerine sayfada yazar: telefonda boş sayfa kalmasın, ne olduğu görünsün.
   const reload = useCallback(() => {
     setError(null);
-    activity().then((l) => { setList(l); setMore(l.length === ACTIVITY_PAGE); }).catch((e: Error) => setError(e.message));
-  }, []);
+    const no = ++asked.current;
+    activity(filter).then((l) => { if (no !== asked.current) return; setList(l); setMore(l.length === ACTIVITY_PAGE); }).catch((e: Error) => { if (no === asked.current) setError(e.message); });
+  }, [filter]);
   useFocusEffect(reload);
   const older = async () => {
     setLoadingMore(true);
+    const no = asked.current;
     try {
-      const l = await activity(list!.at(-1));
+      const l = await activity(filter, list!.at(-1));
+      if (no !== asked.current) return;
       setList([...list!, ...l]);
       setMore(l.length === ACTIVITY_PAGE);
     } catch (e) {
@@ -65,6 +103,8 @@ function ActivityList() {
     }
   };
   const me = myUserId();
+  const members = people.flatMap((p) => (p.userId ? [{ userId: p.userId, name: p.name }] : []));
+  const filtered = !!(filter.type || filter.userId);
   // Kullanıcıya göre sabit renk: aynı kişi her satırda aynı renkte.
   const users = [...new Set((list ?? []).map((a) => a.userId))];
 
@@ -78,6 +118,16 @@ function ActivityList() {
   return (
     <Screen refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
       <Text style={s.trSub}>{t('Grupta kim neyi ne zaman ekledi veya sildi. Silinen kayıtlar da burada kalır.')}</Text>
+      <View style={st.chips} role="group" aria-label={t('İşlem türü')}>
+        {TYPES.map(([type, label]) => <Chip key={label} label={label} on={filter.type === type} onPress={() => setFilter(({ userId }) => ({ ...(userId && { userId }), ...(type && { type }) }))} />)}
+      </View>
+      {members.length > 1 && (
+        <View style={st.chips} role="group" aria-label={t('Kişi')}>
+          {[{ userId: undefined, name: t('Herkes') }, ...members].map((p) => (
+            <Chip key={p.userId ?? ''} label={p.name} on={filter.userId === p.userId} onPress={() => setFilter(({ type }) => ({ ...(type && { type }), ...(p.userId && { userId: p.userId }) }))} />
+          ))}
+        </View>
+      )}
       {days.map((d) => (
         <View key={d.label} style={{ gap: 6 }}>
           <Text style={st.day}>{d.label}</Text>
@@ -99,8 +149,8 @@ function ActivityList() {
                       </Text>
                     )}
                     {a.title === null && a.amountCents !== null && <Text style={s.trTitle}>{formatCents(a.amountCents)}</Text>}
-                    {!!a.detail && <Text style={s.trSub}>{a.detail}</Text>}
-                    <Text style={s.trSub}>{timeOf(a.at)}</Text>
+                    {!!a.detail && <Detail text={a.detail} />}
+                    <Pressable onPress={() => setExact(exact === a.id ? null : a.id)} accessibilityRole="button" accessibilityHint={t('Tam zamanı gösterir')} style={st.time}><Text style={s.trSub}>{exact === a.id ? new Date(a.at).toLocaleString(locale, { dateStyle: 'long', timeStyle: 'medium' }) : timeOf(a.at)}</Text></Pressable>
                   </View>
                 </View>
               );
@@ -110,8 +160,8 @@ function ActivityList() {
       ))}
       {more && !error && <Button secondary title={loadingMore ? t('Yükleniyor…') : t('Daha eski kayıtlar')} onPress={older} disabled={loadingMore} />}
       {(error || list === null || list.length === 0) && (
-        <Empty icon={error ? 'alert' : 'clock'} title={error ? t('Geçmiş yüklenemedi') : list === null ? t('Yükleniyor…') : t('Henüz kayıt yok')}
-          text={error ?? (list === null ? '' : t('Geçmiş tutma yeni eklendi. Bu gruptaki bundan sonraki her ekleme ve silme burada görünecek.'))}>
+        <Empty icon={error ? 'alert' : 'clock'} title={error ? t('Geçmiş yüklenemedi') : list === null ? t('Yükleniyor…') : filtered ? t('Bu süzgece uyan kayıt yok') : t('Henüz kayıt yok')}
+          text={error ?? (list === null || filtered ? '' : t('Geçmiş tutma yeni eklendi. Bu gruptaki bundan sonraki her ekleme ve silme burada görünecek.'))}>
           {error && <Button small title={t('Tekrar dene')} onPress={reload} />}
         </Empty>
       )}
@@ -120,6 +170,13 @@ function ActivityList() {
 }
 
 const st = StyleSheet.create({
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { fontSize: 14, fontWeight: '600', color: colors.text2 },
+  field: { fontSize: 12.5, fontWeight: '600', color: colors.text2, marginBottom: 3 },
+  value: { fontSize: 13, fontWeight: '600', borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
+  time: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   day: { fontSize: 13, fontWeight: '700', color: colors.text2, marginTop: 4 },
   line: { fontSize: 13, color: colors.text2 },
   struck: { textDecorationLine: 'line-through', color: colors.muted },

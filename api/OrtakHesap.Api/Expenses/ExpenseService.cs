@@ -17,8 +17,6 @@ public static class ExpenseService
     // Sondaki Paylar/Alan, düzenlemede neyin değiştiğini bulmak için karşılaştırılır.
     internal static List<(string Name, string Value)> Describe(Expense e, AppDb db, Dictionary<Guid, string> names)
     {
-        var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
-        string Tl(long cents) => (cents / 100m).ToString("#,##0.00", tr) + "\u00a0₺";
         var parts = e.Participants.Where(p => db.Entry(p).State != EntityState.Deleted).OrderBy(p => p.Pos).ToList();
         var who = string.Join(", ", parts.Select(p => names.GetValueOrDefault(p.PersonId, "?") + (p.ShareCents is { } c ? $" {Tl(c)}" : "")));
         var zone = TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Istanbul", out var z) ? z : TimeZoneInfo.Utc;

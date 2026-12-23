@@ -108,6 +108,10 @@ public static class GroupService
         .Where(a => a.GroupId == groupId && (a.Kind == "group_created" || a.Kind == "member_joined") && db.Members.Any(m => m.GroupId == groupId && m.UserId == a.UserId))
         .OrderBy(a => a.At).Select(a => (Guid?)a.UserId).FirstOrDefaultAsync();
 
+    // Geçmişte ve dışa aktarımda tutarın yazılışı; değer yoksa (ör. bütçe kalkmış) "yok".
+    internal static readonly System.Globalization.CultureInfo tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    internal static string Tl(long? cents) => cents is { } c ? (c / 100m).ToString("#,##0.00", tr) + "\u00a0₺" : "yok";
+
     internal static void Log(AppDb db, Guid groupId, Guid userId, string kind, string? title = null, long? cents = null, string? detail = null, Guid? id = null) =>
         db.Activities.Add(new Activity { Id = id ?? Guid.NewGuid(), GroupId = groupId, UserId = userId, Kind = kind, Title = title, AmountCents = cents, Detail = detail });
 }

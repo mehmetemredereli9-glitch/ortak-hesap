@@ -61,7 +61,9 @@ test('demo: harcama eklenir, düzenlenir, geçmişte eski ve yeni tutar görün�
   await expect(page.getByText(/^20,00\s₺$/).first()).toBeVisible();
 
   await page.goto('/activity');
-  await expect(page.getByText(/Tutar: 12,50\s₺ → 20,00\s₺/)).toBeVisible();
+  await expect(page.getByLabel(/^Tutar: önceki 12,50\s₺, yeni 20,00\s₺$/)).toBeVisible();
+  await page.getByRole('button', { name: 'Silme', exact: true }).click();
+  await expect(page.getByText(/^Tutar$/)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -75,7 +77,7 @@ test('oturumu geçersiz kalan kişi boş grup değil giriş ekranını görür',
   await expect(page.getByText('Oturumun kapandı')).toBeVisible();
 });
 
-type Saved = { id: string; title: string; amountCents: number; payerId: string; participantIds: string[]; kind: string; method: string; category: string; version: number };
+type Saved = { id: string; title: string; amountCents: number; payerId: string; participantIds: string[]; kind: string; method: string; category: string; version: number ; shares: number[] };
 // Cihazdaki kopya değil, sunucudaki kayıtlar.
 async function onServer(page: Page, title: string) {
   const [group] = await (await page.request.get('/api/groups')).json();
@@ -743,6 +745,43 @@ test.describe('sahte sunucu cevabıyla', () => {
     await expect(page.getByRole('button', { name: /E2E silme/ })).toContainText('150,00');
     expect(await amounts(page, 'E2E silme')).toEqual([15000]);
   });
+
+  test('eşitleme ekranı bekleyen kaydı gösterir, bağlantı gelince boşalır', async ({ page, context }) => {
+    await demo(page);
+    await context.setOffline(true);
+    await add(page, 'E2E eşitle', '40', true);
+    await page.getByRole('button', { name: /Eşitleme durumunu aç/ }).click();
+    await expect(page.getByRole('heading', { name: 'Çevrimdışı' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Bekleyenler (1)' })).toBeVisible();
+    await expect(page.getByText('E2E eşitle · 40,00')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Şimdi eşitle' })).toBeDisabled();
+    await context.setOffline(false);
+    await page.goto('/sync');
+    await expect(page.getByText('Bekleyen kayıt yok')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Bağlı' })).toBeVisible();
+    expect(await amounts(page, 'E2E eşitle')).toEqual([4000]);
+  });
+
+  test('çakışan düzenlemede iki hâl yan yana görünür, seçilen kalır', async ({ page, context }) => {
+    await demo(page);
+    await add(page, 'E2E çakışma', '100');
+    const { groupId, list: [e] } = await onServer(page, 'E2E çakışma');
+    await context.setOffline(true);
+    await page.getByRole('button', { name: /E2E çakışma/ }).click();
+    await page.getByRole('button', { name: 'Düzenle' }).click();
+    await page.getByLabel('Tutar (TL)').last().fill('120');
+    await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+    await ok(page, 'bu cihazda tutuldu');
+    expect((await page.request.put(`/api/groups/${groupId}/expenses/${e.id}`, { data: { ...e, date: undefined, amountCents: 15000 } })).status()).toBe(204);
+    await context.setOffline(false);
+    await page.goto('/sync');
+    await ok(page, 'Bekleyen kayıt');
+    await expect(page.getByText(/^Çakışma:/)).toBeVisible();
+    for (const text of ['Senin yazdığın', 'Gruptaki', /^120,00/, /^150,00/]) await expect(page.getByText(text).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Benimki kalsın' }).click();
+    await expect.poll(() => amounts(page, 'E2E çakışma')).toEqual([12000]);
+    await expect(page.getByRole('heading', { name: 'Gönderilemeyenler' })).toHaveCount(0);
+  });
 });
 
 test('bütçe ve kişi limiti ayarlanır, aşılınca uyarır; aylık rapor hazırlanır', async ({ page }) => {
@@ -798,7 +837,7 @@ test('yakalanmayan hata sunucuya adres sorgusu olmadan bildirilir', async ({ pag
 });
 
 const SCREENS: [string, string][] = [['/', 'Kişi bakiyeleri'], ['/expenses', 'Toplam harcama'], ['/stats', 'Aylık gidişat'], ['/groups', 'Yeni grup kur'], ['/account', 'Giriş yapılan'],
-  ['/settle', 'herkesin bakiyesi sıfırlanır'], ['/add', 'Kim ödedi?'], ['/pay', 'Kime?'], ['/activity', 'Grupta kim neyi'], ['/status', 'Kalan hata payı'], ['/privacy', 'Ne zaman silinir?']];
+  ['/settle', 'herkesin bakiyesi sıfırlanır'], ['/add', 'Kim ödedi?'], ['/pay', 'Kime?'], ['/activity', 'Grupta kim neyi'], ['/status', 'Kalan hata payı'], ['/sync', 'Bekleyen kayıt yok'], ['/privacy', 'Ne zaman silinir?']];
 const show = async (page: Page, [path, text]: [string, string]) => {
   await page.goto(path);
   await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
@@ -875,4 +914,26 @@ test('harcama geçmişi aya göre süzülür, toplam değişir', async ({ page }
   await page.getByRole('button', { name: /20\d\d \(\d+\)/ }).nth(1).click();
   await expect(page.getByText('22 kayıt')).toHaveCount(0);
   await expect(page.getByText(/^\d+ kayıt$/)).toBeVisible();
+});
+
+test('pay çubuğu sürüklenince toplam korunur, kayıt o paylarla gider', async ({ page }) => {
+  await demo(page);
+  await page.getByRole('button', { name: 'Harcama ekle' }).click();
+  await page.getByLabel('Tutar (TL)').fill('300');
+  await page.getByLabel('Açıklama').fill('E2E çubuk');
+  await page.getByRole('tab', { name: 'Tutarla' }).click();
+  const bar = page.getByRole('slider').first();
+  await bar.scrollIntoViewIfNeeded();
+  const box = (await bar.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 80, { steps: 5 });
+  await page.mouse.up();
+  await bar.press('ArrowUp');
+  await expect(page.getByText('✓ Tutarlar toplamı tutuyor')).toBeVisible();
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  await expect(page.getByRole('button', { name: /E2E çubuk/ })).toBeVisible();
+  const { list: [saved] } = await onServer(page, 'E2E çubuk');
+  expect(saved.shares[0]).toBeGreaterThan(15000); // eşitte 10000 idi
+  expect(saved.shares.reduce((x: number, y: number) => x + y, 0)).toBe(30000);
 });

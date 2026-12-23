@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { niceTicks } from './domain/stats';
 import { formatCents } from './domain/settle';
-import { colors, s } from './ui';
+import { Avatar, avatarColor, colors, s } from './ui';
 
 const cover = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
 const whole = (cents: number) => formatCents(cents).replace(/,\d+/, '');
@@ -59,43 +59,85 @@ export function Donut({ slices, label, value, picked }: { slices: { key: string;
 const PLOT = 150;
 const AXIS = 52;
 
-// Dönem çubukları: seçili dönem koyu. Kesikli çizgi harcama olan dönemlerin ortalaması. Üstüne gelince ya da dokununca tutar görünür.
-export function PeriodBars({ bars, selected, onSelect, average, averageLabel }:
-  { bars: { key: number; value: number; short: string; long: string }[]; selected: number; onSelect: (i: number) => void; average: number; averageLabel: string }) {
-  const [hover, setHover] = useState(-1);
-  const ticks = niceTicks(Math.max(...bars.map((b) => b.value)));
-  const y = (cents: number) => (cents / ticks[ticks.length - 1]) * PLOT;
+// Noktalardan geçen yumuşak eğri; iki nokta arasında onların dışına taşmaz, olmayan bir tepe göstermez.
+const smooth = (p: [number, number][]) => p.map(([x, y], i) => {
+  if (!i) return `M${x} ${y}`;
+  const mid = (p[i - 1][0] + x) / 2;
+  return `C${mid} ${p[i - 1][1]} ${mid} ${y} ${x} ${y}`;
+}).join('');
+
+const CURVE = 132;
+
+// Dönem eğrisi (koyu kartta): dolgulu olan grubun toplamı, ince olan benim payım. Seçili dönem dikey şeritle öne çıkar.
+export function PeriodCurve({ points, selected, onSelect, average, averageLabel, totalLabel, mineLabel }:
+  { points: { key: number; value: number; mine: number; short: string; long: string }[]; selected: number; onSelect: (i: number) => void; average: number; averageLabel: string; totalLabel: string; mineLabel: string }) {
+  const [width, setWidth] = useState(0);
+  const id = useId();
+  const top = Math.max(...points.map((p) => p.value), 100) * 1.12;
+  const step = width / points.length;
+  const x = (i: number) => (i + 0.5) * step;
+  const y = (cents: number) => CURVE - 6 - (cents / top) * (CURVE - 20);
+  const at = (f: (p: (typeof points)[number]) => number) => points.map((p, i): [number, number] => [x(i), y(f(p))]);
+  const now = points[selected];
   return (
-    <View style={{ gap: 10 }}>
-      <View style={{ height: PLOT + 46, marginTop: 4 }}>
-        {ticks.map((x) => (
-          <View key={x} aria-hidden style={[d.line, { bottom: 24 + y(x) }]}>
-            <Text style={d.tick} numberOfLines={1}>{whole(x)}</Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: x === 0 ? colors.border : colors.grid }} />
-          </View>
-        ))}
+    <View style={{ gap: 8 }}>
+      <View style={{ height: CURVE + 26 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+        <View pointerEvents="none" aria-hidden style={cover}>
+          {width > 0 && (
+            <Svg width={width} height={CURVE + 26}>
+              <Defs>
+                <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor="#5eead4" stopOpacity={0.55} />
+                  <Stop offset="1" stopColor="#5eead4" stopOpacity={0.02} />
+                </LinearGradient>
+              </Defs>
+              <Rect x={x(selected) - Math.min(step, 52) / 2} y={0} width={Math.min(step, 52)} height={CURVE + 26} rx={Math.min(step, 52) / 2} fill="#fff" fillOpacity={0.14} />
+              <Line x1={0} x2={width} y1={y(0)} y2={y(0)} stroke="#fff" strokeOpacity={0.25} />
+              {average > 0 && <Line x1={0} x2={width} y1={y(average)} y2={y(average)} stroke="#fcd34d" strokeWidth={1.5} strokeDasharray="4 5" />}
+              <Path d={`${smooth(at((p) => p.value))}L${x(points.length - 1)} ${y(0)}L${x(0)} ${y(0)}Z`} fill={`url(#${id})`} />
+              <Path d={smooth(at((p) => p.value))} fill="none" stroke="#5eead4" strokeWidth={3} strokeLinecap="round" />
+              <Path d={smooth(at((p) => p.mine))} fill="none" stroke="#fff" strokeWidth={2} strokeDasharray="1 5" strokeLinecap="round" />
+              <Circle cx={x(selected)} cy={y(now.mine)} r={4} fill="#fff" />
+              <Circle cx={x(selected)} cy={y(now.value)} r={6} fill={colors.hero1} stroke="#fff" strokeWidth={3} />
+            </Svg>
+          )}
+        </View>
         <View style={d.columns}>
-          {bars.map((b, i) => {
-            const on = i === selected;
-            return (
-              <Pressable key={b.key} style={d.column} onPress={() => onSelect(i)} onHoverIn={() => setHover(i)} onHoverOut={() => setHover(-1)}
-                accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${whole(b.value)} ${b.short}, ${b.long}`}>
-                <Text style={[d.value, !(on || hover === i) && { opacity: 0 }]} numberOfLines={1}>{whole(b.value)}</Text>
-                <View style={[d.bar, { height: Math.max(y(b.value), 3), backgroundColor: on ? colors.accent : hover === i ? colors.barHover : colors.bar }]} />
-                <Text style={[d.label, on && { color: colors.accent, fontWeight: '700' }]} numberOfLines={1}>{b.short}</Text>
-              </Pressable>
-            );
-          })}
+          {points.map((p, i) => (
+            <Pressable key={p.key} style={d.column} onPress={() => onSelect(i)} accessibilityRole="button" accessibilityState={{ selected: i === selected }} accessibilityLabel={`${whole(p.value)} ${p.short}, ${p.long}`}>
+              <Text style={[d.label, i === selected && { fontWeight: '800' }]} numberOfLines={1}>{p.short}</Text>
+            </Pressable>
+          ))}
         </View>
-        {average > 0 && <View pointerEvents="none" aria-hidden style={[d.average, { bottom: 24 + y(average) }]} />}
       </View>
-      {average > 0 && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View aria-hidden style={{ width: 20, borderTopWidth: 2, borderStyle: 'dashed', borderColor: colors.warn }} />
-          <Text style={[s.trSub, { marginTop: 0 }]}>{averageLabel}</Text>
-        </View>
-      )}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 }}>
+        <View style={d.legend}><View style={{ width: 16, height: 3, borderRadius: 2, backgroundColor: '#5eead4' }} /><Text style={d.onHero}>{totalLabel}</Text></View>
+        <View style={d.legend}><View style={{ width: 16, borderTopWidth: 2, borderStyle: 'dotted', borderColor: '#fff' }} /><Text style={d.onHero}>{mineLabel}</Text></View>
+        {average > 0 && <View style={d.legend}><View style={{ width: 16, borderTopWidth: 2, borderStyle: 'dashed', borderColor: '#fcd34d' }} /><Text style={d.onHero}>{averageLabel}</Text></View>}
+      </View>
     </View>
+  );
+}
+
+const COLUMN = 128;
+
+// Kişi başına düşen pay: dikey çubuklar sıfırdan başlar, en büyük pay tam boydur. Çok kişide yana kayar.
+export function PersonColumns({ items }: { items: { id: string; name: string; index: number; cents: number; percent: number }[] }) {
+  const max = Math.max(...items.map((x) => x.cents), 1);
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-around', gap: 10 }} tabIndex={0}>
+      {items.map((x) => (
+        <View key={x.id} style={{ width: 78, alignItems: 'center', gap: 6 }} accessible accessibilityLabel={`${x.name}: ${formatCents(x.cents)}, %${x.percent}`}>
+          <Avatar name={x.name} index={x.index} />
+          <Text style={{ fontSize: 13, fontWeight: '600', color: colors.text }} numberOfLines={1}>{x.name}</Text>
+          <View style={{ width: 44, height: COLUMN, borderRadius: 22, backgroundColor: colors.track, justifyContent: 'flex-end', overflow: 'hidden' }}>
+            <View style={{ height: Math.max((x.cents / max) * COLUMN, 4), borderRadius: 22, backgroundColor: avatarColor(x.index) }} />
+          </View>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }} numberOfLines={1} adjustsFontSizeToFit>{formatCents(x.cents)}</Text>
+          <Text style={[s.trSub, { marginTop: -4 }]}>{`%${x.percent}`}</Text>
+        </View>
+      ))}
+    </ScrollView>
   );
 }
 
@@ -146,12 +188,9 @@ const d = StyleSheet.create({
   legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendText: { fontSize: 12.5, color: colors.text2 },
   label2: { fontSize: 12.5, fontWeight: '700', color: colors.text },
-  line: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', height: 14, marginBottom: -7 },
+  onHero: { fontSize: 12.5, color: '#fff' },
   tick: { width: AXIS, paddingRight: 8, textAlign: 'right', fontSize: 10.5, color: colors.muted },
-  columns: { position: 'absolute', left: AXIS, right: 0, top: 0, bottom: 0, flexDirection: 'row' },
-  column: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%' },
-  bar: { width: '56%', maxWidth: 34, borderTopLeftRadius: 6, borderTopRightRadius: 6 },
-  value: { width: 72, textAlign: 'center', fontSize: 11, fontWeight: '700', color: colors.text, marginBottom: 4 },
-  label: { fontSize: 11, lineHeight: 16, height: 24, paddingTop: 8, color: colors.muted },
-  average: { position: 'absolute', left: AXIS, right: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: colors.warn },
+  columns: { ...cover, flexDirection: 'row' },
+  column: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
+  label: { fontSize: 12, lineHeight: 16, height: 22, color: '#fff' },
 });

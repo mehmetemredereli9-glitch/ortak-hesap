@@ -11,9 +11,9 @@ var pg = builder.Configuration.GetConnectionString("Postgres");
 if (string.IsNullOrEmpty(pg) && builder.Environment.IsProduction())
     throw new InvalidOperationException("Yayında ConnectionStrings__Postgres ortam değişkeni gerekli (docs/yayin.md).");
 if (!string.IsNullOrEmpty(pg))
-    builder.Services.AddDbContext<AppDb, PgDb>(o => o.UseNpgsql(Db.NpgsqlConnectionString(pg)));
+    builder.Services.AddDbContext<AppDb, PgDb>((sp, o) => o.UseNpgsql(Db.NpgsqlConnectionString(pg)).AddInterceptors(sp.GetRequiredService<QueryTimer>()));
 else
-    builder.Services.AddDbContext<AppDb>(o => o.UseSqlite(builder.Configuration.GetConnectionString("Db") ?? "Data Source=ortakhesap.db"));
+    builder.Services.AddDbContext<AppDb>((sp, o) => o.UseSqlite(builder.Configuration.GetConnectionString("Db") ?? "Data Source=ortakhesap.db").AddInterceptors(sp.GetRequiredService<QueryTimer>()));
 Tokens.AddTo(builder.Services, tokens);
 builder.Services.AddSingleton<Mailer>();
 builder.Services.AddSingleton<EmailVerification>();

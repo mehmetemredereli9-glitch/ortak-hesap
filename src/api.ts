@@ -222,8 +222,9 @@ export const inviteCode = (renew = false) => request<{ code: string; expiresAt: 
 
 export type Activity = { id: string; kind: string; at: string; userId: string; actor: string; title: string | null; amountCents: number | null; detail: string | null };
 export const ACTIVITY_PAGE = 100; // sunucudaki sayfa boyutuyla aynı
+export type ActivityFilter = { type?: 'added' | 'edited' | 'deleted' | 'other'; userId?: string };
 // last: eldeki en eski kayıt; ondan öncekiler gelir.
-export const activity = (last?: Activity) => request<Activity[]>(`${g()}/activity${last ? `?before=${encodeURIComponent(last.at)}&beforeId=${last.id}` : ''}`);
+export const activity = (f: ActivityFilter = {}, last?: Activity) => request<Activity[]>(`${g()}/activity?${new URLSearchParams({ ...f, ...(last && { before: last.at, beforeId: last.id }) })}`);
 
 type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
 
@@ -235,7 +236,7 @@ type ExpenseDto = Omit<Expense, 'receiptUri'> & { hasReceipt: boolean };
 // shortcut: web'de seçilen fişin geçici adresi sayfa yenilenince kaybolur; o fiş gönderilemezse kullanıcıya söylenir.
 type NewExpense = { title: string; amountCents: number; payerId: string; participantIds: string[]; kind: Expense['kind']; method: PaymentMethod; category: Category; shares?: number[] | null; date?: string; version?: number; confirmed?: boolean };
 // op yoksa 'add' (eski sürümün kuyruğu).
-type Queued = { userId: string | null; groupId: string; op?: 'add' | 'edit' | 'delete'; body: NewExpense & { id: string; date: string }; receipt: string | null; error?: string; tries?: number; nextAt?: number };
+type Queued = { userId: string | null; groupId: string; op?: 'add' | 'edit' | 'delete'; body: NewExpense & { id: string; date: string }; receipt: string | null; error?: string; conflict?: boolean; tries?: number; nextAt?: number; at?: number };
 const opOf = (q: Queued) => q.op ?? 'add';
 // Sürümle silinir: silen görmeden düzeltilmiş kaydı sunucu silmez (409).
 const deletePath = (groupId: string, e: { id: string; version?: number }) => `/groups/${groupId}/expenses/${e.id}${e.version === undefined ? '' : `?version=${e.version}`}`;
@@ -272,6 +273,13 @@ export const rejected = () => readQueue().filter((q) => mine(q) && q.error);
 export const resendPayment = (id: string) => saveQueue(readQueue().map((q) => (mine(q) && q.error && q.body.id === id ? { ...q, error: undefined, body: { ...q.body, confirmed: true } } : q)));
 // Sunucu hatası yüzünden bırakılan kayıt olduğu gibi yeniden denenir; ödemede "ayrı ödeme" onayı verilmiş sayılmaz.
 export const retryRejected = (id: string) => saveQueue(readQueue().map((q) => (mine(q) && q.error && q.body.id === id ? { ...q, error: undefined, tries: undefined, nextAt: undefined } : q)));
+// Çakışmada kullanıcı kendi hâlini seçti: gruptaki sürümü görerek üstüne yazar. O arada yine değiştiyse yeniden sorulur.
+export const overwriteWithMine = (id: string, version: number) => saveQueue(readQueue().map((q) => (mine(q) && q.error && q.body.id === id ? { ...q, error: undefined, conflict: undefined, tries: undefined, nextAt: undefined, body: { ...q.body, version } } : q)));
+// Eşitleme ekranı: sırada bekleyenler ve onlarla ilgili işler.
+export const pendingItems = () => readQueue().filter((q) => mine(q) && !q.error);
+export const sendNow = () => saveQueue(readQueue().map((q) => (mine(q) && !q.error ? { ...q, nextAt: undefined } : q))); // sayılan denemeler durur
+export const discardPending = (id: string) => saveQueue(readQueue().filter((q) => !(mine(q) && !q.error && q.body.id === id)));
+export const lastSync = () => Number(disk().getItem(SEEN)) || null;
 export const discardRejected = (id: string) => saveQueue(readQueue().filter((q) => !(mine(q) && q.error && q.body.id === id)));
 
 // Kuyruktaki değişiklikler sırayla sunucu verisinin üstüne uygulanır: eklenen görünür, düzenlenen güncel hâliyle, silinen gizli.
@@ -331,7 +339,7 @@ async function sendQueue(): Promise<string[]> {
       if (op !== 'delete') {
         const queue = readQueue();
         const item = queue.find((x) => JSON.stringify(x) === key); // bu arada silinmiş ya da değişmiş olabilir
-        if (item) saveQueue(queueReject(queue, item, reason));
+        if (item) saveQueue(queueReject(queue, item, reason).map((x) => (x.body.id === q.body.id && x.error ? { ...x, conflict: status === 409 } : x)));
         bad.add(q.body.id);
         problems.push(t('"{0}" {1}gönderilemedi: {2} Kayıt silinmedi; ana ekrandaki "Gönderilemeyenler"den düzeltebilirsin.', q.body.title, op === 'add' ? '' : t('düzenlemesi '), reason));
         continue;
@@ -424,7 +432,7 @@ export async function addExpense(e: NewExpense, receiptTempUri: string | null, i
     if (changed) await request(`/groups/${groupId}/expenses/${id}`, 'PUT', fix);
   } catch (err) {
     if ((err as ApiError).status !== 0) throw err;
-    const queued = { userId: myUserId(), groupId };
+    const queued = { userId: myUserId(), groupId, at: Date.now() };
     return keepForLater(() => [...readQueue(), { ...queued, op: 'add', body, receipt: receiptTempUri }, ...(changed ? [{ ...queued, op: 'edit' as const, body: { ...fix, id, date: e.date ?? '' }, receipt: null }] : [])]);
   }
   if (receiptTempUri) {
@@ -445,7 +453,7 @@ const queuedAdd = (id: string) => readQueue().some((q) => mine(q) && q.body.id =
 // Uyarı metni döner (internetsiz kuyruğa alındıysa); hata ise fırlatır.
 export async function deleteExpense(e: Expense): Promise<string | null> {
   const { receiptUri: _r, pending: _p, dispute: _d, ...body } = e;
-  const queued: Queued = { userId: myUserId(), groupId: session.groupId!, op: 'delete', body, receipt: null };
+  const queued: Queued = { userId: myUserId(), groupId: session.groupId!, op: 'delete', body, receipt: null, at: Date.now() };
   if (queuedAdd(e.id)) {
     // Ekleme sunucuya ulaşmış, cevabı kaybolmuş olabilir: o arada başkası düzelttiyse silinmesin.
     saveQueue(queueDelete(readQueue(), { ...queued, body: { ...body, version: 0 } }));
@@ -465,7 +473,7 @@ export async function updateExpense(id: string, e: NewExpense): Promise<string |
   // Bekleyen düzenleme tarihi değiştirdiyse o tarih de gider; form onu zaten değişmiş gösterir.
   const next = { ...e, title: e.title.trim(), date: e.date ?? (readQueue().find((q) => waitingEdit(id)(q) && !q.error)?.body.date || undefined) };
   // Boş date: tarih değişmedi.
-  const queued: Queued = { userId: myUserId(), groupId: session.groupId!, op: 'edit', body: { ...next, id, date: next.date ?? '' }, receipt: null };
+  const queued: Queued = { userId: myUserId(), groupId: session.groupId!, op: 'edit', body: { ...next, id, date: next.date ?? '' }, receipt: null, at: Date.now() };
   if (rejected().some((q) => q.body.id === id && opOf(q) === 'add')) {
     saveQueue(queueFix(readQueue(), queued.body));
     return null; // ana ekran açılınca gönderilir
@@ -560,7 +568,12 @@ export async function exportCsv(groupName: string) {
   }
 }
 
-export type ServerStatus = { version: string | null; metrics: { uptimeMinutes: number; p50Ms: number; p95Ms: number; history: Slot[] } };
+export type ServerStatus = { version: string | null; metrics: { uptimeMinutes: number; p50Ms: number; p95Ms: number; history: Slot[]; recentServerErrors: number; recentClientErrors: number;
+  // Eski sunucuda yoktur (yayın sürerken ya da eski sürüme dönülünce).
+  spread?: { underMs: number | null; count: number }[];
+  routes?: { route: string; count: number; errors: number; avgMs: number; maxMs: number }[];
+  database?: { queries: number; errors: number; p50Ms: number; p95Ms: number; maxMs: number; slow: number; slowMs: number };
+  process?: { memoryMb: number; cpuPercent: number } } };
 export async function serverStatus(): Promise<ServerStatus> {
   const [health, metrics] = await Promise.all([request<{ version: string | null }>('/health'), request<ServerStatus['metrics']>('/health/metrics')]);
   return { version: health.version, metrics };

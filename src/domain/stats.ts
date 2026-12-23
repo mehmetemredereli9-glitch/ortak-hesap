@@ -1,5 +1,5 @@
 // Haftalık/aylık istatistik. Yalnız gerçek harcamalar sayılır; "Ödendi" kayıtları (settlement) harcama değildir.
-import type { Category, Expense, PaymentMethod } from './settle';
+import { sharesOf, type Category, type Expense, type PaymentMethod } from './settle.ts';
 
 export type Period = 'week' | 'month' | 'year';
 
@@ -44,11 +44,13 @@ export function breakdown(expenses: Expense[], p: Period, start: Date) {
   const byCategory = new Map<Category, number>();
   const byPayer = new Map<string, number>();
   const byMethod = new Map<PaymentMethod, number>();
+  const byShare = new Map<string, number>(); // kimin payına ne düştü
   let biggest: Expense | null = null;
   for (const e of list) {
     add(byCategory, e.category, e.amountCents);
     add(byPayer, e.payerId, e.amountCents);
     add(byMethod, e.method, e.amountCents);
+    for (const [id, cents] of sharesOf(e)) add(byShare, id, cents);
     if (!biggest || e.amountCents > biggest.amountCents) biggest = e;
   }
   return {
@@ -58,6 +60,7 @@ export function breakdown(expenses: Expense[], p: Period, start: Date) {
     byCategory: desc(byCategory),
     byPayer: desc(byPayer),
     byMethod: desc(byMethod),
+    byShare: desc(byShare),
   };
 }
 

@@ -7,8 +7,9 @@ import { useData } from '../src/useData';
 import { DateField } from '../src/DateField';
 import { pickReceipt } from '../src/pickReceipt';
 import { atDay, dayInRange, dayKey } from '../src/domain/date';
-import { formatCents, parseAmount, parseShare, type Category, type PaymentMethod } from '../src/domain/settle';
+import { formatCents, parseAmount, parseShare, type Category, type PaymentMethod, splitCents } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
+import { ShareBars } from '../src/ShareBars';
 import { Avatar, Button, CATEGORY, CheckBox, Chip, Label, METHOD_ICON, METHOD_LABEL, Segment, colors, notify, s, toast } from '../src/ui';
 import { t } from '../src/i18n';
 
@@ -163,6 +164,11 @@ function AddExpenseScreen() {
               : shares === null ? t('Geçersiz tutar var') : remaining === 0 ? t('✓ Tutarlar toplamı tutuyor') : `${remaining > 0 ? t('Dağıtılmamış') : t('Fazla')}: ${formatCents(Math.abs(remaining))}`}
           </Text>
         </View>}
+        {byAmount && cents !== null && ordered.length > 1 && (
+          <ShareBars total={cents} shares={shares && remaining === 0 ? shares : [...splitCents(cents, ordered).values()]}
+            people={people.map((p, index) => ({ id: p.id, name: p.name, index })).filter((p) => ordered.includes(p.id)).sort((a, b) => ordered.indexOf(a.id) - ordered.indexOf(b.id))}
+            onChange={(list) => setAmounts(Object.fromEntries(ordered.map((pid, i) => [pid, (list[i] / 100).toFixed(2).replace('.', ',')])))} />
+        )}
         {people.map((p, i) => {
           const on = participants.includes(p.id);
           return (

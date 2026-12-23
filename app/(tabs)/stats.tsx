@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
-import { useGroupId, useSignedIn } from '../../src/api';
+import { myUserId, useGroupId, useSignedIn } from '../../src/api';
 import { useData } from '../../src/useData';
 import { formatCents, type Category } from '../../src/domain/settle';
 import { summarize } from '../../src/domain/settle';
@@ -9,8 +9,9 @@ import { monthSpending } from '../../src/domain/budget';
 import { reportHtml } from '../../src/domain/report';
 import { printHtml } from '../../src/print';
 import { breakdown, changePercent, periodLabel, periodTotals, running, shift, startOf, type Period } from '../../src/domain/stats';
-import { Avatar, Button, CATEGORY, CategoryIcon, Empty, IconTile, Loading, METHOD_ICON, METHOD_LABEL, Segment, avatarColor, colors, dayLabel, fullDate, notify, paidBy, signed, s, timeOf } from '../../src/ui';
-import { Donut, PeriodBars, RunningLine } from '../../src/Decor';
+import { Avatar, Button, CATEGORY, CategoryIcon, Empty, Loading, METHOD_ICON, METHOD_LABEL, Segment, avatarColor, colors, dayLabel, fullDate, notify, paidBy, signed, s, timeOf } from '../../src/ui';
+import { Donut, HeroBackground, PeriodCurve, PersonColumns, RunningLine } from '../../src/Decor';
+import { ExpenseRows } from '../../src/ExpenseList';
 import { Icon } from '../../src/Icon';
 import { Screen } from '../../src/Screen';
 import { Pop } from '../../src/Dialogs';
@@ -56,6 +57,9 @@ function StatsScreen() {
   const change = changePercent(current.total, previous.total);
   const older = expenses.some((e) => new Date(e.date) < current.start);
   const go = (n: number) => { setBack(back + n); setPicked(undefined); };
+  const me = people.find((p) => p.userId === myUserId())?.id ?? '';
+  const mineOf = (start: Date) => new Map(breakdown(expenses, period, start).byShare).get(me) ?? 0;
+  const inPeriod = expenses.filter((e) => e.kind === 'expense' && startOf(new Date(e.date), period).getTime() === current.start.getTime());
   const steps = period === 'week' ? 7 : period === 'year' ? 12 : 31;
   const slices = (Object.keys(CATEGORY) as Category[]).flatMap((c) => b.byCategory.filter(([k]) => k === c).map(([k, value]) => ({ key: k, value, color: CATEGORY[k].color })));
   const pickedCents = b.byCategory.find(([c]) => c === picked)?.[1];
@@ -99,6 +103,30 @@ function StatsScreen() {
         <Button small secondary icon="right" label={t('Sonraki dönem')} onPress={() => go(-1)} disabled={back === 0} />
       </View>
 
+      <View style={s.hero}>
+        <HeroBackground />
+        <Text style={s.heroLabel} accessibilityRole="header">{period === 'month' ? t('Aylık gidişat') : period === 'week' ? t('Haftalık gidişat') : t('Yıllık gidişat')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 6 }}>
+          <Text style={s.heroValue} numberOfLines={1} adjustsFontSizeToFit>{formatCents(current.total)}</Text>
+          {change !== null && (
+            <View style={st.pill}>
+              <Icon name={change > 0 ? 'trendUp' : change < 0 ? 'trendDown' : 'minus'} size={16} color="#fff" />
+              <Text style={st.pillText}>{`${change > 0 ? '+' : change < 0 ? '−' : ''}%${Math.abs(change)} · ${t('Önceki {0} göre', unit)}`}</Text>
+            </View>
+          )}
+        </View>
+        <View style={{ marginTop: 10 }}>
+          <PeriodCurve selected={selected} onSelect={(i) => go(selected - i)} average={average} averageLabel={t('Ortalama {0}', formatCents(average))} totalLabel={t('Grubun toplamı')} mineLabel={t('Senin payın')}
+            points={totals.map((x) => ({ key: x.start.getTime(), value: x.total, mine: mineOf(x.start), short: periodLabel(x.start, period, true), long: periodLabel(x.start, period) }))} />
+        </View>
+        <View style={s.heroStats}>
+          <View style={s.heroStat}><Text style={s.heroStatLabel}>{t('Ödediğin')}</Text><Text style={s.heroStatValue}>{formatCents(new Map(b.byPayer).get(me) ?? 0)}</Text></View>
+          <View style={s.heroDivider} />
+          <View style={s.heroStat}><Text style={s.heroStatLabel}>{t('Payına düşen')}</Text><Text style={s.heroStatValue}>{formatCents(mineOf(current.start))}</Text></View>
+        </View>
+      </View>
+
+      {b.count > 0 && <Text style={s.section} accessibilityRole="header">{t('En yüksek harcama kategorileri')}</Text>}
       {b.count === 0 ? <Empty icon="chart" title={t('Bu dönemde harcama yok')} text={t('Grafikte başka bir döneme dokunun ya da yeni harcama ekleyin.')} /> : (
         <View style={[s.card, s.table]}>
           <Pop key={period + back}>
@@ -125,18 +153,6 @@ function StatsScreen() {
         </View>
       )}
 
-      {change !== null && (
-        <View style={[s.card, s.row]}>
-          <IconTile name={change > 0 ? 'trendUp' : change < 0 ? 'trendDown' : 'minus'} color={change > 0 ? colors.minus : colors.plus} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.muted}>{t('Önceki {0} göre', unit)}</Text>
-            <Text style={[st.change, { color: change > 0 ? colors.minus : change < 0 ? colors.plus : colors.muted }]}>
-              {`${change > 0 ? '+' : change < 0 ? '−' : ''}%${Math.abs(change)} (${signed(current.total - previous.total)})`}
-            </Text>
-          </View>
-        </View>
-      )}
-
       {b.count > 0 && (
         <View style={st.tiles}>
           {[[t('Harcama'), t('{0} adet', b.count)], [t('Ortalama'), formatCents(avg)], [t('Kişi başı'), formatCents(perHead)]].map(([k, v]) => (
@@ -145,14 +161,14 @@ function StatsScreen() {
         </View>
       )}
 
-      <View style={s.card}>
-        <View style={[s.row, { marginBottom: 8 }]}>
-          <Text style={st.cardTitle} accessibilityRole="header">{period === 'month' ? t('Aylık gidişat') : period === 'week' ? t('Haftalık gidişat') : t('Yıllık gidişat')}</Text>
-          <Text style={s.trSub}>{t('Bir döneme dokun')}</Text>
-        </View>
-        <PeriodBars selected={selected} onSelect={(i) => go((selected - i))} average={average} averageLabel={t('Ortalama {0}', formatCents(average))}
-          bars={totals.map((x) => ({ key: x.start.getTime(), value: x.total, short: periodLabel(x.start, period, true), long: periodLabel(x.start, period) }))} />
-      </View>
+      {b.count > 0 && (
+        <>
+          <Text style={s.section} accessibilityRole="header">{t('Kişi başına düşen')}</Text>
+          <View style={s.card}>
+            <PersonColumns items={b.byShare.map(([id, cents]) => ({ id, name: nameOf(id), index: indexOf(id), cents, percent: pct(cents, b.total) }))} />
+          </View>
+        </>
+      )}
 
       {current.total + previous.total > 0 && (
         <View style={[s.card, { gap: 10 }]}>
@@ -165,6 +181,12 @@ function StatsScreen() {
       {b.count > 0 && (
         <>
           {period === 'month' && <Button secondary icon="file" title={t('Aylık rapor (PDF)')} onPress={onReport} />}
+
+          <View style={s.row}>
+            <Text style={s.section} accessibilityRole="header">{t('Son harcamalar')}</Text>
+            <Button small secondary title={t('Tümünü gör')} onPress={() => router.push('/expenses')} />
+          </View>
+          <View style={[s.card, s.table]}><ExpenseRows expenses={inPeriod.slice(0, 4)} people={people} withDay /></View>
 
           <Text style={s.section} accessibilityRole="header">{t('Kim ödedi')}</Text>
           <View style={[s.card, s.table]}>
@@ -221,7 +243,8 @@ function StatsScreen() {
 
 const st = StyleSheet.create({
   period: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.text },
-  change: { fontSize: 17, fontWeight: '800' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
+  pillText: { color: '#fff', fontSize: 12.5, fontWeight: '700' },
   cardTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
   itemPct: { fontSize: 12.5, fontWeight: '600', color: colors.text2, minWidth: 38, textAlign: 'right' },
   track: { height: 8, borderRadius: 4, backgroundColor: colors.track, overflow: 'hidden' },

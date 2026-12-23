@@ -958,6 +958,28 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Activity_is_filtered_by_type_and_person_and_shows_previous_values()
+    {
+        var a = await User();
+        var g = await NewGroup(a);
+        var other = (await Json(await a.PostAsJsonAsync($"/groups/{g}/people", new { name = "Can" }))).GetProperty("id").GetString();
+        await a.PutAsJsonAsync($"/groups/{g}/budget", new { amountCents = 50000 });
+        await a.PutAsJsonAsync($"/groups/{g}/budget", new { amountCents = 75000 });
+        await a.PutAsJsonAsync($"/groups/{g}/people/{other}/limit", new { amountCents = 20000 });
+        async Task<List<JsonElement>> Log(string q) => (await Json(await a.GetAsync($"/groups/{g}/activity?{q}"))).EnumerateArray().ToList();
+
+        var edits = await Log("type=edited");
+        Assert.Equal(["person_limit_set", "budget_set", "budget_set"], edits.Select(x => x.GetProperty("kind").GetString()));
+        Assert.Equal("Limit: yok → 200,00\u00a0₺", edits[0].GetProperty("detail").GetString());
+        Assert.Equal("Bütçe: 500,00\u00a0₺ → 750,00\u00a0₺", edits[1].GetProperty("detail").GetString());
+        // Dört tür birlikte bütün geçmişi verir: hiçbir kayıt süzgeçlerin arasında kaybolmaz.
+        var all = await Log("");
+        Assert.Equal(all.Count, (await Log("type=added")).Count + edits.Count + (await Log("type=deleted")).Count + (await Log("type=other")).Count);
+        Assert.Equal(all.Count, (await Log($"userId={all[0].GetProperty("userId").GetString()}")).Count);
+        Assert.Empty(await Log($"userId={Guid.NewGuid()}"));
+    }
+
+    [Fact]
     public async Task Activity_is_paged_without_overlap()
     {
         var a = await User();

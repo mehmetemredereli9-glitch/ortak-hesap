@@ -1,7 +1,11 @@
+using System.Data.Common;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 namespace OrtakHesap.Api;
 
@@ -23,6 +27,16 @@ public class Metrics
     readonly Queue<Bucket> history = new();
     Bucket? current;
 
+    // Açılıştan beri: süre dağılımı, uç başına yük ve veritabanı.
+    static readonly int[] Steps = [10, 50, 100, 250, 500, 1000];
+    readonly int[] spread = new int[Steps.Length + 1];
+    sealed class Tally { public long Count, Errors; public double Total, Max; public void Add(double ms, bool failed) { Count++; Total += ms; Max = Math.Max(Max, ms); if (failed) Errors++; } }
+    readonly Dictionary<string, Tally> routes = []; // uçların sayısı kadar büyür: anahtar adres değil, kalıbıdır
+    readonly Tally queries = new();
+    readonly double[] lastQueries = new double[1000];
+    long slowQueries;
+    public const int SlowQueryMs = 200;
+
     void Note(double ms, bool failed)
     {
         var at = new DateTime(DateTime.UtcNow.Ticks / Slot.Ticks * Slot.Ticks, DateTimeKind.Utc);
@@ -32,7 +46,28 @@ public class Metrics
     }
     static double P(double[] sorted, double p) => sorted.Length == 0 ? 0 : Math.Round(sorted[(int)((sorted.Length - 1) * p)], 1);
 
-    public void Request(double ms, bool failed) { lock (gate) { last[requests++ % last.Length] = ms; if (failed) Add(server); Note(ms, failed); } }
+    public void Request(string route, double ms, bool failed)
+    {
+        lock (gate)
+        {
+            last[requests++ % last.Length] = ms;
+            if (failed) Add(server);
+            Note(ms, failed);
+            var i = Array.FindIndex(Steps, x => ms < x);
+            spread[i < 0 ? Steps.Length : i]++;
+            if (!routes.TryGetValue(route, out var tally)) routes[route] = tally = new();
+            tally.Add(ms, failed);
+        }
+    }
+    public void Query(double ms, bool failed)
+    {
+        lock (gate)
+        {
+            lastQueries[queries.Count % lastQueries.Length] = ms;
+            queries.Add(ms, failed);
+            if (ms >= SlowQueryMs) slowQueries++;
+        }
+    }
     public void ClientError() { lock (gate) Add(client); }
     static void Add(Queue<DateTime> q) { q.Enqueue(DateTime.UtcNow); if (q.Count > 1000) q.Dequeue(); }
 
@@ -42,8 +77,14 @@ public class Metrics
         {
             var since = DateTime.UtcNow - Window;
             var times = last.Take((int)Math.Min(requests, last.Length)).Order().ToArray();
+            var queryTimes = lastQueries.Take((int)Math.Min(queries.Count, lastQueries.Length)).Order().ToArray();
+            using var self = Process.GetCurrentProcess();
             return new { uptimeMinutes = (int)(DateTime.UtcNow - started).TotalMinutes, requests, p50Ms = P(times, .5), p95Ms = P(times, .95),
                 recentServerErrors = server.Count(t => t > since), recentClientErrors = client.Count(t => t > since),
+                spread = spread.Select((count, i) => new { underMs = i < Steps.Length ? Steps[i] : (int?)null, count }).ToList(),
+                routes = routes.OrderByDescending(r => r.Value.Count).Take(8).Select(r => new { route = r.Key, count = r.Value.Count, errors = r.Value.Errors, avgMs = Math.Round(r.Value.Total / r.Value.Count, 1), maxMs = Math.Round(r.Value.Max, 1) }).ToList(),
+                database = new { queries = queries.Count, errors = queries.Errors, p50Ms = P(queryTimes, .5), p95Ms = P(queryTimes, .95), maxMs = Math.Round(queries.Max, 1), slow = slowQueries, slowMs = SlowQueryMs },
+                process = new { memoryMb = self.WorkingSet64 / 1048576, cpuPercent = Math.Round(self.TotalProcessorTime / (DateTime.Now - self.StartTime) / Environment.ProcessorCount * 100, 1) },
                 history = history.Where(b => b.At > DateTime.UtcNow.AddDays(-1)).Select(b =>
                 {
                     var ms = b.Ms.Take(b.Requests).Order().ToArray();
@@ -53,11 +94,37 @@ public class Metrics
     }
 }
 
+// Her sorgunun süresini sayar. Yavaş sorgunun metni günlüğe yazılır; metinde yalnız parametre adları vardır, değerleri yoktur.
+public class QueryTimer(Metrics metrics, ILogger<QueryTimer> log) : DbCommandInterceptor
+{
+    void Note(CommandEndEventData e, bool failed = false)
+    {
+        metrics.Query(e.Duration.TotalMilliseconds, failed);
+        if (e.Duration.TotalMilliseconds >= Metrics.SlowQueryMs) log.LogWarning("Yavaş sorgu: {Ms} ms {Sql}", (int)e.Duration.TotalMilliseconds, e.Command.CommandText);
+    }
+    public override DbDataReader ReaderExecuted(DbCommand c, CommandExecutedEventData e, DbDataReader r) { Note(e); return r; }
+    public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand c, CommandExecutedEventData e, DbDataReader r, CancellationToken t = default) { Note(e); return new(r); }
+    public override int NonQueryExecuted(DbCommand c, CommandExecutedEventData e, int r) { Note(e); return r; }
+    public override ValueTask<int> NonQueryExecutedAsync(DbCommand c, CommandExecutedEventData e, int r, CancellationToken t = default) { Note(e); return new(r); }
+    public override void CommandFailed(DbCommand c, CommandErrorEventData e) => Note(e, true);
+    public override Task CommandFailedAsync(DbCommand c, CommandErrorEventData e, CancellationToken t = default) { Note(e, true); return Task.CompletedTask; }
+}
+
 public static class Observability
 {
     public static void AddObservability(this WebApplicationBuilder builder)
     {
-        builder.Services.AddSingleton<Metrics>();
+        builder.Services.AddSingleton<Metrics>().AddSingleton<QueryTimer>();
+        // OpenTelemetry: istek ve sorgu izleri, OTEL_EXPORTER_OTLP_ENDPOINT verilirse o toplayıcıya gider; verilmezse hiç kurulmaz.
+        if (!string.IsNullOrEmpty(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+            builder.Services.AddOpenTelemetry().ConfigureResource(r => r.AddService("ortakhesap-api")).WithTracing(t => t
+                .AddAspNetCoreInstrumentation(o =>
+                {
+                    o.Filter = ctx => !ctx.Request.Path.StartsWithSegments("/health") && !ctx.Request.Path.StartsWithSegments("/api/health");
+                    // Adresin kendisi (kimlik, davet kodu, sorgu) dışarı çıkmaz, kalıbı çıkar.
+                    o.EnrichWithHttpResponse = (activity, res) => { activity.SetTag("url.path", (res.HttpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText); activity.SetTag("url.query", null); };
+                })
+                .AddSource("Npgsql").AddOtlpExporter());
         if (builder.Environment.IsProduction()) builder.Logging.ClearProviders().AddJsonConsole(o => { o.UseUtcTimestamp = true; o.TimestampFormat = "O"; });
     }
 
@@ -72,11 +139,12 @@ public static class Observability
             if ((ctx.GetEndpoint() ?? ctx.Features.Get<IExceptionHandlerFeature>()?.Endpoint) is not RouteEndpoint e) return; // sayfa dosyaları sayılmaz
             // Yoklamalar milisaniyenin altında, canlı bağlantı dakikalarca sürer: ikisi de kullanıcının gördüğü süreyi ve hata oranını bozar.
             // Adrese değil kalıba bakılır: UsePathBase dönüşte /api önekini geri koyar.
-            if (e.RoutePattern.RawText is { } route && (route.StartsWith("/health") || route.StartsWith("/live"))) return;
+            if (e.RoutePattern.RawText is { } path && (path.StartsWith("/health") || path.StartsWith("/live"))) return;
             var (ms, status) = (clock.Elapsed.TotalMilliseconds, ctx.Response.StatusCode);
-            metrics.Request(ms, status == 500 || status == 503 && ctx.Features.Get<IExceptionHandlerFeature>() is not null); // demo doluluğu da 503 verir, o arıza değil
+            var route = $"{ctx.Request.Method} {e.RoutePattern.RawText}";
+            metrics.Request(route, ms, status == 500 || status == 503 && ctx.Features.Get<IExceptionHandlerFeature>() is not null); // demo doluluğu da 503 verir, o arıza değil
             // Adresin kalıbı yazılır, kendisi değil: davet kodu ya da kimlik günlüğe girmesin.
-            if (ms > 1000) app.Logger.LogWarning("Yavaş istek: {Method} {Route} {Status} {Ms} ms", ctx.Request.Method, e.RoutePattern.RawText, status, (int)ms);
+            app.Logger.Log(ms > 1000 ? LogLevel.Warning : LogLevel.Information, "İstek: {Route} {Status} {Ms} ms {TraceId}", route, status, (int)ms, System.Diagnostics.Activity.Current?.TraceId.ToString() ?? ctx.TraceIdentifier);
         });
         // Beklenmeyen hata tek yerde yakalanır: ayrıntı günlüğe, kullanıcıya yalnız bulmaya yarayan kod.
         app.UseExceptionHandler(new ExceptionHandlerOptions

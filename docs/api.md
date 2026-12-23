@@ -63,7 +63,7 @@ Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.
 | `PUT /groups/{groupId}/budget` | `amountCents` (null: kaldır) | Aylık bütçe |
 | `POST /groups/{groupId}/invite` | `?renew=true` | Davet kodu |
 | `POST /groups/{groupId}/leave` | `?deleteGroup=true` (son üye için şart; grup silinir) | Gruptan ayrılır |
-| `GET /groups/{groupId}/activity` | `?before=&beforeId=` | Geçmiş, sayfa sayfa |
+| `GET /groups/{groupId}/activity` | `?before=&beforeId=&type=&userId=` (type: added, edited, deleted, other) | Geçmiş, sayfa sayfa; türe ve kişiye göre süzülür |
 | `GET /groups/{groupId}/export.csv` | | CSV |
 | `POST /groups/{groupId}/people` | `name` | Hesapsız kişi ekler |
 | `PUT /groups/{groupId}/people/{id}` | `name` | Adını değiştirir |

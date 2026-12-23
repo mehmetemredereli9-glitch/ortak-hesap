@@ -44,8 +44,9 @@ public static class PeopleService
         var person = await db.People.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId);
         if (person is null) return Result.NotFound();
         if (person.LimitCents == r.AmountCents) return Result.Done;
+        var old = person.LimitCents;
         person.LimitCents = r.AmountCents;
-        Log(db, groupId, uid, "person_limit_set", person.Name, r.AmountCents);
+        Log(db, groupId, uid, "person_limit_set", person.Name, r.AmountCents, $"Limit: {Tl(old)} → {Tl(r.AmountCents)}");
         await db.SaveChangesAsync();
         return Result.Done;
     }
