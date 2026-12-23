@@ -123,7 +123,7 @@ function StatsScreen() {
             const on = i === selected;
             return (
               <Pressable key={t.start.getTime()} style={st.column} onPress={() => setSelected(i)}
-                accessibilityRole="button" accessibilityLabel={`${periodLabel(t.start, period)}: ${formatCents(t.total)}`}>
+                accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${periodLabel(t.start, period, true)}, ${periodLabel(t.start, period)}: ${formatCents(t.total).replace(/,\d+/, '')}`}>
                 <Text style={[st.barValue, !on && { opacity: 0 }]} numberOfLines={1}>{formatCents(t.total).replace(/,\d+/, '')}</Text>
                 <View style={[st.bar, { height: Math.max((t.total / max) * CHART_HEIGHT, 4), backgroundColor: on ? colors.primary : '#d5ebe8' }]} />
                 <Text style={[st.barLabel, on && { color: colors.primary, fontWeight: '700' }]}>{periodLabel(t.start, period, true)}</Text>
@@ -220,7 +220,7 @@ const st = StyleSheet.create({
   segment: { flexDirection: 'row', backgroundColor: colors.border, borderRadius: 12, padding: 3 },
   segmentItem: { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
   segmentOn: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
-  segmentText: { fontSize: 14, fontWeight: '600', color: colors.muted },
+  segmentText: { fontSize: 14, fontWeight: '600', color: '#4b5563' },
   segmentTextOn: { color: '#111827' },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { fontSize: 12, fontWeight: '700' },

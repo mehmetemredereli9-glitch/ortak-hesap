@@ -74,7 +74,7 @@ function ActivityList() {
   }
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
+    <ScrollView tabIndex={0} style={s.screen} contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
       <Text style={s.trSub}>{t('Grupta kim neyi ne zaman ekledi veya sildi. Silinen kayıtlar da burada kalır.')}</Text>
       {days.map((d) => (
         <View key={d.label} style={{ gap: 6 }}>

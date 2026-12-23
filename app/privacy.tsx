@@ -47,7 +47,7 @@ const sections: [string, string[]][] = [
 
 export default function Privacy() {
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+    <ScrollView tabIndex={0} style={s.screen} contentContainerStyle={s.content}>
       <Text style={s.muted}>Son güncelleme: {UPDATED}</Text>
       {sections.map(([title, lines]) => (
         <View key={title} style={[s.card, { gap: 8 }]}>

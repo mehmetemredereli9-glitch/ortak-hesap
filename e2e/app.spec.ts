@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 async function signUp(browser: Browser, path: string, name: string) {
@@ -522,4 +523,23 @@ test('yakalanmayan hata sunucuya adres sorgusu olmadan bildirilir', async ({ pag
   expect(request.postDataJSON()).toMatchObject({ message: 'E2E hata', page: '/login' });
   expect(request.postData()).not.toContain('gizli');
   expect((await request.response())!.status()).toBe(204);
+});
+
+test('ekranlarda WCAG A ve AA ihlali yok', async ({ page }) => {
+  const problems: string[] = [];
+  const scan = async (name: string) => {
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    for (const v of violations) problems.push(`${name}: ${v.id} (${v.nodes.length}) ${v.nodes[0].html.slice(0, 160)} ${v.nodes[0].failureSummary?.split('\n')[1] ?? ''}`);
+  };
+  await page.goto('/login');
+  await expect(page.getByRole('button', { name: 'Demo olarak dene' })).toBeVisible();
+  await scan('/login');
+  await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+  await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
+  for (const [path, text] of [['/', 'Hesaplaşma'], ['/stats', 'Kategoriler'], ['/add', 'Kim ödedi?'], ['/pay', 'Kime?'], ['/groups', 'Yeni grup kur'], ['/activity', 'Grupta kim neyi'], ['/privacy', 'Ne zaman silinir?']]) {
+    await page.goto(path);
+    await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
+    await scan(path);
+  }
+  expect(problems).toEqual([]);
 });
