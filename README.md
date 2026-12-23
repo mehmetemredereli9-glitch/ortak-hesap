@@ -12,7 +12,7 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 |---|---|---|
 | <img src="docs/ekran-ana.png" width="240" alt="Grup özeti, bütçe ve hesaplaşma"> | <img src="docs/ekran-istatistik.png" width="240" alt="Aylık istatistik ve önceki ayla karşılaştırma"> | <img src="docs/ekran-ingilizce.png" width="240" alt="Uygulamanın İngilizce hâli"> |
 
-**Belgeler:** [mimari ve veritabanı diyagramları](docs/mimari.md) · [API](docs/api.md) · [güvenlik denetimi](docs/guvenlik.md) · [performans ölçümü](docs/performans.md) · [işletim ve geri dönüş](docs/isletim.md) · [teknik kararlar](docs/adr/README.md) · [yol haritası durumu](docs/yol-haritasi.md)
+**Belgeler:** [mimari](#mimari) · [veritabanı diyagramı](docs/mimari.md#veritabanı) · [API](docs/api.md) · [güvenlik denetimi](docs/guvenlik.md) · [performans ölçümü](docs/performans.md) · [işletim ve geri dönüş](docs/isletim.md) · [teknik kararlar](docs/adr/README.md) · [yol haritası durumu](docs/yol-haritasi.md) · [abonelik](#abonelik-ve-servisler) · [lisans](#lisans)
 
 ## Özellikler
 
@@ -106,23 +106,42 @@ cd api; dotnet test # API entegrasyon testleri (xUnit + WebApplicationFactory)
 
 ## Mimari
 
+<img src="docs/mimari-3b.png" alt="Mimarinin 3B ağacı: cihaz, sunucu, veritabanı, dış servisler ve otomasyon dalları">
+
+Web sitesi ve Android uygulaması aynı koddan çıkar. Site ve API tek Docker servisidir, kalıcı veri PostgreSQL'dedir.
+
+```mermaid
+flowchart LR
+  subgraph Cihaz
+    UI["Ekranlar<br/>app/"] --> DATA["Veri katmanı<br/>src/api.ts, useData.ts"]
+    UI --> DOMAIN["Hesap mantığı<br/>src/domain"]
+    DATA <--> CACHE[("Yerel kopya ve<br/>gönderilmemiş kayıtlar")]
+  end
+  subgraph Render["Render: tek Docker servisi"]
+    WEB["Web dosyaları<br/>wwwroot"]
+    API["ASP.NET Core API<br/>/api"]
+  end
+  DATA -- "HTTPS / JSON" --> API
+  UI -. "ilk açılış" .-> WEB
+  API --> DB[("PostgreSQL<br/>Neon")]
+  API -. "şifre sıfırlama" .-> MAIL["Brevo"]
+  API -. "içi boş bildirim" .-> PUSH["Tarayıcı bildirim<br/>sunucuları"]
+  GH["GitHub Actions"] -- "testler yeşilse yayın" --> Render
+  GH -. "3 saatte bir yoklama" .-> API
+  PC["Günlük yedek görevi"] --> DB
+  PC -- "şifreli dosya" --> OD["OneDrive"]
 ```
-app/                 ekranlar (expo-router, dosya tabanlı)
-  index.tsx          grup özeti, hesaplaşma, harcama listesi
-  add.tsx            yeni harcama + fiş
-  person/[id].tsx    kişi detayı
-  expense/[id].tsx   harcama detayı
-src/domain/settle.ts saf hesap mantığı: bölüşüm, bakiye, hesaplaşma (UI/DB'den bağımsız)
-  login.tsx          giriş / kayıt
-  groups.tsx         grup listesi, grup oluşturma, davet koduyla katılma
-src/api.ts           API istemcisi, token ve seçili grup
-src/storage(.web).ts oturum deposu: telefonda token expo-secure-store'da; web'de token httpOnly çerezde, burada yalnız giriş işareti
-src/receipt(.web).ts fişi yüklemeye hazırlar (1280 px JPEG'e küçültür)
-api/OrtakHesap.Api   ASP.NET Core minimal API, EF Core (geliştirmede SQLite, yayında PostgreSQL), JWT
-api/OrtakHesap.Api.Tests  entegrasyon testleri
-src/useData.ts       ekran öne gelince seçili grubun verisini sunucudan çeken hook
-src/ui.tsx           ortak bileşenler ve stiller
-```
+
+| Klasör | İş |
+|---|---|
+| `app/` | Ekranlar (expo-router: her dosya bir ekran) |
+| `src/domain/` | Hesap mantığı: bölüşüm, bakiye, hesaplaşma, istatistik, internetsiz kuyruk. Ekrandan ve veritabanından bağımsız |
+| `src/` | API istemcisi, veri yenileme, ortak bileşenler |
+| `api/OrtakHesap.Api/` | ASP.NET Core API, EF Core (geliştirmede SQLite, yayında PostgreSQL) |
+| `api/OrtakHesap.Api.Tests/` | API testleri |
+| `e2e/` | Tarayıcı testleri |
+
+Veritabanı şeması ve internetsiz kayıt akışı: [docs/mimari.md](docs/mimari.md). Döndürülebilir 3B sürüm: [docs/mimari-3b.html](docs/mimari-3b.html) (GitHub çalıştırmaz, indirip tarayıcıda açın).
 
 Tasarım kararları:
 
@@ -218,3 +237,20 @@ dotnet ef migrations add <Ad> --context PgDb --output-dir Migrations/Postgres
 - E-posta doğrulama.
 - Android uygulamasına bildirim (Firebase hesabı gerekir) ve Play Store yayını.
 - Fiş okuma (OCR) ve karanlık tema.
+
+## Abonelik ve servisler
+
+Uygulama ücretsizdir: ücretli abonelik, reklam ya da uygulama içi satın alma yoktur. Yayındaki sürüm şu servislerin ücretsiz planlarıyla çalışır:
+
+| Servis | İş | Plan | Bilinmesi gereken |
+|---|---|---|---|
+| [Render](https://render.com) | Site ve API | Ücretsiz | 15 dakika boş kalınca uyur; `KeepAwake.cs` uyanık tutar |
+| [Neon](https://neon.tech) | PostgreSQL | Ücretsiz | Yalnız son 6 saate dönülebilir; günlük yedek bu yüzden var |
+| [Brevo](https://www.brevo.com) | Şifre sıfırlama e-postası | Ücretsiz | İsteğe bağlı; anahtar verilmezse yalnız bu özellik çalışmaz |
+| [GitHub Actions](https://github.com/features/actions) | Testler ve izleme | Ücretsiz kota | Testler yeşil değilse yayın olmaz |
+
+Kendi kopyanızı kurarken bu hesapları siz açarsınız; planların güncel sınırları servislerin kendi sayfalarındadır.
+
+## Lisans
+
+[MIT](LICENSE) © 2026 Mehmet Emre Dereli. Kodu kullanabilir, değiştirebilir ve dağıtabilirsiniz; telif ve lisans metni korunmalıdır. Proje Expo'nun MIT lisanslı başlangıç şablonundan başladı, onun telif satırı da lisans dosyasındadır.
