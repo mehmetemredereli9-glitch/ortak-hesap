@@ -773,6 +773,7 @@ test.describe('sahte sunucu cevabıyla', () => {
     await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
     await ok(page, 'bu cihazda tutuldu');
     expect((await page.request.put(`/api/groups/${groupId}/expenses/${e.id}`, { data: { ...e, date: undefined, amountCents: 15000 } })).status()).toBe(204);
+    await page.goto('about:blank'); // açık sayfa bağlantıyı önce fark ederse uyarı onda çıkar, geçişte kaybolur
     await context.setOffline(false);
     await page.goto('/sync');
     await ok(page, 'Bekleyen kayıt');
