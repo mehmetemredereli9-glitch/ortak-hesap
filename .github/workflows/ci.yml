@@ -103,16 +103,21 @@ jobs:
           -e Jwt__Key=yalniz-ci-icin-en-az-32-bayt-uzunlukta-anahtar
           -e "ConnectionStrings__Postgres=Host=localhost;Username=postgres;Password=test;Database=e2e"
           -e Demo__Enabled=true -e RateLimit__AuthPerMinute=1000 ortak-hesap
+      # Safari motoru Secure çerezi yalnız https'te kabul eder; yayın ayarını denemek için kendinden imzalı sertifika.
+      - run: |
+          mkdir tls && openssl req -x509 -newkey rsa:2048 -nodes -keyout tls/key.pem -out tls/cert.pem -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost
+          chmod 644 tls/key.pem
       - run: >
-          docker run -d --name iphone --network host
+          docker run -d --name iphone --network host -v ${{ github.workspace }}/tls:/tls:ro
           -e Jwt__Key=yalniz-ci-icin-en-az-32-bayt-uzunlukta-anahtar
           -e "ConnectionStrings__Postgres=Host=localhost;Username=postgres;Password=test;Database=iphone"
           -e Demo__Enabled=true -e RateLimit__AuthPerMinute=1000
-          -e ASPNETCORE_ENVIRONMENT=Development -e ASPNETCORE_HTTP_PORTS=8081 ortak-hesap
-      - run: curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8080/api/health http://localhost:8081/api/health
+          -e Kestrel__Certificates__Default__Path=/tls/cert.pem -e Kestrel__Certificates__Default__KeyPath=/tls/key.pem
+          -e ASPNETCORE_URLS=https://localhost:8081 ortak-hesap
+      - run: curl -k --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8080/api/health https://localhost:8081/api/health
       - run: npm run e2e -- --reporter=github,html
         env:
-          IPHONE_URL: http://localhost:8081
+          IPHONE_URL: https://localhost:8081
       - uses: actions/upload-artifact@v4
         if: always()
         with:

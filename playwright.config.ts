@@ -11,7 +11,7 @@ export default defineConfig({
   use: { baseURL: process.env.BASE_URL ?? 'http://localhost:8080', locale: 'tr-TR', timezoneId: 'Europe/Istanbul', trace: 'retain-on-failure' },
   projects: [
     { name: 'android', use: { ...devices['Pixel 7'] } },
-    // Safari'nin motoru (WebKit). http'de Secure çerezi kabul etmez; bu yüzden CI'da geliştirme ayarıyla açılan ayrı sunucuya bakar.
-    { name: 'iphone', use: { ...devices['iPhone 15'], baseURL: process.env.IPHONE_URL ?? process.env.BASE_URL ?? 'http://localhost:8080' } },
+    // Safari'nin motoru (WebKit). http'de Secure çerezi kabul etmez; bu yüzden CI'da kendinden imzalı sertifikayla https açan ayrı sunucuya bakar.
+    { name: 'iphone', use: { ...devices['iPhone 15'], ignoreHTTPSErrors: true, baseURL: process.env.IPHONE_URL ?? process.env.BASE_URL ?? 'http://localhost:8080' } },
   ],
 });

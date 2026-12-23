@@ -54,6 +54,7 @@ public static class ExpenseCommands
 
     internal static async Task<Result> Delete(Guid groupId, Guid id, int? version, Guid uid, AppDb db)
     {
+        await using var tx = await LockGroup(db, groupId);
         var e = await db.Expenses.Include(x => x.Participants).FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
         if (e is null) return Result.NotFound();
         if (version is { } v && v != e.Version) return Result.Conflict(changedBeforeDelete); // sürüm göndermeyen eski uygulama eskisi gibi siler
@@ -61,7 +62,8 @@ public static class ExpenseCommands
         db.Expenses.Remove(e);
         Log(db, groupId, uid, e.Kind == "settlement" ? "settlement_deleted" : "expense_deleted", e.Title, e.AmountCents, detail, e.Id);
         try { await db.SaveChangesAsync(); }
-        catch (DbUpdateException) when (!db.Expenses.Any(x => x.Id == id)) { } // aynı anda başkası da sildi: iş olmuş
+        catch (DbUpdateException) when (!db.Expenses.Any(x => x.Id == id)) { } // bu sırada grubun tamamı silindi: iş olmuş
+        await tx.CommitAsync();
         return Result.Done;
     }
 
@@ -69,12 +71,14 @@ public static class ExpenseCommands
     {
         var note = r.Note?.Trim() ?? "";
         if (note.Length is 0 or > 200) return Result.Invalid("İtiraz nedenini yazın (en fazla 200 karakter)");
+        await using var tx = await LockGroup(db, groupId); // aynı anda iki itirazdan biri ötekinin notunu ezmesin
         var e = await db.Expenses.FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
         if (e is null) return Result.NotFound();
         if (e.DisputedBy is not null) return Result.Conflict("Bu kayda zaten itiraz edilmiş");
         (e.DisputedBy, e.DisputeNote, e.DisputedAt) = (uid, note, DateTime.UtcNow);
         Log(db, groupId, uid, "expense_disputed", e.Title, e.AmountCents);
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         push.Notify(groupId, uid);
         return Result.Done;
     }
@@ -82,11 +86,13 @@ public static class ExpenseCommands
     // Her üye kaldırabilir (ör. ödeyen düzeltip sildi/yeniden ekledi ya da anlaşıldı); kim kaldırdığı geçmişte görünür.
     internal static async Task<Result> ResolveDispute(Guid groupId, Guid id, Guid uid, AppDb db)
     {
+        await using var tx = await LockGroup(db, groupId);
         var e = await db.Expenses.FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
         if (e?.DisputedBy is null) return Result.NotFound();
         (e.DisputedBy, e.DisputeNote, e.DisputedAt) = (null, null, null);
         Log(db, groupId, uid, "dispute_resolved", e.Title, e.AmountCents);
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return Result.Done;
     }
 }

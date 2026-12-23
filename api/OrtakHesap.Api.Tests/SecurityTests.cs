@@ -27,6 +27,30 @@ public class SecurityTests(Factory f) : IClassFixture<Factory>
     public async Task Mail_status_is_off_without_mail_settings() =>
         Assert.Contains("\"off\"", await f.CreateClient().GetStringAsync("/health/mail"));
 
+    [Fact]
+    public async Task Extra_fields_in_the_body_change_nothing()
+    {
+        var c = f.CreateClient();
+        var foreign = Guid.NewGuid().ToString();
+        async Task<JsonElement> Post(string url, object body) => await (await c.PostAsJsonAsync(url, body)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>();
+        var auth = await Post("/auth/register", new { id = foreign, email = $"{Guid.NewGuid():N}@ornek.com", password = "Guclu-Sifre-2026", name = "Ali", emailVerified = true, passwordHash = "x" });
+        c.DefaultRequestHeaders.Authorization = new("Bearer", auth.GetProperty("token").GetString());
+        Assert.NotEqual(foreign, (await c.GetFromJsonAsync<JsonElement>("/me")).GetProperty("id").GetString());
+
+        var g = (await Post("/groups", new { name = "Ev" })).GetProperty("id").GetString();
+        var can = (await Post($"/groups/{g}/people", new { name = "Can", userId = foreign, groupId = foreign, limitCents = 5 })).GetProperty("id").GetString();
+        await Post($"/groups/{g}/expenses", new
+        {
+            title = "Market", amountCents = 100, payerId = can, participantIds = new[] { can }, kind = "expense", method = "card", category = "market",
+            groupId = foreign, version = 7, disputedBy = foreign, disputeNote = "Sahte", receiptBy = foreign,
+        });
+        var group = await c.GetFromJsonAsync<JsonElement>($"/groups/{g}");
+        var person = group.GetProperty("people").EnumerateArray().Single(p => p.GetProperty("id").GetString() == can);
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (person.GetProperty("userId").ValueKind, person.GetProperty("limitCents").ValueKind));
+        var expense = Assert.Single(group.GetProperty("expenses").EnumerateArray());
+        Assert.Equal((0, JsonValueKind.Null), (expense.GetProperty("version").GetInt32(), expense.GetProperty("dispute").ValueKind));
+    }
+
     IEnumerable<(string Method, string Route)> Routes() => f.Services.GetRequiredService<IEnumerable<EndpointDataSource>>()
         .SelectMany(s => s.Endpoints).OfType<RouteEndpoint>()
         .SelectMany(e => e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Select(m => (m, "/" + e.RoutePattern.RawText!.Trim('/'))) ?? []).Distinct();

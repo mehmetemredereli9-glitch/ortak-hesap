@@ -6,7 +6,7 @@
 |---|---|---|
 | API1 Nesne yetkisi (IDOR) | Harcama ve kişi kimliği hep grup kimliğiyle birlikte aranır | Başka grubun kimliği kendi grubundan denenir |
 | API2 Kimlik doğrulama | İptal edilebilir oturum, HttpOnly çerez, artan bekleme | Çıkıştan sonra token, deneme yanılma, şifre değişimi |
-| API3 Alan yetkisi | Gövdeler ayrı kayıt tipleri; fazladan alan yok sayılır | |
+| API3 Alan yetkisi | Gövdeler ayrı kayıt tipleri; fazladan alan yok sayılır | Kimlik, sürüm, itiraz ve hesap bağı gövdeye eklenir, hiçbiri işlenmez |
 | API4 Kaynak tüketimi | IP ve kullanıcı sınırları, gövde ve fiş alanı üst sınırı | Sınır testleri |
 | API5 İşlev yetkisi | Üyelik filtresi grup yolunun tamamında | Uç nokta listesi uygulamadan okunur: hepsi oturumsuz 401, yabancıya 403 |
 | API6 İş akışı kötüye kullanımı | Aynı ödeme kilit altında iki kez yazılmaz | Eşzamanlı ödeme testi |

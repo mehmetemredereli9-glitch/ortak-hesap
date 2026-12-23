@@ -52,7 +52,7 @@ public static class GroupService
         return tx;
     }
 
-    // Grubun defterini değiştiren işler (kayıt ekleme ve düzenleme, kişi silme ve birleştirme, katılma) aynı grupta sırayla yapılır:
+    // Grubun defterini değiştiren işler (kayıt ekleme, düzenleme, silme ve itiraz, kişi silme ve birleştirme, katılma) aynı grupta sırayla yapılır:
     // kontrol ile yazma arasında kişi silinmesin, aynı kayıt iki kez açılmasın. Başka grupları bekletmez.
     internal static Task<IDbContextTransaction> LockGroup(AppDb db, Guid groupId) => OneAtATime(db, $"grup-{groupId}");
 
