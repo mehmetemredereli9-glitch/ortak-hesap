@@ -1,0 +1,34 @@
+# İşletim ve geri dönüş
+
+## Ortamlar
+
+| | Geliştirme | Yayın |
+|---|---|---|
+| Veritabanı | SQLite dosyası | PostgreSQL (yoksa sunucu açılmaz) |
+| İmza anahtarı | `user-secrets` | `Jwt__Key` ortam değişkeni |
+| CORS | Açık | Kapalı |
+| Çerez | http'de de çalışır | Yalnız https |
+| Günlük | Düz yazı | JSON |
+| E-posta | Konsola yazılır | Brevo |
+
+## İzleme
+
+- **Günlük:** Render paneli, Logs. Kullanıcının söylediği hata kodunu aratın (`Hata kodu ab12cd34`); hemen üstündeki satır hatanın kendisidir. Uygulamada oluşan hatalar `Uygulama hatası` ile başlar.
+- **Sayılar:** `/api/health/metrics`. Yeniden başlayınca sıfırlanır.
+- **Uyarı:** `nabiz.yml` 3 saatte bir siteye, veritabanına ve son hatalara bakar; sorun varsa GitHub e-posta atar.
+
+## Yeni sürüm bozuksa
+
+1. Render panelinde servisin **Events** sayfasından çalışan son sürüm için **Rollback** seçin. Render bundan sonra otomatik yayını kapatır.
+2. Kodda geri alın: `git revert <commit>` ve gönderin. Testler yeşilse yayına çıkar.
+3. Render'da otomatik yayını yeniden açın.
+
+Veritabanı geri alınmaz ve gerekmez: şema değişiklikleri yalnız ekler, önceki sürüm yeni sütunları görmezden gelir. Sütun silmek ya da adını değiştirmek gerekirse iki ayrı sürüme bölün.
+
+## Veri bozulduysa
+
+1. Son 6 saat içindeyse Neon panelinden o ana dönün.
+2. Daha eskiyse Neon'daki `yedek-YYYYAAGG` dalına geçin.
+3. Neon erişilemiyorsa şifreli dosyayı boş bir veritabanına yükleyin (README, "Yedek"). Yedek anahtarı şifre yöneticinizde olmalı.
+
+Geri yükleme her gönderimde CI'da gerçek dosyayla denenir.

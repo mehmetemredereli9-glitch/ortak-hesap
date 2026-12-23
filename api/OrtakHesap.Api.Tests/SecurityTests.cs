@@ -18,6 +18,16 @@ public class SecurityTests(Factory f) : IClassFixture<Factory>
         .SelectMany(s => s.Endpoints).OfType<RouteEndpoint>()
         .SelectMany(e => e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Select(m => (m, "/" + e.RoutePattern.RawText!.Trim('/'))) ?? []).Distinct();
 
+    [Fact]
+    public void Belgede_her_uc_nokta_var()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir!.FullName, "docs", "api.md"))) dir = dir.Parent;
+        var doc = File.ReadAllText(Path.Combine(dir.FullName, "docs", "api.md"));
+        var missing = Routes().Select(r => $"`{r.Method} {r.Route.Replace(":guid", "")}`").Where(r => !doc.Contains(r)).ToList();
+        Assert.True(missing.Count == 0, string.Join("\n", missing));
+    }
+
     async Task<(HttpClient Http, string Group, string Person, string Expense)> UserWithGroup()
     {
         var c = f.CreateClient();

@@ -8,6 +8,12 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
   <a href="https://ortak-hesap.onrender.com"><img src="docs/tanitim.gif" width="300" alt="Demo: kimin kime borçlu olduğu, harcama ekleme ve aylık istatistik"></a>
 </p>
 
+| Ana ekran | İstatistik | İngilizce |
+|---|---|---|
+| <img src="docs/ekran-ana.png" width="240" alt="Grup özeti, bütçe ve hesaplaşma"> | <img src="docs/ekran-istatistik.png" width="240" alt="Aylık istatistik ve önceki ayla karşılaştırma"> | <img src="docs/ekran-ingilizce.png" width="240" alt="Uygulamanın İngilizce hâli"> |
+
+**Belgeler:** [mimari ve veritabanı diyagramları](docs/mimari.md) · [API](docs/api.md) · [güvenlik denetimi](docs/guvenlik.md) · [performans ölçümü](docs/performans.md) · [işletim ve geri dönüş](docs/isletim.md) · [teknik kararlar](docs/adr/README.md) · [yol haritası durumu](docs/yol-haritasi.md)
+
 ## Özellikler
 
 - Kişi ekleme (grupta en çok 50); harcamada geçen kişi silinemez. Kişinin gruptaki adı kişi ekranından düzeltilir; aynı adla katılan "Mehmet (2)" olur.
@@ -26,6 +32,10 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 - **Arama ve paylaşma:** ana ekranda harcama ya da kişi adıyla arama; hesaplaşma listesi "Paylaş" ile WhatsApp'a ya da telefonun paylaşım penceresine gider.
 - **Tutarla bölme:** harcama eklerken "Eşit" ya da "Tutarla" seçilir; tutarla bölmede her kişinin payı girilir, toplam tutmadan kaydedilmez.
 - **Düzenleme:** harcama detayında "✏️ Düzenle" ile ad, tutar, ödeyen, yöntem, kategori ve kişiler değiştirilir; tarih ve fiş korunur, eski ad ve tutar geçmişe yazılır.
+- **Bütçe ve limit:** gruba aylık bütçe, kişiye aylık pay limiti konur; %80'de uyarır, aşılınca kırmızı olur. Harcamayı engellemez.
+- **Aylık rapor:** istatistik ekranı kategorileri önceki dönemle karşılaştırır; "Aylık rapor" yazdırma penceresini açar, oradan PDF kaydedilir.
+- **Bildirim (web):** açılırsa gruba harcama eklenince ya da itiraz edilince tarayıcı bildirimi gelir. İçi boştur; tutar ve ad bildirim sunucularından geçmez.
+- **Dil:** Türkçe ve İngilizce (giriş ve Gruplar ekranında). Gizlilik metni ve bazı sunucu mesajları yalnız Türkçedir.
 - **İtiraz:** bir üye harcama detayından "İtiraz et" ile nedenini yazar; harcamada ve listede "⚠️ itiraz var" görünür. Herhangi bir üye itirazı kaldırabilir; iki işlem de geçmişe yazılır.
 
 ## Çalıştırma
@@ -64,13 +74,12 @@ Giriş ekranında **"Demo olarak dene"** düğmesi var: kayıt olmadan, örnek h
 
 ### Uygulama
 
-1. Telefona **Expo Go** uygulamasını kurun (Play Store / App Store).
-2. Proje klasöründe:
-   ```powershell
-   npm install
-   npx expo start
-   ```
-3. Çıkan QR kodu okutun: Android'de Expo Go ile, iPhone'da Kamera uygulamasıyla. Telefon ve bilgisayar aynı Wi-Fi ağında olmalı. Bağlanmazsa `npx expo start --tunnel` deneyin.
+```powershell
+npm install
+npx expo start
+```
+
+Tarayıcıda `http://localhost:8081` açılır. Android için emülatör açıkken `a` tuşuna basın ya da APK derleyin (aşağıda, "Telefon uygulaması").
 
 ### Web (tarayıcıda)
 
@@ -140,7 +149,7 @@ Tasarım kararları:
 - **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; tür dosyanın ilk baytlarından belirlenir. İstek gövdesi 6 MB ile sınırlı. Toplam fiş alanı grup başına 50 MB, demo grubunda 5 MB, bütün uygulamada 250 MB (`Receipts__GroupBytes`, `Receipts__DemoBytes`, `Receipts__TotalBytes`).
 - **Yazma sınırı:** kullanıcı başına dakikada 60, günde 1000 yazma isteği (`RateLimit__WritesPerMinute`, `RateLimit__WritesPerDay`); okuma sınırsız. Günlük sayı veritabanından okunur, sunucu yeniden başlayınca sıfırlanmaz.
 - **Başlıklar:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. Geliştirme dışında HSTS ve https yönlendirmesi açık.
-- **CORS:** `Cors:Origins` verilirse yalnız o adresler, verilmezse (geliştirme) hepsi. Token çerezde değil başlıkta gittiği için başka bir site kullanıcı adına istek atamaz.
+- **CORS:** yayında kapalıdır: site ile API aynı adrestedir. Başka bir site gerekirse `Cors:Origins` ile verilir. Geliştirmede açıktır.
 - **Veritabanı:** geliştirmede SQLite, yayında PostgreSQL (şifreli bağlantı zorunlu). Şema EF Core migrations ile açılışta uygulanır.
 - **Ters proxy:** Docker imajında `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`; önünde birden çok proxy olan barındırıcıda gerçek IP'yi taşıyan başlık `RateLimit__IpHeader` ile verilir (Render: `CF-Connecting-IP`). Başlığı dışarıdan gelen istekte silmeyen bir barındırıcıda bu ayarı kullanmayın.
 
@@ -206,6 +215,6 @@ dotnet ef migrations add <Ad> --context PgDb --output-dir Migrations/Postgres
 
 ## Yol haritası
 
-- **Faz 2a (bitti):** ASP.NET Core API, giriş, birden çok grup, davet kodu.
-- **Faz 2 (kalan):** canlı yayın ve telefon uygulaması (hesaplar açılınca), e-posta doğrulama, bildirimler, grup onayı. Şifre sıfırlama, PostgreSQL, Docker, değişiklik geçmişi, itiraz, düzenleme, tutarla bölme, arama, dışa aktarma ve internetsiz ekleme/düzenleme/silme bitti.
-- **Faz 3:** fiş OCR (tutar karşılaştırma, kalem kalem bölme), realtime, bildirimler, karanlık mod, TR/EN, Play Store yayını.
+- E-posta doğrulama.
+- Android uygulamasına bildirim (Firebase hesabı gerekir) ve Play Store yayını.
+- Fiş okuma (OCR) ve karanlık tema.

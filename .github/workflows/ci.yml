@@ -1,5 +1,7 @@
 name: CI
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -13,7 +15,17 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       # Hesap mantığının kapsamı bu oranların altına düşerse iş kırmızı olur; tablo iş çıktısında.
-      - run: npm run test:coverage
+      - name: Birim testleri ve kapsam
+        shell: bash # boru hattında testin hatası kaybolmasın (pipefail)
+        run: |
+          npm run -s test:coverage | tee sonuc.txt
+          { echo '### Hesap mantığı testleri'; echo '```'; grep '^ℹ' sonuc.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # Bilinen açık taraması. Derleme araçlarında düzeltmesi çıkmamış "high" bildirimler olabilir (docs/guvenlik.md): tablo özette,
+      # kritik olan işi kırmızı yapar.
+      - name: npm güvenlik taraması
+        run: |
+          { echo '### npm güvenlik taraması'; echo '```'; npm audit --omit=dev | tail -8; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+          npm audit --omit=dev --audit-level=critical
   api:
     runs-on: ubuntu-latest
     services:
@@ -28,7 +40,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test api/OrtakHesap.slnx --collect:"XPlat Code Coverage" --results-directory kapsam -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByFile='**/Migrations/**'
+      - name: NuGet güvenlik taraması
+        shell: bash
+        run: |
+          dotnet restore api/OrtakHesap.slnx
+          dotnet list api/OrtakHesap.slnx package --vulnerable --include-transitive | tee tarama.txt
+          if grep -qE '(Low|Moderate|High|Critical)' tarama.txt; then echo "Açığı bilinen paket var"; exit 1; fi
+      - run: dotnet test api/OrtakHesap.slnx --logger "trx;LogFileName=sqlite.trx" --collect:"XPlat Code Coverage" --results-directory kapsam -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByFile='**/Migrations/**'
       - name: API kapsam raporu (satır en az %90, dal en az %70)
         run: |
           xml=$(ls kapsam/*/coverage.cobertura.xml)
@@ -40,10 +58,29 @@ jobs:
         with:
           name: api-kapsam
           path: kapsam/*/coverage.cobertura.xml
+      # Büyük grup ölçümü (100 kişi, 10.000 harcama) yalnız burada koşar; süreler ve sorgu planları iş özetine yazılır.
       - name: Aynı testler PostgreSQL'de
-        run: dotnet test api/OrtakHesap.slnx --no-build
+        run: |
+          dotnet test api/OrtakHesap.slnx --no-build --logger "trx;LogFileName=postgres.trx" --results-directory sonuc
+          { echo '### Büyük grup ölçümü'; echo '```'; cat olcum.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         env:
           TEST_POSTGRES: Host=localhost;Username=postgres;Password=test
+          PERF_REPORT: ${{ github.workspace }}/olcum.txt
+      - name: API test sonuçları
+        if: always()
+        shell: bash
+        run: |
+          echo '### API testleri' >> "$GITHUB_STEP_SUMMARY"
+          for f in kapsam/sqlite.trx sonuc/postgres.trx; do
+            if [ -f "$f" ]; then echo "- $(basename "$f" .trx): $(grep -m1 -oE '<Counters [^>]*' "$f" | sed -E 's/.*total="([0-9]+)".*passed="([0-9]+)" failed="([0-9]+)".*/\2 \/ \1 geçti, \3 kaldı/')" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-testleri
+          path: |
+            kapsam/*.trx
+            sonuc/*.trx
   # Yayına giden Docker imajı PostgreSQL ile açılır, gerçek tarayıcıyla denenir.
   e2e:
     runs-on: ubuntu-latest
@@ -70,9 +107,14 @@ jobs:
           -e Demo__Enabled=true -e RateLimit__AuthPerMinute=100
           -e ASPNETCORE_ENVIRONMENT=Development -e ASPNETCORE_HTTP_PORTS=8081 ortak-hesap
       - run: curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8080/api/health http://localhost:8081/api/health
-      - run: npm run e2e
+      - run: npm run e2e -- --reporter=github,html
         env:
           IPHONE_URL: http://localhost:8081
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-rapor
+          path: playwright-report
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x

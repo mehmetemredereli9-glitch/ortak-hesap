@@ -193,7 +193,7 @@ export const s = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '600', color: '#111827' },
   muted: { fontSize: 13, color: colors.muted },
   amount: { fontSize: 16, fontWeight: '700', color: '#111827' },
-  input: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
+  input: { minWidth: 0, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
   chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: '#fff', minHeight: 44, justifyContent: 'center' }, // 44: parmakla rahat basılan en küçük boy
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 14, color: '#111827' },

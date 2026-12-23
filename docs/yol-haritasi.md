@@ -1,0 +1,82 @@
+# Yol haritası durumu
+
+22 Aralık 2026. 🟢 çalıştırılıp doğrulandı · 🔵 hazır, tam doğrulanmadı · 🟡 kısmen · ⬜ yapılmadı
+
+| No | Madde | Durum | Kanıt ya da eksik |
+|---|---|---|---|
+| 1 | Program.cs modüler | 🟢 | 1269 satırdan yaklaşık 100'e indi |
+| 2 | Uç noktaları ayır | 🟢 | Konu başına bir dosya |
+| 3 | Servis katmanı | 🟡 | Ortak kurallar serviste; kısa uç noktalarda bilerek yerinde ([0005](adr/0005-dogrulama-ve-katmanlar.md)) |
+| 4 | DTO standardı | 🟢 | `Contracts.cs` |
+| 5 | Merkezi hata yakalama | 🟢 | `Observability.cs` |
+| 6 | Doğrulama yapısı | 🟢 | Kütüphanesiz, ortak işlevlerle ([0005](adr/0005-dogrulama-ve-katmanlar.md)) |
+| 7 | Kod tekrarı | 🟢 | Bölme sırasında gözden geçirildi |
+| 8 | Dependency Injection | 🟢 | |
+| 9 | API sürüm stratejisi | 🟢 | [0003](adr/0003-api-surumu.md) |
+| 10 | OWASP API testleri | 🟢 | [guvenlik.md](guvenlik.md); bağımsız sızma testi değil |
+| 11 | IDOR | 🟢 | `SecurityTests` |
+| 12 | Her uçta üyelik | 🟢 | Liste uygulamadan okunur, yeni uç kaçamaz |
+| 13 | JWT ve oturum | 🟢 | Mevcut testler |
+| 14 | Deneme yanılma | 🟢 | Mevcut testler |
+| 15 | Dosya yükleme | 🟢 | Mevcut testler |
+| 16 | SQL enjeksiyonu | 🟢 | `SecurityTests` |
+| 17 | CORS | 🟢 | Yayında kapatıldı |
+| 18 | Günlükte hassas bilgi | 🟢 | Bütün günlük satırları okundu |
+| 19 | Güvenlik başlıkları | 🟢 | `SecurityTests` |
+| 20 | Bağımlılık taraması | 🔵 | Yerelde koştu; CI adımı ilk gönderimde görülecek |
+| 21 | EXPLAIN ANALYZE | 🟢 | [performans.md](performans.md) |
+| 22 | Eksik indeks | 🟢 | Gerek çıkmadı |
+| 23 | N+1 | 🟢 | Ana sorgular incelendi |
+| 24 | Sayfalama | 🟢 | Geçmiş sayfalı, harcamalar ay ay |
+| 25 | Transaction | 🟢 | Mevcut testler |
+| 26 | Eşzamanlı düzenleme | 🟢 | Eski sürümle düzenleme 409 alır |
+| 27 | Yedeği doğrula | 🟢 | Gerçek yedek alındı, 13 dosyanın özeti eşit |
+| 28 | Geri yükleme | 🟢 | CI her gönderimde dener |
+| 29 | Büyük veri | 🟢 | 100 kişi, 10.000 harcama |
+| 30-36 | İnternetsiz çalışma ve kuyruk | 🟢 | Tarayıcı testleri |
+| 37 | Eşitleme durumu | 🟢 | "Gönderiliyor", "Gönderilemeyenler" |
+| 38 | Tasarım sistemi | 🟢 | `src/ui.tsx` |
+| 39 | Yükleniyor durumu | 🟢 | Ortak `Loading` |
+| 40 | Hata mesajları | 🟢 | Teknik ayrıntı yerine kod |
+| 41 | Boş ekranlar | 🟢 | Ana ekran, geçmiş, istatistik, kişi |
+| 42 | Form doğrulama | 🟢 | Ekranda ve sunucuda |
+| 43 | Ekran boyutları | 🟢 | 320, 390, 768 px; 320'deki taşma düzeltildi |
+| 44 | Erişilebilirlik | 🟡 | Adsız düğme ya da alan yok; gerçek ekran okuyucuyla denenmedi |
+| 45 | Gereksiz istek | 🟢 | Değişiklik yoksa 0 KB cevap |
+| 46 | Uzun liste | 🟢 | 50'şer çizilir, tarayıcı testi var |
+| 47 | Açılış süresi | 🟢 | Yerelde ilk 0,7-1,4 sn, sonraki 0,1-0,3 sn |
+| 48 | Birim kapsamı | 🟢 | Hesap mantığında satır %100, dal %97 |
+| 49 | Entegrasyon kapsamı | 🔵 | CI sınırı satır %90, dal %70; bu dalda henüz ölçülmedi |
+| 50 | Gerçek cihazda E2E | ⬜ | Chromium ve WebKit'te telefon boyutunda koşuyor; gerçek telefon gerekir |
+| 51 | Otomatik güvenlik testi | 🟢 | `SecurityTests` |
+| 52 | Yük testi | 🟢 | 20 eşzamanlı istemci |
+| 53 | CI tamamı yeşil | ⬜ | Dal gönderilince görülecek |
+| 54 | Raporları Actions'ta yayımla | 🔵 | Yazıldı, GitHub'da henüz koşmadı |
+| 55 | Regresyon testleri | 🟢 | |
+| 56 | Merkezi günlük | 🟡 | JSON günlük Render'da toplanır; ayrı günlük servisi yok |
+| 57 | Hata izleme | 🟢 | Sentry'siz ([0004](adr/0004-hata-izleme.md)) |
+| 58 | Performans metrikleri | 🟢 | `/health/metrics` |
+| 59 | Sağlık uçları | 🟢 | `/health/ready` eklendi |
+| 60 | Docker imajı | 🔵 | Zaten çok aşamalı ve root'suz; `.dockerignore` daraltıldı, yerelde Docker olmadığı için derlenmedi |
+| 61 | Yayın / geliştirme ayrımı | 🟢 | [isletim.md](isletim.md) |
+| 62 | Gizli anahtarlar | 🟢 | Depoda yok |
+| 63 | Otomatik yedek | 🟢 | Her gün, üç yerde |
+| 64 | Geri dönüş planı | 🔵 | [isletim.md](isletim.md); Render'da prova edilmedi |
+| 65 | Canlı izleme | 🔵 | `nabiz.yml` hataları da sorar; yayından sonra çalışır |
+| 66-69 | README, mimari, ER, API | 🟢 | Eksik uç nokta testi düşürür |
+| 70 | Ekran görüntüleri | 🟢 | README |
+| 71 | Kurulum | 🟢 | README |
+| 72 | Demo hesabı | 🟢 | Giriş ekranında |
+| 73 | Test sonuçlarını yayımla | 🔵 | 54 ile aynı |
+| 74 | Düzenli commit | 🟢 | |
+| 75 | ADR | 🟢 | [7 karar](adr/README.md) |
+| 76 | Bildirim | 🔵 | Yalnız web; imza ve adres testli, gerçek cihaza bildirim gönderilmedi. Android için Firebase gerekir |
+| 77 | Kategoriler | 🟢 | Zaten vardı |
+| 78 | Aylık rapor | 🟢 | |
+| 79 | PDF | 🔵 | Web'de rapor içeriği testli; Android yazdırma yeni APK ile denenecek |
+| 80 | Bütçe | 🟢 | |
+| 81 | Karşılaştırma | 🟢 | Kategori kategori, önceki dönemle |
+| 82 | Çoklu dil | 🟢 | Türkçe ve İngilizce; gizlilik metni Türkçe |
+| 83 | Kişi limiti | 🟢 | |
+
+Son adım olan bağımsız teknik inceleme yapılmadı; kodu yazan dışında biri yapmalıdır.

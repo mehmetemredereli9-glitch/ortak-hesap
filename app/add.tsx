@@ -199,7 +199,7 @@ const st = StyleSheet.create({
   group: { gap: 8 },
   amountRow: { flexDirection: 'row', alignItems: 'center', gap: 6, borderBottomWidth: 2, borderBottomColor: colors.primary, paddingBottom: 4 },
   currency: { fontSize: 30, fontWeight: '700', color: colors.primary },
-  amount: { flex: 1, fontSize: 34, fontWeight: '800', color: '#111827', paddingVertical: 4 },
+  amount: { flex: 1, minWidth: 0, fontSize: 34, fontWeight: '800', color: '#111827', paddingVertical: 4 },
   check: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   checkOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   checkMark: { color: '#fff', fontWeight: '800', fontSize: 14 },

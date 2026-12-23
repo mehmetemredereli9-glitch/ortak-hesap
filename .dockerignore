@@ -13,3 +13,9 @@ api/OrtakHesap.Api.Tests
 # Neon bağlantısı (şifre içerir)
 .env
 .neon
+
+# İmaja gerekmez; değişince web paketi boşuna yeniden derlenmesin
+docs
+e2e
+.github
+*.md

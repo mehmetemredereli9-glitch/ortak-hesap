@@ -32,6 +32,13 @@ jobs:
             sleep 60
           done
           exit 1
+      - name: Son 3 saatte beklenmeyen hata oldu mu
+        if: ${{ !inputs.ariza }}
+        run: |
+          olcum=$(curl -fsS -m 30 --retry 5 --retry-delay 20 --retry-all-errors https://ortak-hesap.onrender.com/api/health/metrics)
+          echo "$olcum" | jq .
+          # Uygulama hatası bildirimi herkese açık bir uçtur; tek tük bildirim uyarı doğurmaz.
+          echo "$olcum" | jq -e '.recentServerErrors == 0 and .recentClientErrors < 10' > /dev/null || { echo "Hata var: Render günlüklerinde Error satırlarına bakın"; exit 1; }
   # Yedeği sahibinin bilgisayarı alır; bilgisayar kapalı kalırsa ya da görev bozulursa oradan uyarı gelemez, burası söyler.
   yedek:
     if: github.event.schedule == '47 9 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.ariza)
