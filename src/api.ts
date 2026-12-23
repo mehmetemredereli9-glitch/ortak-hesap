@@ -493,6 +493,7 @@ export async function deleteAccount(password: string, removeName: boolean) {
 export const setBudget = (amountCents: number | null) => request(`${g()}/budget`, 'PUT', { amountCents });
 export const setLimit = (id: string, amountCents: number | null) => request(`${g()}/people/${id}/limit`, 'PUT', { amountCents });
 export const pushKey = () => request<{ key: string }>('/push/key');
+export const savedPush = () => request<{ endpoint: string | null }>('/me/push');
 export const savePush = (endpoint: string | null) => request<void>('/me/push', endpoint ? 'POST' : 'DELETE', endpoint ? { endpoint } : undefined);
 export const renameGroup = (name: string) => request(g(), 'PUT', { name: name.trim() });
 // deleteGroup: son üye ayrılıyor, grup kayıtlarıyla silinsin. Verilmezse sunucu son üyenin ayrılmasını reddeder.

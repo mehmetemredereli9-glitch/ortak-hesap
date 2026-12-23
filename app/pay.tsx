@@ -31,7 +31,7 @@ export default function Pay() {
     if (value === null) return notify(t('Geçerli bir tutar girin'), t('Örnek: 300 veya 1.250,75'));
     setSaving(true);
     try {
-      const warning = await addExpense({ title: t('Ödeme'), amountCents: value, payerId, participantIds: [receiver], kind: 'settlement', method, category: 'other' }, null);
+      const warning = await addExpense({ title: 'Ödeme', amountCents: value, payerId, participantIds: [receiver], kind: 'settlement', method, category: 'other' }, null);
       if (warning) notify(t('Uyarı'), warning);
       if (router.canGoBack()) router.back();
       else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok

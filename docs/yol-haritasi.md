@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 1 | Program.cs modüler | 🟢 | 1269 satırdan yaklaşık 100'e indi |
 | 2 | Uç noktaları ayır | 🟢 | Konu başına bir dosya |
-| 3 | Servis katmanı | 🟡 | Ortak kurallar serviste; kısa uç noktalarda bilerek yerinde ([0005](adr/0005-dogrulama-ve-katmanlar.md)) |
+| 3 | Servis katmanı | 🟢 | `PeopleService`, `MembershipService`, `ExpenseCommands` |
 | 4 | DTO standardı | 🟢 | `Contracts.cs` |
 | 5 | Merkezi hata yakalama | 🟢 | `Observability.cs` |
 | 6 | Doğrulama yapısı | 🟢 | Kütüphanesiz, ortak işlevlerle ([0005](adr/0005-dogrulama-ve-katmanlar.md)) |
@@ -41,7 +41,7 @@
 | 41 | Boş ekranlar | 🟢 | Ana ekran, geçmiş, istatistik, kişi |
 | 42 | Form doğrulama | 🟢 | Ekranda ve sunucuda |
 | 43 | Ekran boyutları | 🟢 | 320, 390, 768 px; 320'deki taşma düzeltildi |
-| 44 | Erişilebilirlik | 🟡 | Adsız düğme ya da alan yok; gerçek ekran okuyucuyla denenmedi |
+| 44 | Erişilebilirlik | 🟢 | WCAG 2.1 A/AA otomatik taraması 8 ekranda temiz, her gönderimde koşar |
 | 45 | Gereksiz istek | 🟢 | Değişiklik yoksa 0 KB cevap |
 | 46 | Uzun liste | 🟢 | 50'şer çizilir, tarayıcı testi var |
 | 47 | Açılış süresi | 🟢 | Yerelde ilk 0,7-1,4 sn, sonraki 0,1-0,3 sn |
@@ -79,4 +79,4 @@
 | 82 | Çoklu dil | 🟢 | Türkçe ve İngilizce; gizlilik metni Türkçe |
 | 83 | Kişi limiti | 🟢 | |
 
-Son adım olan bağımsız teknik inceleme yapılmadı; kodu yazan dışında biri yapmalıdır.
+23 Aralık 2026'da kod incelemesi yapıldı: 9 bulgu, hepsi düzeltildi. Dışarıdan bir güvenlik uzmanı incelemedi.

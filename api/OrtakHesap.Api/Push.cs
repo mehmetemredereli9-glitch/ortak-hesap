@@ -29,7 +29,7 @@ public class Push : IDisposable
 
     public Push(Tokens tokens, IServiceScopeFactory scopes, IConfiguration config, ILogger<Push> log)
     {
-        // Anahtar Jwt:Key'den türetilir: ayrıca saklanacak bir sır çıkmaz. O değişirse cihazlar uygulama açılınca yeniden abone olur.
+        // Anahtar Jwt:Key'den türetilir: ayrıca saklanacak bir sır çıkmaz. O değişirse bütün oturumlar kapanır, bildirim yeniden açılır.
         var d = HKDF.DeriveKey(HashAlgorithmName.SHA256, tokens.Key.Key, 32, info: Encoding.UTF8.GetBytes("ortakhesap-vapid"));
         d[0] &= 0x7F; // eğrinin mertebesinden küçük kalsın
         key = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, D = d });
@@ -87,6 +87,13 @@ public static class PushEndpoints
     public static void MapPush(this WebApplication app)
     {
         app.MapGet("/push/key", (Push push) => new { key = push.PublicKey });
+
+        // Abonelik oturumla birlikte silinir; tarayıcı kendi aboneliğine bakarak "açık" sanmasın.
+        app.MapGet("/me/push", async (ClaimsPrincipal u, AppDb db) =>
+        {
+            var sid = SessionId(u);
+            return new { endpoint = await db.PushSubscriptions.Where(p => p.SessionId == sid).Select(p => p.Endpoint).FirstOrDefaultAsync() };
+        }).RequireAuthorization();
 
         app.MapPost("/me/push", async (PushReq r, ClaimsPrincipal u, AppDb db) =>
         {

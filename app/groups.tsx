@@ -173,7 +173,9 @@ function AccountSecurity({ onEmail }: { onEmail: (email: string) => void }) {
   const savePassword = async () => {
     setBusy(true);
     try {
+      const push = await pushState().catch(() => 'off');
       await changePassword(current, next);
+      if (push === 'on') await enablePush().catch(() => {}); // bütün oturumlar yenilendi, bildirim kaydı da gitti
       toggle('password');
       notify(t('Şifre değişti'), t('Diğer cihazlardaki oturumlar kapatıldı.'));
     } catch (e) {

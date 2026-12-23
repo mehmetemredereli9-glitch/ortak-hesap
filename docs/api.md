@@ -37,6 +37,7 @@ Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.
 | `GET /me/sessions` | | Açık cihazlar |
 | `DELETE /me/sessions/{id}` | | Bir cihazı kapatır |
 | `DELETE /me/sessions` | | Diğer bütün cihazları kapatır |
+| `GET /me/push` | | Bu oturumun bildirim adresi |
 | `POST /me/push` | `endpoint` | Bu oturuma bildirim açar |
 | `DELETE /me/push` | | Bildirimi kapatır |
 
@@ -50,12 +51,12 @@ Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.
 | `POST /groups` | `name` | Grup kurar |
 | `POST /groups/join/people` | `code` | Koddaki grubun hesapsız kişileri |
 | `POST /groups/join` | `code, personId?` | Gruba katılır |
-| `GET /groups/{groupId}` | `?byMonth=true` | Grup, kişiler, harcamalar ya da ay özetleri |
+| `GET /groups/{groupId}` | `?byMonth=true&since=<tag>` (değişmediyse 204) | Grup, kişiler, harcamalar ya da ay özetleri |
 | `PUT /groups/{groupId}` | `name` | Adını değiştirir |
 | `PUT /groups/{groupId}/budget` | `amountCents` (null: kaldır) | Aylık bütçe |
 | `POST /groups/{groupId}/invite` | `?renew=true` | Davet kodu |
-| `POST /groups/{groupId}/leave` | | Gruptan ayrılır |
-| `GET /groups/{groupId}/activity` | `?before=` | Geçmiş, sayfa sayfa |
+| `POST /groups/{groupId}/leave` | `?deleteGroup=true` (son üye için şart; grup silinir) | Gruptan ayrılır |
+| `GET /groups/{groupId}/activity` | `?before=&beforeId=` | Geçmiş, sayfa sayfa |
 | `GET /groups/{groupId}/export.csv` | | CSV |
 | `POST /groups/{groupId}/people` | `name` | Hesapsız kişi ekler |
 | `PUT /groups/{groupId}/people/{id}` | `name` | Adını değiştirir |

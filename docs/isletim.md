@@ -23,6 +23,8 @@
 2. Kodda geri alın: `git revert <commit>` ve gönderin. Testler yeşilse yayına çıkar.
 3. Render'da otomatik yayını yeniden açın.
 
+Yayın takılırsa: Render bütün GitHub işlerine bakar. Son 3 saatte sunucu hatası olduysa `Nabız` kırmızıdır ve düzeltmeyi de bekletebilir; yeni bir paket açığı CI'ı durdurabilir. İkisinde de Render panelinden **Manual Deploy** ile yayınlayın.
+
 Veritabanı geri alınmaz ve gerekmez: şema değişiklikleri yalnız ekler, önceki sürüm yeni sütunları görmezden gelir. Sütun silmek ya da adını değiştirmek gerekirse iki ayrı sürüme bölün.
 
 ## Veri bozulduysa

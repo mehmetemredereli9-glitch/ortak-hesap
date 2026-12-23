@@ -8,8 +8,8 @@ FluentValidation, repository ve her uç noktaya bir servis sınıfı yaygın kal
 
 ## Karar
 
-Doğrulama kurallarının çoğu veritabanına bakar (kişi bu grupta mı, paylar toplama eşit mi) ve `ExpenseService` ile `GroupService` içindeki ortak işlevlerdedir. EF Core zaten depo katmanıdır. Yalnız birden çok uç noktanın kullandığı kural servise taşınır.
+Doğrulama kurallarının çoğu veritabanına bakar (kişi bu grupta mı, paylar toplama eşit mi) ve `ExpenseService` ile `GroupService` içindeki ortak işlevlerdedir. EF Core zaten depo katmanıdır. Grup, kişi ve harcama işlemleri servis sınıflarındadır; uç nokta dosyaları yalnız adresleri eşler.
 
 ## Bedeli
 
-Kısa uç noktalarda iş kuralı HTTP koduyla yan yanadır. İkinci bir istemci türü (arka plan işi gibi) aynı kuralı isterse servise taşınır.
+Servisler `IResult` döner, yani HTTP'den bütünüyle bağımsız değildir. Aynı kuralı arka plan işi gibi başka bir istemci isterse dönüş tipi ayrılır.

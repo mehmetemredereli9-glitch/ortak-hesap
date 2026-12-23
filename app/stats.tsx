@@ -8,7 +8,7 @@ import { summarize } from '../src/domain/settle';
 import { monthSpending } from '../src/domain/budget';
 import { reportHtml } from '../src/domain/report';
 import { printHtml } from '../src/print';
-import { breakdown, changePercent, periodLabel, periodTotals, startOf, type Period } from '../src/domain/stats';
+import { breakdown, changePercent, periodLabel, periodTotals, shift, startOf, type Period } from '../src/domain/stats';
 import { Avatar, Button, CATEGORY, CategoryIcon, METHOD_LABEL, avatarColor, colors, dayLabel, fullDate, notify, paidBy, signed, s, timeOf } from '../src/ui';
 import { lang, t } from '../src/i18n';
 
@@ -55,12 +55,16 @@ function StatsScreen() {
   const onReport = () => {
     const shares = monthSpending(expenses, current.start).shares;
     const paid = new Map(b.byPayer);
+    // Grafikte yeri olmayan ay da sayılır; geçen ay olup bu ay hiç olmayan kategori de görünür.
+    const last = breakdown(expenses, 'month', shift(current.start, 'month', -1));
+    const [was, now] = [new Map(last.byCategory), new Map(b.byCategory)];
+    const categories = [...new Set([...now.keys(), ...was.keys()])];
     const balances = summarize(people, expenses);
     const list = expenses.filter((e) => e.kind === 'expense' && startOf(new Date(e.date), 'month').getTime() === current.start.getTime());
     printHtml(reportHtml(`${name} · ${periodLabel(current.start, 'month')}`, t('Ortak Hesap raporu, {0}', fullDate(new Date().toISOString())),
-      [[t('Toplam'), formatCents(b.total)], [t('Harcama'), t('{0} adet', b.count)], [t('Önceki ay'), formatCents(previous?.total ?? 0)]],
+      [[t('Toplam'), formatCents(b.total)], [t('Harcama'), t('{0} adet', b.count)], [t('Önceki ay'), formatCents(last.total)]],
       [
-        { title: t('Kategoriler'), head: [t('Kategori'), t('Önceki ay'), t('Fark'), t('Tutar')], rows: b.byCategory.map(([c, cents]) => [CATEGORY[c].label, formatCents(before.get(c) ?? 0), signed(diff(c, cents)), formatCents(cents)]) },
+        { title: t('Kategoriler'), head: [t('Kategori'), t('Önceki ay'), t('Fark'), t('Tutar')], rows: categories.map((c) => [CATEGORY[c].label, formatCents(was.get(c) ?? 0), signed((now.get(c) ?? 0) - (was.get(c) ?? 0)), formatCents(now.get(c) ?? 0)]) },
         { title: t('Kişiler'), head: [t('Kişi'), t('Bu ay ödedi'), t('Bu ayki payı'), t('Güncel bakiye')], rows: people.map((p) => [p.name, formatCents(paid.get(p.id) ?? 0), formatCents(shares.get(p.id) ?? 0), signed(balances.get(p.id)!.balance)]) },
         { title: t('Harcamalar'), head: [t('Tarih'), t('Açıklama'), t('Ödeyen'), t('Tutar')], rows: list.map((e) => [fullDate(e.date), e.title, nameOf(e.payerId), formatCents(e.amountCents)]) },
       ], lang)).catch((e: Error) => notify(t('Rapor açılamadı'), e.message));
@@ -123,7 +127,7 @@ function StatsScreen() {
             const on = i === selected;
             return (
               <Pressable key={t.start.getTime()} style={st.column} onPress={() => setSelected(i)}
-                accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${periodLabel(t.start, period, true)}, ${periodLabel(t.start, period)}: ${formatCents(t.total).replace(/,\d+/, '')}`}>
+                accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${formatCents(t.total).replace(/,\d+/, '')} ${periodLabel(t.start, period, true)}, ${periodLabel(t.start, period)}`}>
                 <Text style={[st.barValue, !on && { opacity: 0 }]} numberOfLines={1}>{formatCents(t.total).replace(/,\d+/, '')}</Text>
                 <View style={[st.bar, { height: Math.max((t.total / max) * CHART_HEIGHT, 4), backgroundColor: on ? colors.primary : '#d5ebe8' }]} />
                 <Text style={[st.barLabel, on && { color: colors.primary, fontWeight: '700' }]}>{periodLabel(t.start, period, true)}</Text>

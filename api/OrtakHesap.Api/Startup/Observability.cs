@@ -46,7 +46,8 @@ public static class Observability
         {
             var clock = Stopwatch.StartNew();
             await next();
-            if (ctx.GetEndpoint() is not RouteEndpoint e) return; // sayfa dosyaları sayılmaz
+            // Hata yakalayıcı endpoint'i siler; oradan okunmazsa beklenmeyen hatalar hiç sayılmaz.
+            if ((ctx.GetEndpoint() ?? ctx.Features.Get<IExceptionHandlerFeature>()?.Endpoint) is not RouteEndpoint e) return; // sayfa dosyaları sayılmaz
             var (ms, status) = (clock.Elapsed.TotalMilliseconds, ctx.Response.StatusCode);
             metrics.Request(ms, status == 500);
             // Adresin kalıbı yazılır, kendisi değil: davet kodu ya da kimlik günlüğe girmesin.

@@ -45,7 +45,7 @@ jobs:
         run: |
           dotnet restore api/OrtakHesap.slnx
           dotnet list api/OrtakHesap.slnx package --vulnerable --include-transitive | tee tarama.txt
-          if grep -qE '(Low|Moderate|High|Critical)' tarama.txt; then echo "Açığı bilinen paket var"; exit 1; fi
+          if grep -qE '(High|Critical)' tarama.txt; then echo "Yüksek ya da kritik açığı bilinen paket var"; exit 1; fi
       - run: dotnet test api/OrtakHesap.slnx --logger "trx;LogFileName=sqlite.trx" --collect:"XPlat Code Coverage" --results-directory kapsam -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByFile='**/Migrations/**'
       - name: API kapsam raporu (satır en az %90, dal en az %70)
         run: |

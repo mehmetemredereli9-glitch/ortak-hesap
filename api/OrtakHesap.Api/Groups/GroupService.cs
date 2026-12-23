@@ -85,6 +85,8 @@ public static class GroupService
         }
         await db.SaveChangesAsync();
         await db.Participants.Where(p => p.PersonId == old).ExecuteUpdateAsync(s => s.SetProperty(p => p.PersonId, target));
+        var limit = await db.People.Where(p => p.Id == old).Select(p => p.LimitCents).FirstAsync();
+        await db.People.Where(p => p.Id == target && p.LimitCents == null).ExecuteUpdateAsync(s => s.SetProperty(p => p.LimitCents, limit));
         await db.People.Where(p => p.Id == old).ExecuteDeleteAsync();
     }
 

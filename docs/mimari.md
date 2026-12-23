@@ -35,7 +35,7 @@ flowchart LR
 | `Demo/` | Ziyaretçiye özel örnek hesap |
 | `Contracts.cs`, `Data.cs` | İstek gövdeleri; tablolar |
 
-Uç nokta dosyaları HTTP'yi, `GroupService` ve `ExpenseService` ortak kuralları taşır (yetki, doğrulama, kilit).
+Uç nokta dosyaları HTTP'yi, `*Service` ve `ExpenseCommands` sınıfları iş kurallarını taşır (yetki, doğrulama, kilit).
 
 ## İnternetsiz kayıt
 

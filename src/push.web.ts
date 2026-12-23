@@ -1,4 +1,4 @@
-import { pushKey, savePush } from './api';
+import { pushKey, savePush, savedPush } from './api';
 import type { PushState } from './push';
 
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -7,7 +7,8 @@ const current = async () => (await navigator.serviceWorker.getRegistration())?.p
 export async function pushState(): Promise<PushState> {
   if (!supported() || !(await navigator.serviceWorker.getRegistration())) return 'unsupported';
   if (Notification.permission === 'denied') return 'blocked';
-  return (await current()) ? 'on' : 'off';
+  const sub = await current();
+  return sub && (await savedPush()).endpoint === sub.endpoint ? 'on' : 'off'; // çıkıştan ya da hesap değişiminden sonra sunucu tanımaz
 }
 
 export async function enablePush(): Promise<PushState> {

@@ -122,6 +122,30 @@ public class SecurityTests(Factory f) : IClassFixture<Factory>
         Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/health/ready")).StatusCode);
     }
 
+    [Fact]
+    public async Task Unexpected_error_is_counted_and_hidden()
+    {
+        using var broken = f.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<Push>(_ => throw new InvalidOperationException("gizli ayrıntı"))));
+        var c = broken.CreateClient();
+        var r = await c.GetAsync("/push/key");
+        Assert.Equal(HttpStatusCode.InternalServerError, r.StatusCode);
+        var body = await r.Content.ReadAsStringAsync();
+        Assert.Contains("bu kodu yaz", body);
+        Assert.DoesNotContain("gizli", body);
+        Assert.Equal(1, (await c.GetFromJsonAsync<JsonElement>("/health/metrics")).GetProperty("recentServerErrors").GetInt32());
+    }
+
+    [Fact]
+    public async Task Claiming_a_person_keeps_my_limit()
+    {
+        var u = await UserWithGroup();
+        await u.Http.PutAsJsonAsync($"/groups/{u.Group}/people/{u.Person}/limit", new { amountCents = 200000 });
+        var ali = (await (await u.Http.PostAsJsonAsync($"/groups/{u.Group}/people", new { name = "Eski ben" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.NoContent, (await u.Http.PostAsync($"/groups/{u.Group}/people/{ali}/claim", null)).StatusCode);
+        var person = Assert.Single((await u.Http.GetFromJsonAsync<JsonElement>($"/groups/{u.Group}")).GetProperty("people").EnumerateArray());
+        Assert.Equal((ali, 200000), (person.GetProperty("id").GetString(), person.GetProperty("limitCents").GetInt32()));
+    }
+
     [Theory]
     [InlineData("https://fcm.googleapis.com/fcm/send/abc", true)]
     [InlineData("https://web.push.apple.com/abc", true)]
@@ -141,6 +165,7 @@ public class SecurityTests(Factory f) : IClassFixture<Factory>
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
         Assert.True(db.PushSubscriptions.Any(p => p.Endpoint.EndsWith(u.Group)));
+        Assert.EndsWith(u.Group, (await u.Http.GetFromJsonAsync<JsonElement>("/me/push")).GetProperty("endpoint").GetString());
         await u.Http.PostAsync("/auth/logout", null);
         Assert.False(db.PushSubscriptions.Any(p => p.Endpoint.EndsWith(u.Group)));
 
