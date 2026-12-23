@@ -1,0 +1,38 @@
+# Test raporu
+
+23 Aralık 2026, geliştirme bilgisayarında yayındaki düzenle koşuldu. Aynı testler her gönderimde GitHub Actions'ta da koşar; biri kırılırsa yayın olmaz. Güncel sonuç: [Actions](https://github.com/mehmetemredereli9-glitch/ortak-hesap/actions) sayfasındaki iş özeti.
+
+| Test | Sonuç | Neye karşı |
+|---|---|---|
+| Hesap mantığı | 30 / 30 | Satır kapsamı %100, dal %97 |
+| API, SQLite | 101 / 101 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
+| API, PostgreSQL | 101 / 101 | Yayındaki veritabanı türü |
+| Tarayıcı | 70 / 70 | 35 senaryo; Chromium (Android ölçüsü) yayın ayarıyla, WebKit (iPhone ölçüsü) geliştirme ayarıyla |
+
+## Kritik kurallar hangi testte
+
+| Alan | Kural | Test |
+|---|---|---|
+| Kimlik doğrulama | Giriş istemeyen adresler sayılıdır, geri kalan her uç oturumsuz 401 verir | `Every_endpoint_needs_login_unless_listed_as_open` |
+| | Çıkış, şifre değişimi ve cihaz kapatma oturumu hemen bitirir; değiştirilmiş token reddedilir | `Each_device_has_its_own_session…`, `Password_change_closes_other_sessions`, `Tampered_or_foreign_token_is_rejected` |
+| Yetki | Kimlikleri bilen yabancı her grup ucunda 403 alır | `Every_group_endpoint_rejects_a_stranger…` |
+| | Başka grubun kaydı ve fişi kendi grubundan da açılmaz | `Another_groups_ids_do_not_work_under_my_own_group` |
+| Para | Payların toplamı tutara, bakiyelerin toplamı sıfıra eşittir (rastgele 500 grup) | `settle.test.ts` |
+| | Bir kuruş fazla ya da eksik pay reddedilir; iki kişi birleşince kuruş kaybolmaz | `No_cent_is_lost…` |
+| | Önerilen ödemeler yapılınca herkesin bakiyesi sıfırlanır | `settle.test.ts` |
+| Ödeme | Aynı ödeme aynı anda iki kez gelirse bir kez yazılır | `Same_settlement_twice…` |
+| İnternetsiz | Yeniden gönderilen kayıt ikinci kez açılmaz, silinen geri gelmez | `Offline_add_with_client_id_is_idempotent`, `Deleted_expense_does_not_come_back…` |
+| | Geç gelen harcama ile o arada değişen ödeme birlikte sayılır | `Offline_expense_and_a_settlement_changed_meanwhile…` |
+| | Sunucu hep hata verirse 8 denemede durur, kayıt kaybolmaz | `queue.test.ts`, `app.spec.ts` |
+| Çakışma | Eski sürümle düzenleme ve silme 409 alır | `Stale_edit…`, `Stale_delete…` |
+| | Aynı anda 20 istemcinin yazdığı her kayıt bir kez saklanır | `Concurrent_writes_are_all_saved_once` |
+| Fiş | HEIC diye gönderilen video, sahte resim ve 5 MB üstü dosya reddedilir | `RulesTests` |
+| İstek sınırı | Reddedilen istek de günlük sayıya girer, grubu silmek sayıyı sıfırlamaz | `Daily_limit_is_counted_from_the_database` |
+| Hata cevabı | Beklenmeyen hatada ayrıntı değil yalnız kod döner | `Unexpected_error_is_counted_and_hidden` |
+| Yedek | Alınan yedek boş veritabanına yüklenir, ikisi aynı çıkar | CI, `e2e` işi |
+
+## Bu testlerin göstermediği
+
+- Android uygulamasının gerçek telefonda çalışması: yalnız emülatörde denendi.
+- Canlı sitenin yük altındaki davranışı: ölçümler yerel ([performans.md](performans.md)).
+- Bağımsız güvenlik incelemesi: yapılmadı.

@@ -15,9 +15,10 @@ public static class GroupEndpoints
             var uid = UserId(u);
             return await db.Groups.Where(g => g.Members.Any(m => m.UserId == uid)).OrderBy(g => g.Name).Select(g => new { g.Id, g.Name }).ToListAsync();
         }).RequireAuthorization();
-        app.MapPost("/groups", MembershipService.Create).RequireAuthorization();
-        app.MapPost("/groups/join/people", MembershipService.JoinCandidates).RequireAuthorization().RequireRateLimiting("join");
-        app.MapPost("/groups/join", MembershipService.Join).RequireAuthorization().RequireRateLimiting("join");
+        var own = app.MapGroup("/groups").RequireAuthorization().AddEndpointFilter(async (ctx, next) => Http(await next(ctx))); // üyelik aranmayan yollar
+        own.MapPost("", (NameReq r, ClaimsPrincipal u, AppDb db) => MembershipService.Create(r, UserId(u), db));
+        own.MapPost("/join/people", (CodeReq r, ClaimsPrincipal u, AppDb db) => MembershipService.JoinCandidates(r, UserId(u), db)).RequireRateLimiting("join");
+        own.MapPost("/join", (CodeReq r, ClaimsPrincipal u, AppDb db) => MembershipService.Join(r, UserId(u), db)).RequireRateLimiting("join");
 
         // Her değişiklik geçmişe yazılır (tek istisna ilk fiş, o ayrıca sayılır): ikisi de aynıysa grup değişmemiştir.
         // version: yeni sürüm cevaba alan eklerse eski kopya kullanılmasın.
@@ -83,19 +84,10 @@ public static class GroupEndpoints
             if (byMonth == true) return Results.Ok(new { group!.Id, group.Name, group.BudgetCents, ownerId, tag, people, months = await Months(groupId, db) });
             return Results.Ok(new { group!.Id, group.Name, group.BudgetCents, ownerId, tag, people, expenses = await ExpenseList(db.Expenses.Where(e => e.GroupId == groupId), db) });
         });
-        grp.MapPost("/invite", MembershipService.Invite);
+        grp.MapPost("/invite", (Guid groupId, bool? renew, ClaimsPrincipal u, AppDb db) => MembershipService.Invite(groupId, renew, UserId(u), db));
 
-        grp.MapPut("", async (Guid groupId, NameReq r, ClaimsPrincipal u, AppDb db) =>
-        {
-            var name = r.Name?.Trim() ?? "";
-            if (name.Length is 0 or > 50) return Error("Grup adı girin (en fazla 50 karakter)");
-            var g = await db.Groups.FirstAsync(x => x.Id == groupId);
-            g.Name = name;
-            Log(db, groupId, UserId(u), "group_renamed", name);
-            await db.SaveChangesAsync();
-            return Results.NoContent();
-        });
-        grp.MapPut("/budget", MembershipService.SetBudget);
-        grp.MapPost("/leave", MembershipService.Leave);
+        grp.MapPut("", (Guid groupId, NameReq r, ClaimsPrincipal u, AppDb db) => MembershipService.Rename(groupId, r, UserId(u), db));
+        grp.MapPut("/budget", (Guid groupId, AmountReq r, ClaimsPrincipal u, AppDb db) => MembershipService.SetBudget(groupId, r, UserId(u), db));
+        grp.MapPost("/leave", (Guid groupId, bool? deleteGroup, ClaimsPrincipal u, AppDb db) => MembershipService.Leave(groupId, deleteGroup, UserId(u), db));
     }
 }

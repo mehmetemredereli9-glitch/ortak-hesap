@@ -34,6 +34,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDb>();
     db.Database.Migrate();
+    await Limits.DeleteOldCounts(db);
     // Eski sürümde son üyesi ayrılan grup sahipsiz kalıyordu. Geçerli davet kodu da yoksa ona bir daha kimse erişemez.
     var now = DateTime.UtcNow;
     await DeleteGroups(db, db.Groups.Where(g => !g.Members.Any() && !db.Invites.Any(i => i.GroupId == g.Id && i.ExpiresAt > now)));
@@ -88,7 +89,7 @@ var grp = app.MapGroup("/groups/{groupId:guid}").RequireAuthorization().AddEndpo
     var uid = UserId(http.User);
     var db = http.RequestServices.GetRequiredService<AppDb>();
     if (!await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId == uid)) return Results.Forbid();
-    try { return await next(ctx); }
+    try { return Http(await next(ctx)); }
     catch (DbUpdateConcurrencyException) { return Error(changedMeanwhile, 409); } // iki kişi aynı anda kaydetti
 });
 app.MapGroups(grp);

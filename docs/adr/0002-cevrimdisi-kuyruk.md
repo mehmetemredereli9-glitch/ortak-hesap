@@ -14,6 +14,10 @@ Bir kaydın önceki işi gönderilemediyse sonraki işi de o turda gönderilmez;
 
 İki taraf aynı ödemeyi ayrı ayrı girebilir. Aynı kişiler arasında 7 gün içinde aynı tutarda ödeme varsa ikincisi kaydedilmeden sorulur; kullanıcı ayrı ödeme olduğunu söylerse kaydolur.
 
+Sunucu hatası (5xx) alan kayıt araları açılarak en çok 8 kez, yaklaşık 2 saat denenir; sonra kullanıcıya bırakılır. İnternet yokken deneme sayılmaz, kuyruk süresiz bekler.
+
+Birbirinden ayrı kayıtlar çakışmaz: bakiye saklanmayıp hesaplandığı için ([0001](0001-kurus-ve-hesaplanan-bakiye.md)) geç gelen harcama ile o arada değişen ödeme birlikte sayılır. Bütün durumlar: [mimari.md](../mimari.md#internetsizken-başkası-değişiklik-yaparsa).
+
 ## Bedeli
 
 Kullanıcı çakışmayı elle çözer. Alan alan birleştirme yoktur; para kaydında yanlış birleştirme, soru sormaktan kötüdür.

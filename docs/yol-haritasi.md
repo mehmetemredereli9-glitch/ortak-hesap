@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 1 | Program.cs modüler | 🟢 | 1269 satırdan yaklaşık 100'e indi |
 | 2 | Uç noktaları ayır | 🟢 | Konu başına bir dosya |
-| 3 | Servis katmanı | 🟡 | `PeopleService`, `MembershipService`, `ExpenseCommands` iş kurallarını uç noktalardan ayırır, ama HTTP cevabı (`IResult`) döner; HTTP'den bağımsız değil ([ADR 0005](adr/0005-dogrulama-ve-katmanlar.md)) |
+| 3 | Servis katmanı | 🟢 | Grup, kişi, harcama ve fiş servisleri `Result` döner, HTTP tipi kullanmaz; bir test bunu denetler. `Auth/` bilerek dışarıda ([ADR 0005](adr/0005-dogrulama-ve-katmanlar.md)) |
 | 4 | DTO standardı | 🟢 | `Contracts.cs` |
 | 5 | Merkezi hata yakalama | 🟢 | `Observability.cs` |
 | 6 | Doğrulama yapısı | 🟢 | Kütüphanesiz, ortak işlevlerle ([0005](adr/0005-dogrulama-ve-katmanlar.md)) |
@@ -18,7 +18,7 @@
 | 12 | Her uçta üyelik | 🟢 | Liste uygulamadan okunur, yeni uç kaçamaz |
 | 13 | JWT ve oturum | 🟢 | Mevcut testler |
 | 14 | Deneme yanılma | 🟢 | Mevcut testler |
-| 15 | Dosya yükleme | 🟢 | Mevcut testler |
+| 15 | Dosya yükleme | 🟢 | 23 Aralık incelemesi HEIC diye video kabul edildiğini buldu; düzeltildi, `RulesTests` |
 | 16 | SQL enjeksiyonu | 🟢 | `SecurityTests` |
 | 17 | CORS | 🟢 | Yayında kapatıldı |
 | 18 | Günlükte hassas bilgi | 🟢 | Bütün günlük satırları okundu |
@@ -33,7 +33,7 @@
 | 27 | Yedeği doğrula | 🟢 | Gerçek yedek alındı, 13 dosyanın özeti eşit |
 | 28 | Geri yükleme | 🟢 | CI her gönderimde dener |
 | 29 | Büyük veri | 🟢 | 100 kişi, 10.000 harcama |
-| 30-36 | İnternetsiz çalışma ve kuyruk | 🟢 | Tarayıcı testleri. 23 Aralık incelemesi testlerin kaçırdığı üç hata buldu (silme, gönderim sırası, eski düzenleme); düzeltildi, her birinin testi var |
+| 30-36 | İnternetsiz çalışma ve kuyruk | 🟢 | Tarayıcı testleri. 23 Aralık incelemesi testlerin kaçırdığı üç hata buldu (silme, gönderim sırası, eski düzenleme); düzeltildi, her birinin testi var. Sunucu hatasında sonsuz deneme de kaldırıldı |
 | 37 | Eşitleme durumu | 🟢 | "Gönderiliyor", "Gönderilemeyenler" |
 | 38 | Tasarım sistemi | 🟢 | `src/ui.tsx` |
 | 39 | Yükleniyor durumu | 🟢 | Ortak `Loading` |
@@ -45,7 +45,7 @@
 | 45 | Gereksiz istek | 🟢 | Değişiklik yoksa 0 KB cevap |
 | 46 | Uzun liste | 🟢 | 50'şer çizilir, tarayıcı testi var |
 | 47 | Açılış süresi | 🟢 | Yerelde ilk 0,7-1,4 sn, sonraki 0,1-0,3 sn |
-| 48 | Birim kapsamı | 🟢 | Hesap mantığında satır %100, dal %97 |
+| 48 | Birim kapsamı | 🟢 | Hesap mantığında satır %100, dal %97. Rastgele 500 grupta kuruş kaybı aranır |
 | 49 | Entegrasyon kapsamı | 🟢 | Satır %94, dal %80; CI sınırı %90 ve %70 |
 | 50 | Gerçek cihazda E2E | 🟡 | Site, Redmi Note 13 Pro'da (Android 15, Chrome 159) USB üzerinden betikle denendi: demo, harcama, internetsiz kayıt ve gönderim, istatistik; ağ tarayıcıdan kapatıldı. iPhone'da proje sahibi elle denedi. Android uygulaması yalnız Android 14 emülatöründe denendi, gerçek telefona kurulmadı |
 | 51 | Otomatik güvenlik testi | 🟢 | `SecurityTests` |

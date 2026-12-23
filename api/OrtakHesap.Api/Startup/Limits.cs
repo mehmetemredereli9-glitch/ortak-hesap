@@ -34,23 +34,36 @@ public static class Limits
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 6 * 1024 * 1024);
     }
 
-    // Günlük sınır bellekte değil veritabanında sayılır: ücretsiz sunucu uyuyup uyanınca sıfırlanmasın. Yer kaplayan her
-    // işlem geçmişe (Activities) yazıldığı için son 24 saatin geçmiş kayıtları sayılır.
+    // Günlük sınır bellekte değil veritabanında sayılır: ücretsiz sunucu uyuyup uyanınca sıfırlanmasın.
+    // İsteğin kendisi sayılır, sonucu değil: reddedilen istek ve geçmişe yazılmayan işlem (ör. ilk fiş) de sunucuyu yorar.
     public static void UseDailyWriteLimit(this WebApplication app)
     {
         var writesPerDay = app.Configuration.GetValue("RateLimit:WritesPerDay", 1000);
         app.Use(async (ctx, next) =>
         {
-            if (!HttpMethods.IsGet(ctx.Request.Method) && ctx.Request.Path.StartsWithSegments("/groups") && ctx.User.FindFirstValue("sub") is { } sub)
+            if (!HttpMethods.IsGet(ctx.Request.Method) && ctx.Request.Path.StartsWithSegments("/groups") && ctx.User.FindFirstValue("sub") is { } sub
+                && await CountWrite(ctx.RequestServices.GetRequiredService<AppDb>(), Guid.Parse(sub)) > writesPerDay)
             {
-                var (uid, since) = (Guid.Parse(sub), DateTime.UtcNow.AddDays(-1));
-                if (await ctx.RequestServices.GetRequiredService<AppDb>().Activities.CountAsync(a => a.UserId == uid && a.At > since) >= writesPerDay)
-                {
-                    await Error("Günlük işlem sınırına ulaştınız. Yarın tekrar deneyin.", 429).ExecuteAsync(ctx);
-                    return;
-                }
+                await Error("Günlük işlem sınırına ulaştınız. Yarın tekrar deneyin.", 429).ExecuteAsync(ctx);
+                return;
             }
             await next();
         });
+    }
+
+    // Tek komutta artırıp okur: aynı anda gelen istekler birbirinin sayısını ezmez.
+    static async Task<int> CountWrite(AppDb db, Guid uid)
+    {
+        var day = DateOnly.FromDateTime(DateTime.UtcNow);
+        return (await db.Database.SqlQuery<int>($"""
+            INSERT INTO "DailyWrites" ("UserId", "Day", "Count") VALUES ({uid}, {day}, 1)
+            ON CONFLICT ("UserId", "Day") DO UPDATE SET "Count" = "DailyWrites"."Count" + 1 RETURNING "Count"
+            """).ToListAsync())[0];
+    }
+
+    public static Task DeleteOldCounts(AppDb db)
+    {
+        var day = DateOnly.FromDateTime(DateTime.UtcNow);
+        return db.DailyWrites.Where(x => x.Day < day).ExecuteDeleteAsync();
     }
 }

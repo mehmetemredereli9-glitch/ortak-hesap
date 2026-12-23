@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { onSendError, queueDelete, queueEdit, queueFix, queueReject } from './queue.ts';
+import { exhausted, failedOnce, isDue, MAX_TRIES, onSendError, queueDelete, queueEdit, queueFix, queueReject } from './queue.ts';
 
 test('bekleyen kayıt yalnız sunucu gerçekten reddederse atılır', () => {
   for (const s of [0, 401, 408, 429]) assert.equal(onSendError(s), 'stop', String(s));
@@ -45,4 +45,23 @@ test('ikinci düzenleme tarihi değiştirmediyse ilk düzenlemenin tarihi korunu
   const first: Q = { op: 'edit', body: { id: 'a', date: 'd2', amount: 1 } };
   assert.deepEqual(queueEdit([first], { op: 'edit', body: { id: 'a', date: '', amount: 2 } }), [{ op: 'edit', body: { id: 'a', date: 'd2', amount: 2 } }]);
   assert.equal(queueEdit([first], { op: 'edit', body: { id: 'a', date: 'd3', amount: 2 } })[0].body.date, 'd3');
+});
+
+test('sunucu hatasında aralık açılarak denenir ve sonunda durur', () => {
+  type Q = { body: { id: string }; tries?: number; nextAt?: number };
+  let q: Q = { body: { id: 'a' } };
+  let now = 1_000_000;
+  const waits: number[] = [];
+  while (!exhausted(q)) {
+    assert.ok(waits.length < 20, 'sonsuz deneme');
+    q = failedOnce(q, now);
+    assert.equal(isDue(q, now + 1), false);
+    waits.push((q.nextAt! - now) / 60_000);
+    now = q.nextAt!;
+    assert.equal(isDue(q, now), true);
+  }
+  assert.deepEqual(waits, [1, 2, 4, 8, 16, 32, 60, 60]);
+  assert.equal(waits.length, MAX_TRIES);
+  assert.equal(isDue({ body: { id: 'a' } } as Q, 0), true);
+  assert.equal(isDue({ nextAt: now }, now - 86_400_000), true); // cihazın saati geri alınmış
 });

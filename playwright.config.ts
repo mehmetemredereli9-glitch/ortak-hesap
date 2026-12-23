@@ -4,6 +4,9 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   timeout: 60_000,
+  // Testler birbirinden bağımsız: her biri kendi hesabını açar.
+  fullyParallel: true,
+  workers: process.env.CI ? 4 : undefined,
   expect: { timeout: 15_000 },
   use: { baseURL: process.env.BASE_URL ?? 'http://localhost:8080', locale: 'tr-TR', timezoneId: 'Europe/Istanbul', trace: 'retain-on-failure' },
   projects: [

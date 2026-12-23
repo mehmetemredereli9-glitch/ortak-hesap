@@ -71,7 +71,6 @@ public class PerformanceTests(Factory f, ITestOutputHelper output) : IClassFixtu
         {
             ("Harcama sayısı (tag)", $"""SELECT count(*) FROM "Expenses" WHERE "GroupId" = '{gid}' AND "Receipt" IS NOT NULL"""),
             ("Geçmiş sayısı (tag)", $"""SELECT count(*) FROM "Activities" WHERE "GroupId" = '{gid}'"""),
-            ("Günlük yazma sınırı", $"""SELECT count(*) FROM "Activities" WHERE "UserId" = '{uid}' AND "At" > now() - interval '1 day'"""),
             ("Aylık harcama", $"""SELECT * FROM "Expenses" WHERE "GroupId" = '{gid}' AND date_part('year', "Date" AT TIME ZONE 'UTC') * 100 + date_part('month', "Date" AT TIME ZONE 'UTC') = 202612"""),
         })
         {

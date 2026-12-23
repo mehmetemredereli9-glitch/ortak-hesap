@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -11,6 +10,16 @@ public static class GroupService
 
     internal const string RemovedName = "Silinen üye";
     internal const int MaxPeople = 50; // gruptaki kişi; sınırsız olursa tek harcama binlerce satır yazar ve küçük veritabanını doldurur
+
+    // Grup ve kişi adı: boş olamaz, en fazla 50 karakter. Uygunsa null döner ve name kırpılmış hâlidir.
+    internal static Result? BadName(string? raw, string message, out string name)
+    {
+        name = raw?.Trim() ?? "";
+        return name.Length is 0 or > 50 ? Result.Invalid(message) : null;
+    }
+
+    // Boş tutar "sınır yok" demektir; o yüzden null geçerlidir.
+    internal static Result? BadAmount(long? cents) => cents is <= 0 or > MaxAmountCents ? Result.Invalid("Tutar 0'dan büyük olmalı") : null;
 
     // Grupları bütün kayıtları ve fişleriyle siler.
     internal static async Task DeleteGroups(AppDb db, IQueryable<Group> groups)
@@ -32,7 +41,7 @@ public static class GroupService
     }
 
     internal static Task<List<string>> PeopleNames(AppDb db, Guid groupId) => db.People.Where(p => p.GroupId == groupId).Select(p => p.Name).ToListAsync();
-    internal static IResult TooManyPeople() => Error($"Bir grupta en fazla {MaxPeople} kişi olabilir", 409);
+    internal static Result TooManyPeople() => Result.Conflict($"Bir grupta en fazla {MaxPeople} kişi olabilir");
 
     // Aynı anahtarla gelen işler sırayla yapılır; kilit veritabanında olduğu için birden çok sunucuda da geçerlidir ve işlem
     // bitince kendiliğinden bırakılır. SQLite'ta (geliştirme) yazma işlemi zaten bütün veritabanını kilitler (BEGIN IMMEDIATE).
@@ -44,12 +53,12 @@ public static class GroupService
     }
 
     // Hesapsız kişiyi kullanıcıya bağlar; aynı anda iki kişi aynı adı seçerse yalnız ilki alır. Hata yoksa null.
-    internal static async Task<IResult?> Claim(AppDb db, Guid groupId, Guid personId, Guid userId)
+    internal static async Task<Result?> Claim(AppDb db, Guid groupId, Guid personId, Guid userId)
     {
         var person = await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId && p.GroupId == groupId);
         if (person is null || await db.People.Where(p => p.Id == personId && p.UserId == null)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)userId)) == 0)
-            return Error("Bu kişi artık seçilemiyor. Listeyi yenileyip yeniden dene.", 409);
+            return Result.Conflict("Bu kişi artık seçilemiyor. Listeyi yenileyip yeniden dene.");
         Log(db, groupId, userId, "person_claimed", person.Name);
         return null;
     }

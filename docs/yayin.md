@@ -55,3 +55,10 @@ Veritabanı şeması iki ayrı migration dizisiyle tutulur: geliştirme (SQLite)
 dotnet ef migrations add <Ad> --context AppDb
 dotnet ef migrations add <Ad> --context PgDb --output-dir Migrations/Postgres
 ```
+
+Migration yazarken:
+
+- Yalnız ekleyin: yeni tablo, boş olabilen ya da varsayılanı olan sütun. Eski sürüme dönülürse eski kod yeni şemayla çalışmalıdır ([isletim.md](isletim.md)).
+- Sütun silme ya da ad değiştirme iki yayına bölünür: önce kod o sütunu kullanmayı bırakır, sonraki yayında sütun silinir.
+- Veri silen migration'dan önce elle yedek alın.
+- Migration üretilmesi unutulursa sunucu açılmaz: EF, modelle şema arasındaki farkı görünce durur. CI bunu yayından önce yakalar.

@@ -1,0 +1,37 @@
+# Bilinen sınırlamalar
+
+Uygulamanın bilerek yapmadığı ya da henüz kanıtlanmamış yanları. Tarih: 23 Aralık 2026.
+
+## Çalışma ortamı
+
+- Site ücretsiz planlarda çalışır. Sunucu tektir; sunucu yeniden başlarken site kısa süre cevap vermeyebilir. Çalışma süresi garantisi yoktur.
+- Performans ölçümleri geliştirme bilgisayarında ve GitHub Actions'ta yapıldı. Canlı siteye yük bindirilmedi, kaç kullanıcıyı kaldırdığı bilinmiyor.
+- Dakikalık istek sınırları sunucunun belleğindedir: birden çok sunucuya geçilirse sınır sunucu başına işler. Günlük yazma sınırı ve ödeme kilidi veritabanındadır, bundan etkilenmez.
+- Fiş fotoğrafları veritabanında durur. Bütün uygulama için 250 MB ayrılmıştır; dolunca fiş eklenemez, harcama kaydı sürer.
+
+## Telefon uygulaması
+
+- Android uygulaması emülatörde denendi, gerçek telefona kurulmadı ve mağazada değildir. Site gerçek Android telefonda denendi.
+- iOS uygulaması derlenmedi. iPhone'da site tarayıcıdan kullanılır.
+- Bildirim yalnız web'dedir.
+
+## İnternetsiz çalışma
+
+- Yalnız harcama ve ödeme ekleme, düzenleme, silme internetsiz çalışır. Kişi ekleme, davet, itiraz ve ayarlar bağlantı ister.
+- Çakışmada alan alan birleştirme yoktur: ilk kaydeden kazanır, ikinciye sorulur ([ADR 0002](adr/0002-cevrimdisi-kuyruk.md)).
+- Web'de internetsiz seçilen fiş fotoğrafı sayfa yenilenince kaybolabilir. Harcama gönderilir, fişi yeniden eklemek gerektiği söylenir.
+- Ortak cihaz seçeneğiyle girilince internetsiz kayıt tutulmaz.
+- Tarayıcının site verisini silmek, gönderilmemiş kayıtları da siler.
+
+## Güvenlik
+
+- Denetimi kodun sahibi tarafı yaptı; bağımsız sızma testi yapılmadı ([guvenlik.md](guvenlik.md)).
+- Fişin türü dosyanın başındaki imzadan anlaşılır, resmin tamamı çözülmez ve virüs taraması yoktur. Tarayıcı dosyayı yalnız bildirilen resim türüyle açar.
+- İki adımlı giriş yoktur.
+- Yazma sınırı isteği yapan kullanıcıyı sayar; çok sayıda hesap açan birine karşı koruma yalnız IP başına kayıt sınırıdır.
+
+## İşlev
+
+- Tek para birimi vardır: Türk lirası.
+- Bir grupta en çok 50 kişi olabilir.
+- Uygulama para aktarmaz, yalnız kim kime ne ödeyecek gösterir.

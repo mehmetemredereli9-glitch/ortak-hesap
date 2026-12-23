@@ -538,8 +538,34 @@ test.describe('sahte sunucu cevabıyla', () => {
     await expect(page.getByRole('button', { name: /E2E sıra/ })).toContainText('150,00');
     await expect(page.getByText('Gönderilemeyenler')).toHaveCount(0);
     await page.unroute(/\/expenses$/);
+    await page.clock.setSystemTime(Date.now() + 3_600_000); // hata alan kayıt aralık açılarak denenir
     await page.goto('/');
     await expect.poll(() => amounts(page, 'E2E sıra')).toEqual([15000]);
+  });
+
+  test('sunucu hep hata verirse kayıt sonsuza dek denenmez, kullanıcı yeniden gönderir', async ({ page, context }) => {
+    await demo(page);
+    await context.setOffline(true);
+    await add(page, 'E2E takıldı', '60');
+    let tries = 0;
+    await page.route(/\/expenses$/, (r) => { tries++; return r.fulfill({ status: 500, json: { error: 'Beklenmeyen hata' } }); });
+    await context.setOffline(false);
+    const start = Date.now();
+    for (let i = 1; i <= 8; i++) {
+      await page.clock.setSystemTime(start + i * 3_660_000); // en uzun bekleyişten fazla
+      await page.goto('/');
+      await expect.poll(() => tries).toBe(i);
+    }
+    await expect(page.getByText('Gönderilemeyenler')).toBeVisible();
+    await page.clock.setSystemTime(start + 9 * 3_660_000);
+    await page.goto('/');
+    await expect(page.getByText('E2E takıldı · 60,00')).toBeVisible();
+    expect(tries).toBe(8);
+
+    await page.unroute(/\/expenses$/);
+    await page.getByRole('button', { name: 'Yeniden dene' }).click();
+    await expect.poll(() => amounts(page, 'E2E takıldı')).toEqual([6000]);
+    await expect(page.getByText('Gönderilemeyenler')).toHaveCount(0);
   });
 
   test('bağlantıyla kaydedilen düzenleme, aynı kaydın bekleyen eski düzenlemesini kaldırır', async ({ page, context }) => {

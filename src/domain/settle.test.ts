@@ -76,3 +76,47 @@ test('tutarla bölme: verilen paylar kullanılır, bakiye doğru', () => {
   // Pay sayısı kişi sayısıyla uyuşmazsa eşit bölünür (eski kayıtlar, bozuk veri).
   assert.deepEqual([...sharesOf({ ...x, shares: [1] }).values()], [15000, 15000]);
 });
+
+// Sabit tohumlu üreteç: kırılan durum her koşuda aynıdır.
+function* randoms(seed: number) {
+  for (let x = seed; ; ) yield (x = (x * 48271) % 2147483647) / 2147483647;
+}
+
+test('rastgele 500 grupta kuruş kaybolmaz: paylar tutara, bakiyeler sıfıra eşit, hesaplaşma herkesi kapatır', () => {
+  const r = randoms(2026);
+  const int = (min: number, max: number) => min + Math.floor(r.next().value! * (max - min + 1));
+  const sum = (x: Iterable<number>) => [...x].reduce((a, b) => a + b, 0);
+  for (let round = 0; round < 500; round++) {
+    const group = Array.from({ length: int(2, 12) }, (_, i) => ({ id: 'k' + i, name: 'K' + i }));
+    const list = Array.from({ length: int(1, 30) }, (_, i) => {
+      const payer = group[int(0, group.length - 1)].id;
+      if (int(0, 4) === 0) return e('o' + i, int(1, 500_000), payer, [group.find((p) => p.id !== payer)!.id], 'settlement');
+      const ids = group.map((p) => p.id).filter(() => int(0, 1) === 1);
+      const one = e('h' + i, int(1, 100_000_000), payer, ids.length ? ids : [payer]);
+      if (int(0, 1) === 0) return one;
+      let left = one.amountCents;
+      const shares = one.participantIds.map((_id, n) => {
+        const cents = n === one.participantIds.length - 1 ? left : int(0, left);
+        left -= cents;
+        return cents;
+      });
+      return { ...one, shares };
+    });
+    for (const x of list) {
+      const shares = [...sharesOf(x).values()];
+      assert.equal(sum(shares), x.amountCents);
+      assert.ok(shares.every((c) => Number.isInteger(c) && c >= 0));
+    }
+    const s = summarize(group, list);
+    assert.equal(sum([...s.values()].map((v) => v.balance)), 0);
+    for (const p of group) assert.equal(sum(ledger(p.id, list).map((row) => row.delta)), s.get(p.id)!.balance);
+
+    // Kayıtların geliş sırası sonucu değiştirmez: internetsiz eklenen geç gelse de bakiye aynıdır.
+    assert.deepEqual(summarize(group, [...list].reverse()), s);
+
+    const transfers = settle(s);
+    assert.ok(transfers.length < group.length);
+    const paid = transfers.map((x, i) => e('t' + i, x.amount, x.from, [x.to], 'settlement'));
+    assert.ok([...summarize(group, [...list, ...paid]).values()].every((v) => v.balance === 0));
+  }
+});

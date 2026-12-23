@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 
 namespace OrtakHesap.Api;
@@ -37,18 +36,18 @@ public static class ExpenseService
     internal static string Lines(IEnumerable<string> lines) => string.Join('\n', lines) is { Length: > 2000 } s ? s[..2000] + "…" : string.Join('\n', lines);
 
     // Ekleme ve düzenleme aynı kurallardan geçer; hata yoksa null.
-    internal static async Task<IResult?> Invalid(Guid groupId, ExpenseReq r, AppDb db)
+    internal static async Task<Result?> Invalid(Guid groupId, ExpenseReq r, AppDb db)
     {
         var ids = r.ParticipantIds ?? [];
-        if ((r.Title?.Trim() ?? "").Length is 0 or > 100) return Error("Açıklama girin");
-        if (r.AmountCents is <= 0 or > MaxAmountCents) return Error("Tutar 0'dan büyük olmalı");
-        if (!kinds.Contains(r.Kind) || !methods.Contains(r.Method) || !categories.Contains(r.Category)) return Error("Geçersiz tür, yöntem veya kategori");
-        if (ids.Length == 0 || ids.Distinct().Count() != ids.Length) return Error("Katılımcılar boş veya tekrarlı");
-        if (r.Kind == "settlement" && (ids.Length != 1 || ids[0] == r.PayerId)) return Error("Ödeme tek bir başka kişiye yapılır");
+        if ((r.Title?.Trim() ?? "").Length is 0 or > 100) return Result.Invalid("Açıklama girin");
+        if (BadAmount(r.AmountCents) is { } bad) return bad;
+        if (!kinds.Contains(r.Kind) || !methods.Contains(r.Method) || !categories.Contains(r.Category)) return Result.Invalid("Geçersiz tür, yöntem veya kategori");
+        if (ids.Length == 0 || ids.Distinct().Count() != ids.Length) return Result.Invalid("Katılımcılar boş veya tekrarlı");
+        if (r.Kind == "settlement" && (ids.Length != 1 || ids[0] == r.PayerId)) return Result.Invalid("Ödeme tek bir başka kişiye yapılır");
         var groupPeople = await db.People.Where(p => p.GroupId == groupId).Select(p => p.Id).ToListAsync();
-        if (!groupPeople.Contains(r.PayerId) || ids.Any(id => !groupPeople.Contains(id))) return Error("Ödeyen ve katılımcılar bu grubun kişileri olmalı");
+        if (!groupPeople.Contains(r.PayerId) || ids.Any(id => !groupPeople.Contains(id))) return Result.Invalid("Ödeyen ve katılımcılar bu grubun kişileri olmalı");
         if (r.Shares is { } sh && (r.Kind != "expense" || sh.Length != ids.Length || sh.Any(x => x is < 0 or > MaxAmountCents) || sh.Sum() != r.AmountCents))
-            return Error("Kişi başı tutarların toplamı harcama tutarına eşit olmalı");
+            return Result.Invalid("Kişi başı tutarların toplamı harcama tutarına eşit olmalı");
         return null;
     }
 
@@ -59,15 +58,15 @@ public static class ExpenseService
 
     internal static bool ValidDate(DateTime utc) => utc <= DateTime.UtcNow.AddMinutes(5) && utc >= DateTime.UtcNow.AddDays(-366);
 
-    internal static async Task<IResult> AddExpense(Guid groupId, ExpenseReq r, ClaimsPrincipal u, AppDb db)
+    internal static async Task<Result> AddExpense(Guid groupId, ExpenseReq r, Guid uid, AppDb db)
     {
         // Kimliği istemci üretebilir (internetsiz eklenen harcama). Aynı kimlik tekrar gelirse (bağlantı koptu,
         // istemci yeniden denedi) ikinci kayıt açılmaz: idempotent.
         if (r.Id is { } cid && await db.Expenses.Where(x => x.Id == cid).Select(x => (Guid?)x.GroupId).FirstOrDefaultAsync() is { } owner)
-            return owner == groupId ? Results.Ok(new { Id = cid }) : Error("Bu kimlik kullanılıyor", 409);
+            return owner == groupId ? Result.Of(new { Id = cid }) : Result.Conflict("Bu kimlik kullanılıyor");
         // Silinen kaydın kimliği geçmişte durur (Delete): cevabı kaybolan ekleme yeniden gelirse, arada silinen harcama geri gelmesin.
         if (r.Id is { } old && await db.Activities.Where(a => a.Id == old).Select(a => (Guid?)a.GroupId).FirstOrDefaultAsync() is { } where)
-            return where == groupId ? Results.Ok(new { Id = old }) : Error("Bu kimlik kullanılıyor", 409);
+            return where == groupId ? Result.Of(new { Id = old }) : Result.Conflict("Bu kimlik kullanılıyor");
         var title = r.Title!.Trim();
         var ids = r.ParticipantIds!;
         var e = new Expense
@@ -85,11 +84,11 @@ public static class ExpenseService
             var (from, to, receiver) = (e.Date - window, e.Date + window, ids[0]);
             if (await db.Expenses.AnyAsync(x => x.GroupId == groupId && x.Kind == "settlement" && x.PayerId == e.PayerId && x.AmountCents == e.AmountCents
                 && x.Date > from && x.Date < to && x.Participants.Any(p => p.PersonId == receiver)))
-                return Error(r.Confirmed == false ? "Bu ödeme zaten kaydedilmiş olabilir: aynı kişiler arasında, bir hafta içinde, aynı tutarda bir ödeme var." : "Bu ödeme az önce zaten kaydedildi. Aynı tutarda ikinci bir ödemeyse 10 dakika sonra ekleyin.", 409);
+                return Result.Conflict(r.Confirmed == false ? "Bu ödeme zaten kaydedilmiş olabilir: aynı kişiler arasında, bir hafta içinde, aynı tutarda bir ödeme var." : "Bu ödeme az önce zaten kaydedildi. Aynı tutarda ikinci bir ödemeyse 10 dakika sonra ekleyin.");
         }
         db.Expenses.Add(e);
-        Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_added" : "expense_added", e.Title, e.AmountCents, await Detail(e, db));
+        Log(db, groupId, uid, e.Kind == "settlement" ? "settlement_added" : "expense_added", e.Title, e.AmountCents, await Detail(e, db));
         await db.SaveChangesAsync();
-        return Results.Ok(new { e.Id });
+        return Result.Of(new { e.Id });
     }
 }

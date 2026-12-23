@@ -102,12 +102,12 @@ jobs:
           docker run -d --name app --network host
           -e Jwt__Key=yalniz-ci-icin-en-az-32-bayt-uzunlukta-anahtar
           -e "ConnectionStrings__Postgres=Host=localhost;Username=postgres;Password=test;Database=e2e"
-          -e Demo__Enabled=true -e RateLimit__AuthPerMinute=100 ortak-hesap
+          -e Demo__Enabled=true -e RateLimit__AuthPerMinute=1000 ortak-hesap
       - run: >
           docker run -d --name iphone --network host
           -e Jwt__Key=yalniz-ci-icin-en-az-32-bayt-uzunlukta-anahtar
           -e "ConnectionStrings__Postgres=Host=localhost;Username=postgres;Password=test;Database=iphone"
-          -e Demo__Enabled=true -e RateLimit__AuthPerMinute=100
+          -e Demo__Enabled=true -e RateLimit__AuthPerMinute=1000
           -e ASPNETCORE_ENVIRONMENT=Development -e ASPNETCORE_HTTP_PORTS=8081 ortak-hesap
       - run: curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8080/api/health http://localhost:8081/api/health
       - run: npm run e2e -- --reporter=github,html

@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 
 namespace OrtakHesap.Api;
@@ -6,34 +5,34 @@ namespace OrtakHesap.Api;
 // Harcama işlemleri: ekleme, düzenleme, silme, itiraz. Ortak kurallar ExpenseService içinde.
 public static class ExpenseCommands
 {
-    internal static async Task<IResult> Add(Guid groupId, ExpenseReq r, ClaimsPrincipal u, AppDb db, Push push)
+    internal static async Task<Result> Add(Guid groupId, ExpenseReq r, Guid uid, AppDb db, Push push)
     {
         if (await Invalid(groupId, r, db) is { } bad) return bad;
         if (r.Kind != "settlement")
         {
-            var added = await AddExpense(groupId, r, u, db);
-            if (added is IStatusCodeHttpResult { StatusCode: 200 }) push.Notify(groupId, UserId(u)); // reddedilen kayıt için bildirim gitmez
+            var added = await AddExpense(groupId, r, uid, db);
+            if (added.Succeeded) push.Notify(groupId, uid); // reddedilen kayıt için bildirim gitmez
             return added;
         }
         await using var tx = await OneAtATime(db, $"odeme-{groupId}");
-        var result = await AddExpense(groupId, r, u, db);
+        var result = await AddExpense(groupId, r, uid, db);
         await tx.CommitAsync();
-        if (result is IStatusCodeHttpResult { StatusCode: 200 }) push.Notify(groupId, UserId(u)); // reddedilen kayıt için bildirim gitmez
+        if (result.Succeeded) push.Notify(groupId, uid); // reddedilen kayıt için bildirim gitmez
         return result;
     }
 
     // Düzenleme: fiş ve itiraz korunur, tarih yalnız gönderilirse değişir; tür değişmez (harcama ödemeye dönüşmez). Eski hâl geçmişte kalır.
-    internal static async Task<IResult> Edit(Guid groupId, Guid id, ExpenseReq r, ClaimsPrincipal u, AppDb db)
+    internal static async Task<Result> Edit(Guid groupId, Guid id, ExpenseReq r, Guid uid, AppDb db)
     {
         var e = await db.Expenses.Include(x => x.Participants).FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
-        if (e is null) return Results.NotFound();
-        if (r.Kind != e.Kind) return Error("Kaydın türü değiştirilemez");
+        if (e is null) return Result.NotFound();
+        if (r.Kind != e.Kind) return Result.Invalid("Kaydın türü değiştirilemez");
         if (await Invalid(groupId, r, db) is { } bad) return bad;
         var names = await Names(db, groupId);
         var (before, oldTitle, oldAmount) = (Describe(e, db, names), e.Title, e.AmountCents);
         if (r.Date is { } date)
         {
-            if (!ValidDate(date.ToUniversalTime())) return Error("Tarih bugün ya da son bir yıl içinde olmalı");
+            if (!ValidDate(date.ToUniversalTime())) return Result.Invalid("Tarih bugün ya da son bir yıl içinde olmalı");
             e.Date = date.ToUniversalTime();
         }
         (e.Title, e.AmountCents, e.PayerId, e.Method, e.Category) = (r.Title!.Trim(), r.AmountCents, r.PayerId, r.Method!, r.Category!);
@@ -49,49 +48,49 @@ public static class ExpenseCommands
         var changes = before.Zip(Describe(e, db, names)).Where(x => x.First.Value != x.Second.Value).Select(x => $"{x.First.Name}: {x.First.Value} → {x.Second.Value}").ToList();
         // Form eski hâlden doldurulmuş. Fark yoksa bu, cevabı kaybolan düzenlemenin yeniden gönderimidir: zaten uygulanmış.
         // Sürüm göndermeyen eski uygulama (APK) eskisi gibi kaydeder.
-        if (r.Version is { } v && v != e.Version) return changes.Count == 0 ? Results.NoContent() : Error(changedMeanwhile, 409);
+        if (r.Version is { } v && v != e.Version) return changes.Count == 0 ? Result.Done : Result.Conflict(changedMeanwhile);
         e.Version++;
         // Eski ad ve tutar; ayrıntıda yalnız değişen alanlar.
-        Log(db, groupId, UserId(u), "expense_edited", oldTitle, oldAmount, Lines(changes));
+        Log(db, groupId, uid, "expense_edited", oldTitle, oldAmount, Lines(changes));
         await db.SaveChangesAsync();
-        return Results.NoContent();
+        return Result.Done;
     }
 
-    internal static async Task<IResult> Delete(Guid groupId, Guid id, int? version, ClaimsPrincipal u, AppDb db)
+    internal static async Task<Result> Delete(Guid groupId, Guid id, int? version, Guid uid, AppDb db)
     {
         var e = await db.Expenses.Include(x => x.Participants).FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
-        if (e is null) return Results.NotFound();
-        if (version is { } v && v != e.Version) return Error(changedBeforeDelete, 409); // sürüm göndermeyen eski uygulama eskisi gibi siler
+        if (e is null) return Result.NotFound();
+        if (version is { } v && v != e.Version) return Result.Conflict(changedBeforeDelete); // sürüm göndermeyen eski uygulama eskisi gibi siler
         var detail = await Detail(e, db); // silinmeden önce
         db.Expenses.Remove(e);
-        Log(db, groupId, UserId(u), e.Kind == "settlement" ? "settlement_deleted" : "expense_deleted", e.Title, e.AmountCents, detail, e.Id);
+        Log(db, groupId, uid, e.Kind == "settlement" ? "settlement_deleted" : "expense_deleted", e.Title, e.AmountCents, detail, e.Id);
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException) when (!db.Expenses.Any(x => x.Id == id)) { } // aynı anda başkası da sildi: iş olmuş
-        return Results.NoContent();
+        return Result.Done;
     }
 
-    internal static async Task<IResult> Dispute(Guid groupId, Guid id, NoteReq r, ClaimsPrincipal u, AppDb db, Push push)
+    internal static async Task<Result> Dispute(Guid groupId, Guid id, NoteReq r, Guid uid, AppDb db, Push push)
     {
         var note = r.Note?.Trim() ?? "";
-        if (note.Length is 0 or > 200) return Error("İtiraz nedenini yazın (en fazla 200 karakter)");
+        if (note.Length is 0 or > 200) return Result.Invalid("İtiraz nedenini yazın (en fazla 200 karakter)");
         var e = await db.Expenses.FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
-        if (e is null) return Results.NotFound();
-        if (e.DisputedBy is not null) return Error("Bu kayda zaten itiraz edilmiş", 409);
-        (e.DisputedBy, e.DisputeNote, e.DisputedAt) = (UserId(u), note, DateTime.UtcNow);
-        Log(db, groupId, UserId(u), "expense_disputed", e.Title, e.AmountCents);
+        if (e is null) return Result.NotFound();
+        if (e.DisputedBy is not null) return Result.Conflict("Bu kayda zaten itiraz edilmiş");
+        (e.DisputedBy, e.DisputeNote, e.DisputedAt) = (uid, note, DateTime.UtcNow);
+        Log(db, groupId, uid, "expense_disputed", e.Title, e.AmountCents);
         await db.SaveChangesAsync();
-        push.Notify(groupId, UserId(u));
-        return Results.NoContent();
+        push.Notify(groupId, uid);
+        return Result.Done;
     }
 
     // Her üye kaldırabilir (ör. ödeyen düzeltip sildi/yeniden ekledi ya da anlaşıldı); kim kaldırdığı geçmişte görünür.
-    internal static async Task<IResult> ResolveDispute(Guid groupId, Guid id, ClaimsPrincipal u, AppDb db)
+    internal static async Task<Result> ResolveDispute(Guid groupId, Guid id, Guid uid, AppDb db)
     {
         var e = await db.Expenses.FirstOrDefaultAsync(x => x.Id == id && x.GroupId == groupId);
-        if (e?.DisputedBy is null) return Results.NotFound();
+        if (e?.DisputedBy is null) return Result.NotFound();
         (e.DisputedBy, e.DisputeNote, e.DisputedAt) = (null, null, null);
-        Log(db, groupId, UserId(u), "dispute_resolved", e.Title, e.AmountCents);
+        Log(db, groupId, uid, "dispute_resolved", e.Title, e.AmountCents);
         await db.SaveChangesAsync();
-        return Results.NoContent();
+        return Result.Done;
     }
 }

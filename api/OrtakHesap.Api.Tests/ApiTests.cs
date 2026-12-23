@@ -135,18 +135,28 @@ public class QuotaTests(SmallQuotaFactory f) : IClassFixture<SmallQuotaFactory>
         var me = (await a.C.GetFromJsonAsync<JsonElement>("/me")).GetProperty("id").GetGuid();
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
-        // Sunucunun belleğinden geçmemiş kayıtlar (ör. yeniden başlamadan önce yazılmış) da sayılır.
-        db.Activities.AddRange(Enumerable.Range(0, 40).Select(_ => new Activity { GroupId = Guid.Parse(a.Group), UserId = me, Kind = "expense_added" }));
-        await db.SaveChangesAsync();
+        // Kurulumdaki istekler (grup ve iki harcama) sayıldı. Sayı bellekte değil: dışarıdan yazılan da geçerlidir.
+        Assert.Equal(3, await db.DailyWrites.Where(x => x.UserId == me).Select(x => x.Count).SingleAsync());
+        await db.DailyWrites.Where(x => x.UserId == me).ExecuteUpdateAsync(s => s.SetProperty(x => x.Count, 37));
+
+        // Geçmişe yazılmayan ve reddedilen istekler de sayılır; grubu silmek sayıyı sıfırlamaz.
+        Assert.Equal(HttpStatusCode.NoContent, await Upload(a, 0, 4));
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.C.PostAsJsonAsync("/groups", new { name = "" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.C.PostAsync($"/groups/{a.Group}/leave?deleteGroup=true", null)).StatusCode);
+        Assert.False(await db.Activities.AnyAsync(x => x.UserId == me));
+
         var r = await a.C.PostAsJsonAsync("/groups", new { name = "Yeni" });
         Assert.Equal(HttpStatusCode.TooManyRequests, r.StatusCode);
         Assert.Contains("Günlük", await r.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.OK, (await a.C.GetAsync($"/groups/{a.Group}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await a.C.GetAsync("/groups")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await b.C.PostAsJsonAsync("/groups", new { name = "Yeni" })).StatusCode);
 
-        var old = DateTime.UtcNow.AddHours(-25);
-        await db.Activities.Where(x => x.UserId == me).ExecuteUpdateAsync(s => s.SetProperty(x => x.At, old));
+        // Dünün sayısı bugünü etkilemez, açılışta silinir.
+        var yesterday = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1);
+        await db.DailyWrites.Where(x => x.UserId == me).ExecuteUpdateAsync(s => s.SetProperty(x => x.Day, yesterday));
         Assert.Equal(HttpStatusCode.OK, (await a.C.PostAsJsonAsync("/groups", new { name = "Yeni" })).StatusCode);
+        await Limits.DeleteOldCounts(db);
+        Assert.Equal(1, await db.DailyWrites.Where(x => x.UserId == me).Select(x => x.Count).SingleAsync());
     }
 
     [Fact]

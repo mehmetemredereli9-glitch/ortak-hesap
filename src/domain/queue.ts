@@ -7,9 +7,21 @@ export function onSendError(status: number): 'stop' | 'skip' | 'drop' {
   return status >= 500 ? 'skip' : 'drop';
 }
 
+// Sunucu hatası (5xx) alan kayıt sonsuza dek denenmez: araları 1, 2, 4… en çok 60 dakika açılır, 8. hatadan sonra
+// (yaklaşık 2 saat) kullanıcıya bırakılır. İnternet yokken deneme sayılmaz; o hâlde kuyruk süresiz bekler.
+export const MAX_TRIES = 8;
+const MAX_WAIT = 3_600_000;
+export const exhausted = (q: { tries?: number }) => (q.tries ?? 0) >= MAX_TRIES;
+export const failedOnce = <T extends Item>(q: T, now: number): T => {
+  const tries = (q.tries ?? 0) + 1;
+  return { ...q, tries, nextAt: now + Math.min(MAX_WAIT, 60_000 * 2 ** (tries - 1)) };
+};
+// Saat geri alınmışsa kayıt günlerce beklemesin: en uzun bekleyişten uzak zaman geçersizdir.
+export const isDue = (q: { nextAt?: number }, now: number) => !q.nextAt || now >= q.nextAt || q.nextAt - now > MAX_WAIT;
+
 // Kuyruğa düzenleme ve silme ekler. Bekleyen eklemenin kendisi değiştirilmez: sunucu onu almış ama cevabı yolda
 // kaybolmuş olabilir, o zaman aynı kimlikli yeni gövdeyi görmezden gelir ve değişiklik sessizce kaybolurdu.
-type Item = { op?: 'add' | 'edit' | 'delete'; body: { id: string; date?: string }; error?: string };
+type Item = { op?: 'add' | 'edit' | 'delete'; body: { id: string; date?: string }; error?: string; tries?: number; nextAt?: number };
 const sameEdit = (id: string) => (q: Item) => q.body.id === id && q.op === 'edit';
 
 // Aynı kayda önceki bekleyen düzenleme varsa yerini alır.
@@ -34,4 +46,4 @@ export const queueReject = <T extends Item>(queue: T[], item: T, error: string):
 
 // Kullanıcı reddedilen eklemeyi düzeltti: yeni hâliyle yeniden gönderilir. Boş tarih: tarih değişmedi.
 export const queueFix = <T extends Item>(queue: T[], body: T['body']): T[] =>
-  queue.map((q) => (q.error && q.body.id === body.id && (q.op ?? 'add') === 'add' ? { ...q, error: undefined, body: { ...q.body, ...body, date: body.date || q.body.date } } : q));
+  queue.map((q) => (q.error && q.body.id === body.id && (q.op ?? 'add') === 'add' ? { ...q, error: undefined, tries: undefined, nextAt: undefined, body: { ...q.body, ...body, date: body.date || q.body.date } } : q));

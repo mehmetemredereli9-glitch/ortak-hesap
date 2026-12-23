@@ -54,6 +54,22 @@ namespace OrtakHesap.Api.Migrations
                     b.ToTable("Activities");
                 });
 
+            modelBuilder.Entity("OrtakHesap.Api.DailyWrite", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "Day");
+
+                    b.ToTable("DailyWrites");
+                });
+
             modelBuilder.Entity("OrtakHesap.Api.ErrorLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -373,6 +389,15 @@ namespace OrtakHesap.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("OrtakHesap.Api.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OrtakHesap.Api.DailyWrite", b =>
+                {
                     b.HasOne("OrtakHesap.Api.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")

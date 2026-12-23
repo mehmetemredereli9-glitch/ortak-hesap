@@ -59,6 +59,22 @@ namespace OrtakHesap.Api.Migrations.Postgres
                     b.ToTable("Activities");
                 });
 
+            modelBuilder.Entity("OrtakHesap.Api.DailyWrite", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.HasKey("UserId", "Day");
+
+                    b.ToTable("DailyWrites");
+                });
+
             modelBuilder.Entity("OrtakHesap.Api.ErrorLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -378,6 +394,15 @@ namespace OrtakHesap.Api.Migrations.Postgres
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("OrtakHesap.Api.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OrtakHesap.Api.DailyWrite", b =>
+                {
                     b.HasOne("OrtakHesap.Api.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")

@@ -21,6 +21,8 @@ Günlük: şifre, token, e-posta, adres ve davet kodu yazılmaz. Yavaş istek sa
 
 Gizli anahtarlar yalnız Render ortam değişkenlerinde ve yerelde `user-secrets` / `.env.local` içindedir; ikisi de depoya girmez.
 
+Ürünün öteki sınırları: [sinirlamalar.md](sinirlamalar.md).
+
 ## Bilinen ve kabul edilenler
 
 - `npm audit` derleme araçlarında (Expo CLI içindeki `plist` ve `minimatch`) hizmet engelleme türünden bildirimler gösterir. Bu kod kullanıcıya giden pakette yoktur; önerilen "düzeltme" Expo'yu 52'ye düşürür. CI kritik bildirimde kırmızı olur.
@@ -38,8 +40,8 @@ Gizli anahtarlar yalnız Render ortam değişkenlerinde ve yerelde `user-secrets
 - **Toplu oturum iptali:** `TokensValidAfter`; şifre değişince ve hesap silinince bu andan önce verilmiş token'lar her istekte reddedilir.
 - **Web oturumu:** token JavaScript'e verilmez; `oh_token` çerezinde (HttpOnly, SameSite=Strict, Path=/api, yayında Secure). XSS token'ı çalamaz, başka site çerezle istek atamaz. Çıkışta sunucu çerezi siler (`POST /auth/logout`).
 - **Yetki:** `/groups/{id}` altındaki her uç nokta üyeliği kontrol eder (403). Kişi ve harcama kimliklerinin o gruba ait olduğu ayrıca kontrol edilir.
-- **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB; tür dosyanın ilk baytlarından belirlenir. İstek gövdesi 6 MB ile sınırlı. Toplam fiş alanı grup başına 50 MB, demo grubunda 5 MB, bütün uygulamada 250 MB (`Receipts__GroupBytes`, `Receipts__DemoBytes`, `Receipts__TotalBytes`).
-- **Yazma sınırı:** kullanıcı başına dakikada 60, günde 1000 yazma isteği (`RateLimit__WritesPerMinute`, `RateLimit__WritesPerDay`); okuma sınırsız. Günlük sayı veritabanından okunur, sunucu yeniden başlayınca sıfırlanmaz.
+- **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB. Hem bildirilen tür listede olmalı hem dosyanın içeriği gerçekten bu türlerden biri olmalı; saklanan tür içerikten belirlenir. HEIC'te dosyanın markasına bakılır: aynı kabı kullanan MP4, MOV ve AVIF reddedilir. İstek gövdesi 6 MB ile sınırlı. Toplam fiş alanı grup başına 50 MB, demo grubunda 5 MB, bütün uygulamada 250 MB (`Receipts__GroupBytes`, `Receipts__DemoBytes`, `Receipts__TotalBytes`).
+- **Yazma sınırı:** kullanıcı başına dakikada 60, günde 1000 yazma isteği (`RateLimit__WritesPerMinute`, `RateLimit__WritesPerDay`); okuma sınırsız. Günlük sayı `DailyWrites` tablosundadır (UTC günü). Reddedilen istekler de sayılır; sunucuyu yeniden başlatmak ya da grubu silmek sayıyı sıfırlamaz.
 - **Başlıklar:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. Geliştirme dışında HSTS ve https yönlendirmesi açık.
 - **CORS:** yayında kapalıdır: site ile API aynı adrestedir. Başka bir site gerekirse `Cors:Origins` ile verilir. Geliştirmede açıktır.
 - **Veritabanı:** geliştirmede SQLite, yayında PostgreSQL (şifreli bağlantı zorunlu). Şema EF Core migrations ile açılışta uygulanır.

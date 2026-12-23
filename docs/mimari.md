@@ -37,7 +37,7 @@ flowchart LR
 | `Demo/` | Ziyaretçiye özel örnek hesap |
 | `Contracts.cs`, `Data.cs` | İstek gövdeleri; tablolar |
 
-Uç nokta dosyaları HTTP'yi, `*Service` ve `ExpenseCommands` sınıfları iş kurallarını taşır (yetki, doğrulama, kilit).
+Uç nokta dosyaları HTTP'yi, `*Service` ve `ExpenseCommands` sınıfları iş kurallarını taşır (yetki, doğrulama, kilit). Servisler HTTP bilmez: `Result` döner, durum koduna `Common.Http` çevirir. Bir test, servis imzalarına ASP.NET tipi girerse kırılır.
 
 ## İnternetsiz kayıt
 
@@ -59,6 +59,41 @@ sequenceDiagram
   C-->>K: "Gönderilemeyenler" listesinde düzelt ya da vazgeç
 ```
 
+Kuyruk bir kaydı gönderirken cevaba göre şunu yapar:
+
+```mermaid
+flowchart TD
+  Q[("Cihazdaki kuyruk")] --> T{"Zamanı geldi mi?"}
+  T -- "hayır" --> Q
+  T -- "evet" --> G["Sırayla gönder"]
+  G --> R{"Cevap"}
+  R -- "2xx" --> OK["Kuyruktan çıkar"]
+  R -- "ağ yok, 401, 408, 429" --> D["Turu durdur, hepsi kalsın"] --> Q
+  R -- "5xx" --> S{"8. hata mı?"}
+  S -- "hayır: 1, 2, 4… en çok 60 dk bekle" --> Q
+  S -- "evet" --> F["Gönderilemeyenler"]
+  R -- "4xx" --> F
+  F -- "Düzelt, Yeniden dene ya da onayla" --> Q
+  F -- "Vazgeç" --> X["Sil"]
+```
+
+Reddedilen silme listede tutulmaz: nedeni söylenir ve kayıt yerinde kalır. Silinecek kayıt sunucuda zaten yoksa (404) iş bitmiş sayılır.
+
+### İnternetsizken başkası değişiklik yaparsa
+
+Ayşe internetsizken harcama ekler, Bora o sırada başka cihazdan işlem yapar. Ayşe'nin interneti gelince:
+
+| Bora ne yaptı | Sonuç |
+|---|---|
+| Başka bir ödeme ekledi, düzeltti ya da sildi | İkisi de geçerli. Bakiye saklanmaz, bütün kayıtlardan hesaplanır; geliş sırası sonucu değiştirmez |
+| Ayşe'nin de düzenlediği kaydı düzenledi | İlk kaydeden kazanır. Ayşe'ninki 409 alır, "Gönderilemeyenler"e düşer |
+| Ayşe'nin sildiği kaydı düzeltti | Kayıt silinmez, Ayşe'ye söylenir |
+| Ayşe'nin düzenlediği kaydı sildi | Kayıt geri gelmez, Ayşe'nin düzenlemesi "Gönderilemeyenler"e düşer |
+| Aynı ödemeyi o da girdi | Ayşe'ye "zaten kaydedilmiş olabilir" diye sorulur; ayrı ödemeyse onaylar |
+| Harcamadaki kişiyi sildi ya da başka kişiyle birleştirdi | Harcama reddedilir, "Gönderilemeyenler"de kişi yeniden seçilir |
+
+Testleri: `RulesTests`, `ApiTests` ve `e2e/app.spec.ts`.
+
 ## Veritabanı
 
 ```mermaid
@@ -69,6 +104,7 @@ erDiagram
     string Source "server | client"
     string Code }
   User ||--o{ LoginTry : "hatalı giriş"
+  User ||--o{ DailyWrite : "günlük istek sayısı"
   User ||--o{ GroupMember : "üyelik"
   Group ||--o{ GroupMember : ""
   Group ||--o{ Person : "isimler"

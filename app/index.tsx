@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, Stack, router } from 'expo-router';
-import { addPerson, discardRejected, hasLeft, inviteCode, inviteLink, isDemo, logout, myUserId, pendingCount, rejected, resendPayment, session, useGroupId, useSignedIn } from '../src/api';
+import { addPerson, discardRejected, hasLeft, inviteCode, inviteLink, isDemo, logout, myUserId, pendingCount, rejected, resendPayment, retryRejected, session, useGroupId, useSignedIn } from '../src/api';
 import { useData } from '../src/useData';
 import { GroupSettings } from '../src/GroupSettings';
 import { monthSpending } from '../src/domain/budget';
+import { exhausted } from '../src/domain/queue';
 import { formatCents, ledger, settle, summarize } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
 import { Avatar, BudgetBar, Button, CategoryIcon, Loading, balanceColor, colors, confirm, dayLabel, notify, paidBy, s, shareText, signed, timeOf } from '../src/ui';
@@ -116,9 +117,10 @@ function GroupHome() {
               <Text style={s.trTitle}>{`${q.body.title} · ${formatCents(q.body.amountCents)}${q.op === 'edit' ? t(' (düzenleme)') : ''}`}</Text>
               <Text style={s.trSub}>{q.error}</Text>
               <View style={[s.row, { justifyContent: 'flex-start' }]}>
+                {exhausted(q) && <Button small title={t('Yeniden dene')} onPress={() => { retryRejected(q.body.id); reload(); }} />}
                 {q.groupId === session.groupId && q.body.kind === 'expense' && (q.op !== 'edit' || expenses.some((e) => e.id === q.body.id)) &&
                   <Button small title={t('Düzelt')} onPress={() => router.push(`/add?id=${q.body.id}`)} />}
-                {q.body.kind === 'settlement' && <Button small title={t('Ayrı ödeme, gönder')} onPress={() => { resendPayment(q.body.id); reload(); }} />}
+                {q.body.kind === 'settlement' && !exhausted(q) && <Button small title={t('Ayrı ödeme, gönder')} onPress={() => { resendPayment(q.body.id); reload(); }} />}
                 <Button small secondary title={t('Vazgeç')} onPress={() => confirm(q.op === 'edit' ? t('Düzenlemen silinsin mi?') : t('Kayıt silinsin mi?'), q.op === 'edit' ? t('Harcama, gruptaki hâliyle kalır.') : t('Sunucuya hiç gönderilmedi; silinirse geri gelmez.'), t('Sil'), () => { discardRejected(q.body.id); reload(); }, true)} />
               </View>
             </View>

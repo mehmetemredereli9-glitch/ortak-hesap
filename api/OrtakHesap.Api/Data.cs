@@ -106,6 +106,14 @@ public class ErrorLog
     public required string Detail { get; set; }
 }
 
+// Kullanıcının bir gündeki (UTC) yazma isteği sayısı. Geçmişten ayrı durur: grup silinince geçmiş gider, sayı kalır.
+public class DailyWrite
+{
+    public Guid UserId { get; set; }
+    public DateOnly Day { get; set; }
+    public int Count { get; set; }
+}
+
 // options tipi açık: PgDb aynı modeli PostgreSQL ve kendi migration'larıyla kullanır.
 public class AppDb(DbContextOptions options) : DbContext(options)
 {
@@ -122,6 +130,8 @@ public class AppDb(DbContextOptions options) : DbContext(options)
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
 
+    public DbSet<DailyWrite> DailyWrites => Set<DailyWrite>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<User>().HasIndex(u => u.Email).IsUnique();
@@ -132,6 +142,8 @@ public class AppDb(DbContextOptions options) : DbContext(options)
         b.Entity<PushSubscription>().HasOne<Session>().WithMany().HasForeignKey(x => x.SessionId);
         b.Entity<LoginTry>().HasKey(x => new { x.UserId, x.Ip });
         b.Entity<LoginTry>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
+        b.Entity<DailyWrite>().HasKey(x => new { x.UserId, x.Day });
+        b.Entity<DailyWrite>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
         b.Entity<GroupMember>().HasKey(m => new { m.GroupId, m.UserId });
         b.Entity<GroupMember>().HasOne<User>().WithMany().HasForeignKey(m => m.UserId);
         b.Entity<Person>().HasOne<Group>().WithMany().HasForeignKey(p => p.GroupId);

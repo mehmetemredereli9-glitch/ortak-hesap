@@ -8,6 +8,8 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
   <a href="https://ortak-hesap.onrender.com"><img src="docs/tanitim.gif" width="300" alt="Demo: kimin kime borçlu olduğu, harcama ekleme ve aylık istatistik"></a>
 </p>
 
+Kısa tanıtım videosu (internetsiz kayıt dahil): [docs/tanitim.webm](docs/tanitim.webm)
+
 | Ana ekran | İstatistik | İngilizce |
 |---|---|---|
 | <img src="docs/ekran-ana.png" width="240" alt="Grup özeti, bütçe ve hesaplaşma"> | <img src="docs/ekran-istatistik.png" width="240" alt="Aylık istatistik ve önceki ayla karşılaştırma"> | <img src="docs/ekran-ingilizce.png" width="240" alt="Uygulamanın İngilizce hâli"> |
@@ -16,7 +18,7 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 
 <img src="docs/telefon-denemesi.png" width="480" alt="Redmi Note 13 Pro'da internetsiz kayıt uyarısı ve aylık istatistik">
 
-**Belgeler:** [mimari](#mimari) · [veritabanı diyagramı](docs/mimari.md#veritabanı) · [API](docs/api.md) · [güvenlik denetimi](docs/guvenlik.md) · [performans ölçümü](docs/performans.md) · [işletim ve geri dönüş](docs/isletim.md) · [teknik kararlar](docs/adr/README.md) · [yol haritası durumu](docs/yol-haritasi.md) · [abonelik](#abonelik-ve-servisler) · [lisans](#lisans)
+**Belgeler:** [mimari](#mimari) · [veritabanı diyagramı](docs/mimari.md#veritabanı) · [API](docs/api.md) · [güvenlik denetimi](docs/guvenlik.md) · [performans ölçümü](docs/performans.md) · [test raporu](docs/test-raporu.md) · [bilinen sınırlamalar](docs/sinirlamalar.md) · [işletim ve geri dönüş](docs/isletim.md) · [teknik kararlar](docs/adr/README.md) · [yol haritası durumu](docs/yol-haritasi.md) · [abonelik](#abonelik-ve-servisler) · [lisans](#lisans)
 
 ## Özellikler
 
