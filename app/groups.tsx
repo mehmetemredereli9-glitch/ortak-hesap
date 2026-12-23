@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ApiError, changeEmail, changePassword, createGroup, deleteAccount, endSession, sessions, type DeviceSession, groups as fetchGroups, isDemo, joinGroup, joinPeople, logout, me, pendingCount, saveInvite, savedInvite, session, setGroup, type GroupInfo } from '../src/api';
+import { ApiError, changeEmail, changePassword, createGroup, deleteAccount, endSession, sessions, type DeviceSession, groups as fetchGroups, isDemo, joinGroup, joinPeople, logout, me, pendingCount, resendVerification, saveInvite, savedInvite, session, setGroup, type GroupInfo } from '../src/api';
 import { disablePush, enablePush, pushState, type PushState } from '../src/push';
 import type { Person } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
@@ -11,6 +11,7 @@ import { t } from '../src/i18n';
 export default function Groups() {
   const [list, setList] = useState<GroupInfo[]>([]);
   const [email, setEmail] = useState('');
+  const [unverified, setUnverified] = useState(false);
   const [name, setName] = useState('');
   const { code: linkCode } = useLocalSearchParams<{ code?: string }>(); // davet bağlantısı
   const [code, setCode] = useState(() => linkCode ?? savedInvite() ?? '');
@@ -24,7 +25,7 @@ export default function Groups() {
   useFocusEffect(useCallback(() => {
     if (!session.token) return;
     fetchGroups().then(setList).catch((e: ApiError) => e.status !== 401 && notify(t('Gruplar alınamadı'), e.message)); // 401: giriş ekranı söyler
-    me().then((u) => setEmail(u.email)).catch(() => {});
+    me().then((u) => { setEmail(u.email); setUnverified(!!u.verifyEmail); }).catch(() => {});
   }, []));
 
   if (!session.token) return <Redirect href="/login" />;
@@ -105,6 +106,12 @@ export default function Groups() {
           <Text style={[s.muted, { flex: 1 }]}>{t('Giriş yapılan')}</Text>
           <Text style={s.trTitle} numberOfLines={1}>{isDemo() ? t('Demo hesabı') : email}</Text>
         </View>
+        {unverified && (
+          <View style={[s.tr, s.trBorder, { gap: 10 }]}>
+            <Text style={[s.trSub, { flex: 1, marginTop: 0 }]}>{t('✉️ E-postan doğrulanmadı. Gönderdiğimiz bağlantıyı aç; adres yanlışsa aşağıdan düzelt, yoksa şifreni unutursan hesabına giremezsin.')}</Text>
+            <Button small secondary title={t('Yeniden gönder')} onPress={() => resendVerification().then(() => notify(t('Doğrulama e-postası gönderildi'), t('Gelmediyse istenmeyen (spam) klasörüne bak.'))).catch((e: Error) => notify(t('Gönderilemedi'), e.message))} />
+          </View>
+        )}
         <Pressable style={({ pressed }) => [s.tr, s.trBorder, pressed && s.pressed]} onPress={() => (pendingCount() ? confirm(t('Çıkış yapılsın mı?'), t('{0} kayıt henüz gönderilmedi. Bu cihazda saklanır, tekrar giriş yapınca gönderilir.', pendingCount()), t('Çıkış yap'), () => logout()) : logout())} accessibilityRole="button">
           <Text style={[s.trTitle, { color: colors.minus }]}>{t('Çıkış yap')}</Text>
         </Pressable>
@@ -114,7 +121,7 @@ export default function Groups() {
       <LanguageButton />
 
       {/* Demo hesabının şifresi yok, 24 saat sonra kendiliğinden silinir. */}
-      {!isDemo() && <AccountSecurity onEmail={setEmail} />}
+      {!isDemo() && <AccountSecurity onEmail={(e) => { setEmail(e); me().then((u) => setUnverified(!!u.verifyEmail)).catch(() => {}); }} />}
     </Screen>
   );
 }

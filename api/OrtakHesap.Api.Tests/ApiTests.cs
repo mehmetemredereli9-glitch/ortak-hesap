@@ -28,6 +28,8 @@ public class Factory : WebApplicationFactory<Program>
         builder.UseSetting("RateLimit:AuthPerMinute", AuthPerMinute.ToString());
         builder.UseSetting("RateLimit:JoinPerMinute", "1000");
         builder.UseSetting("RateLimit:WritesPerMinute", "1000");
+        builder.UseSetting("VerifyMails:PerIpPerDay", "100000");
+        builder.UseSetting("VerifyMails:PerDay", "100000");
         builder.UseSetting("Demo:Enabled", DemoEnabled.ToString());
         builder.ConfigureTestServices(s => s.AddSingleton<Mailer, TestMailer>());
     }
@@ -1075,6 +1077,39 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
     }
 
     [Fact]
+    public async Task Email_is_verified_with_the_link_sent_to_it()
+    {
+        async Task<string> Link(string to)
+        {
+            for (var i = 0; i < 50 && !TestMailer.Sent.ContainsKey(to); i++) await Task.Delay(50);
+            return System.Text.RegularExpressions.Regex.Match(TestMailer.Sent[to], @"/verify\?token=(\S+)").Groups[1].Value;
+        }
+        async Task<bool> Asked(HttpClient c) => (await Json(await c.GetAsync("/me"))).GetProperty("verifyEmail").GetBoolean();
+        var anon = f.CreateClient();
+        Task<HttpResponseMessage> Verify(string token) => anon.PostAsJsonAsync("/auth/verify", new { token });
+
+        var (a, email) = await UserWithEmail();
+        var first = await Link(email);
+        Assert.True(await Asked(a));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Verify(first + "x")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/auth/reset", new { token = first, password = "Sifirlandi-2026" })).StatusCode); // şifre sıfırlamaz
+        Assert.Equal((HttpStatusCode)429, (await a.PostAsync("/me/verify", null)).StatusCode); // dakikada bir
+
+        // Adres değişince eski bağlantı yeni adresi doğrulamaz; yeni adrese ayrı bağlantı gider (dakikada bir sınırı dolduğu için burada gitmez).
+        var other = $"{Guid.NewGuid():N}@ornek.com";
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync("/me/email", new { email = other, password = Pw })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Verify(first)).StatusCode);
+        Assert.True(await Asked(a));
+
+        var (b, mail) = await UserWithEmail();
+        Assert.Equal(HttpStatusCode.NoContent, (await Verify(await Link(mail))).StatusCode);
+        Assert.False(await Asked(b));
+        Assert.Equal(HttpStatusCode.NoContent, (await b.PostAsync("/me/verify", null)).StatusCode); // zaten doğrulandı
+        Assert.Equal(HttpStatusCode.NoContent, (await b.PostAsJsonAsync("/me/email", new { email = mail, password = Pw })).StatusCode);
+        Assert.False(await Asked(b)); // aynı adres yeniden yazılırsa doğrulama düşmez
+    }
+
+    [Fact]
     public async Task Forgot_password_sends_single_use_reset_link()
     {
         var (a, email) = await UserWithEmail();
@@ -1084,7 +1119,7 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/auth/forgot", new { email = ghost })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/auth/forgot", new { email = email.ToUpperInvariant() })).StatusCode);
         string? text = null;
-        for (var i = 0; i < 50 && !TestMailer.Sent.TryGetValue(email, out text); i++) await Task.Delay(50);
+        for (var i = 0; i < 50 && !(TestMailer.Sent.TryGetValue(email, out text) && text.Contains("/reset?")); i++) await Task.Delay(50); // kayıtta doğrulama e-postası da gider
         Assert.NotNull(text);
         Assert.False(TestMailer.Sent.ContainsKey(ghost));
         Assert.DoesNotContain((await Json(await a.GetAsync("/me"))).GetProperty("name").GetString()!, text); // kullanıcının yazdığı metin gönderilmez

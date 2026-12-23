@@ -38,6 +38,7 @@ export default function Layout() {
         headerRight: () => <HeaderLink label={t('📊 İstatistik')} to="/stats" />,
       }} />
       <Stack.Screen name="login" options={{ title: 'Ortak Hesap' }} />
+      <Stack.Screen name="verify" options={{ title: t('E-posta doğrulama') }} />
       <Stack.Screen name="reset" options={{ title: t('Şifre sıfırlama') }} />
       <Stack.Screen name="privacy" options={{ title: t('Gizlilik') }} />
       <Stack.Screen name="groups" options={{ title: t('Gruplar') }} />

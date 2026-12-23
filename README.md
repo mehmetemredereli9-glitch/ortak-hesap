@@ -1,6 +1,6 @@
 # Ortak Hesap
 
-Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması. Harcamaları girin; uygulama kimin ne ödediğini, payına ne düştüğünü ve kimin kime ne kadar ödemesi gerektiğini gösterir. Web ve Android (Expo / React Native, TypeScript). iOS aynı koddan derlenebilir, ama derlenip denenmedi; Android uygulaması emülatörde denendi, gerçek telefonda henüz denenmedi.
+Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması. Harcamaları girin; uygulama kimin ne ödediğini, payına ne düştüğünü ve kimin kime ne kadar ödemesi gerektiğini gösterir. Web ve Android (Expo / React Native, TypeScript). iPhone'da site tarayıcıdan kullanılır, proje sahibi kendi telefonunda denedi; ayrı bir iOS uygulaması derlenmedi. Android uygulaması emülatörde denendi, gerçek Android telefonda henüz denenmedi.
 
 **▶ Hemen deneyin: [ortak-hesap.onrender.com](https://ortak-hesap.onrender.com)** · "Demo olarak dene"ye basın, kayıt gerekmez.
 
@@ -152,7 +152,6 @@ Kökteki `Dockerfile` siteyi ve API'yi tek imajda derler; `render.yaml` Render'd
 
 ## Yol haritası
 
-- E-posta doğrulama.
 - Android uygulamasına bildirim (Firebase hesabı gerekir) ve Play Store yayını.
 - Fiş okuma (OCR) ve karanlık tema.
 

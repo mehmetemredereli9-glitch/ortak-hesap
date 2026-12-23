@@ -17,6 +17,7 @@ public static class AuthEndpoints
     public static void MapAuth(this WebApplication app)
     {
         var tokens = app.Services.GetRequiredService<Tokens>();
+        var verification = app.Services.GetRequiredService<EmailVerification>();
         // Oturum sunucuda da kapanır: kopyalanmış bir token çıkıştan sonra işe yaramaz.
         app.MapPost("/auth/logout", async (HttpContext http, AppDb db) =>
         {
@@ -41,6 +42,7 @@ public static class AuthEndpoints
             user.PasswordHash = hasher.HashPassword(user, r.Password!);
             db.Users.Add(user);
             await db.SaveChangesAsync();
+            verification.Send(user, http);
             await LoginGuard.Succeeded(db, user.Id, IpHash(user.Id, http));
             return await tokens.SignIn(http, db, user, r.Shared);
         }).RequireRateLimiting("auth");
@@ -95,13 +97,11 @@ public static class AuthEndpoints
         static string Stamp(User u) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(u.PasswordHash + u.Email)))[..16];
 
         // Sıfırlama e-postası: kişi başına dakikada 1, günde 5 (başkasının kutusu doldurulamasın); IP başına günde 20 ve toplam
-        // günde 250 (çok hesap açan biri ücretsiz gönderim hakkını, günde 300, bitiremesin).
+        // günde 200 (çok hesap açan biri ücretsiz gönderim hakkını, günde 300, bitiremesin; kalanı doğrulama e-postalarına).
         // shortcut: sayaç bellekte, sunucu yeniden başlayınca sıfırlanır; yetmezse veritabanına taşınır.
-        static PartitionedRateLimiter<(Guid User, string Ip)> MailLimit(Func<(Guid User, string Ip), string> key, int count, TimeSpan window) =>
-            PartitionedRateLimiter.Create<(Guid User, string Ip), string>(x => RateLimitPartition.GetFixedWindowLimiter(key(x), _ => new FixedWindowRateLimiterOptions { PermitLimit = count, Window = window }));
         var resetMails = PartitionedRateLimiter.CreateChained(
-            MailLimit(x => x.User.ToString(), 1, TimeSpan.FromMinutes(1)), MailLimit(x => x.User.ToString(), 5, TimeSpan.FromDays(1)),
-            MailLimit(x => x.Ip, app.Configuration.GetValue("ResetMails:PerIpPerDay", 20), TimeSpan.FromDays(1)), MailLimit(_ => "", 250, TimeSpan.FromDays(1)));
+            EmailVerification.MailLimit(x => x.User.ToString(), 1, TimeSpan.FromMinutes(1)), EmailVerification.MailLimit(x => x.User.ToString(), 5, TimeSpan.FromDays(1)),
+            EmailVerification.MailLimit(x => x.Ip, app.Configuration.GetValue("ResetMails:PerIpPerDay", 20), TimeSpan.FromDays(1)), EmailVerification.MailLimit(_ => "", 200, TimeSpan.FromDays(1)));
 
         app.MapPost("/auth/forgot", async (EmailReq r, AppDb db, Mailer mailer, ILogger<Program> log, HttpContext http) =>
         {
@@ -109,8 +109,7 @@ public static class AuthEndpoints
             if (!mailer.Ready) return Error("Şifre sıfırlama e-postası şu an gönderilemiyor. Daha sonra tekrar dene.", 503);
             var email = r.Email?.Trim().ToLowerInvariant() ?? "";
             var user = email.Contains('@') && email.Length <= 254 ? await db.Users.FirstOrDefaultAsync(u => u.Email == email) : null;
-            // Bağlantının adresi istekten (Host başlığı) alınmaz: saldırgan kendi sitesine giden bağlantı ürettiremesin.
-            var site = (app.Configuration["App:Url"] ?? app.Configuration["RENDER_EXTERNAL_URL"] ?? "http://localhost:8081").TrimEnd('/');
+            var site = EmailVerification.Site(app.Configuration);
             if (user is not null && resetMails.AttemptAcquire((user.Id, ClientIp.Key(http.Connection.RemoteIpAddress))).IsAcquired) // sınır aşılınca da yanıt aynı
             {
                 var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
@@ -147,6 +146,7 @@ public static class AuthEndpoints
             if (user is null || check.ClaimsIdentity.FindFirst("stamp")?.Value != Stamp(user)) return Error(expired);
             if (PasswordProblem(r.Password, user.Email) is { } problem) return Error(problem);
             user.PasswordHash = hasher.HashPassword(user, r.Password!);
+            user.EmailVerifiedAt ??= DateTime.UtcNow; // bağlantı bu adrese gitmişti
             user.TokensValidAfter = DateTime.UtcNow; // açık oturumlar kapanır: şifreyi ele geçiren biri içeride kalmasın
             user.FailedLogins = 0;
             user.LockedUntil = null;
@@ -155,6 +155,8 @@ public static class AuthEndpoints
             await db.LoginTries.Where(t => t.UserId == uid).ExecuteDeleteAsync(); // şifresini yenileyen kişi beklemesin
             return Results.NoContent();
         }).RequireRateLimiting("auth");
+
+        app.MapPost("/auth/verify", (VerifyReq r, AppDb db) => verification.Verify(r.Token, db)).RequireRateLimiting("auth");
 
         // Uygulamayı kullanan kişi 7 günde bir yeniden giriş yapmasın: istemci günde bir yeni token alır. Şifre değişirse eski
         // token buraya da giremez (OnTokenValidated), çalınmış oturum kendini yenileyemez.

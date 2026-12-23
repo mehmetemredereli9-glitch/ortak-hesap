@@ -12,7 +12,7 @@ namespace OrtakHesap.Api.Tests;
 public class SecurityTests(Factory f) : IClassFixture<Factory>
 {
     // Giriş gerektirmeyen adreslerin tamamı. Buraya ekleme yapmak bilinçli bir karar olmalı.
-    static readonly HashSet<string> open = ["/auth/logout", "/auth/register", "/auth/login", "/auth/forgot", "/auth/reset",
+    static readonly HashSet<string> open = ["/auth/logout", "/auth/register", "/auth/login", "/auth/forgot", "/auth/reset", "/auth/verify",
         "/health", "/health/ready", "/health/metrics", "/health/backup", "/push/key", "/client-errors"];
 
     IEnumerable<(string Method, string Route)> Routes() => f.Services.GetRequiredService<IEnumerable<EndpointDataSource>>()

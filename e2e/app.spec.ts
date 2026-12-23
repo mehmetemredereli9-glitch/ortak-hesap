@@ -423,6 +423,17 @@ test('tarayıcının deposu doluyken de veri görünür', async ({ page }) => {
   await expect(page.getByText('22 adet')).toBeVisible();
 });
 
+test('e-postasını doğrulamayan uyarı görür; bozuk bağlantı açıkça söylenir', async ({ browser }) => {
+  const page = await signUp(browser, '/groups', 'E2E Doğrula');
+  await expect(page.getByText(/E-postan doğrulanmadı/)).toBeVisible();
+  const said = page.waitForEvent('dialog');
+  await page.getByRole('button', { name: 'Yeniden gönder' }).click();
+  expect((await said).message()).toContain('Az önce gönderildi'); // kayıtta gitmişti, dakikada bir
+  await page.goto('/verify?token=bozuk');
+  await expect(page.getByText(/Bağlantı geçersiz/)).toBeVisible();
+  await page.context().close();
+});
+
 test('gizlilik sayfası giriş yapmadan okunur', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Gizlilik' }).click();

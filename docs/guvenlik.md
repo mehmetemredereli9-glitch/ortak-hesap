@@ -25,7 +25,7 @@ Gizli anahtarlar yalnız Render ortam değişkenlerinde ve yerelde `user-secrets
 
 - `npm audit` derleme araçlarında (Expo CLI içindeki `plist` ve `minimatch`) hizmet engelleme türünden bildirimler gösterir. Bu kod kullanıcıya giden pakette yoktur; önerilen "düzeltme" Expo'yu 52'ye düşürür. CI kritik bildirimde kırmızı olur.
 - NuGet taramasında açık yoktur; CI yüksek ve kritik bildirimde kırmızı olur.
-- E-posta doğrulaması yoktur: biri başkasının adresiyle kayıt olabilir, ama o adresin gruplarına erişemez.
+- Doğrulanmamış e-postayla da uygulama kullanılır, yalnız uyarı görünür. Başkasının adresiyle kayıt olan biri o kişinin gruplarına erişemez; adresin sahibi şifre sıfırlayarak hesabı alır.
 - `/health/metrics` herkese açıktır; yalnız toplam sayı ve süre verir.
 
 ## Önlemlerin ayrıntısı

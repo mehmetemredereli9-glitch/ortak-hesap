@@ -47,7 +47,7 @@
 | 47 | Açılış süresi | 🟢 | Yerelde ilk 0,7-1,4 sn, sonraki 0,1-0,3 sn |
 | 48 | Birim kapsamı | 🟢 | Hesap mantığında satır %100, dal %97 |
 | 49 | Entegrasyon kapsamı | 🟢 | Satır %94, dal %80; CI sınırı %90 ve %70 |
-| 50 | Gerçek cihazda E2E | 🟡 | Android 14 emülatöründe APK ile denendi: güncelleme, demo, PDF, internetsiz kayıt, dil. Gerçek telefonda denenmedi |
+| 50 | Gerçek cihazda E2E | 🟡 | Site iPhone'da tarayıcıdan proje sahibi tarafından elle denendi. Android uygulaması Android 14 emülatöründe denendi: güncelleme, demo, PDF, internetsiz kayıt, dil; gerçek Android telefonda denenmedi |
 | 51 | Otomatik güvenlik testi | 🟢 | `SecurityTests` |
 | 52 | Yük testi | 🟡 | 20 eşzamanlı istemciyle okuma ve yazma, PostgreSQL'de. Test sunucusu aynı süreçtedir; canlı siteye yük bindirilmedi |
 | 53 | CI tamamı yeşil | 🟢 | `5780141` gönderiminde üç iş de yeşil (23 Aralık 2026) |

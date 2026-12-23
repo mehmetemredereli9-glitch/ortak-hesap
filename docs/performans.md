@@ -11,6 +11,7 @@
 | Geçmiş, ilk ve eski sayfa | 2 ms | 21 KB |
 | CSV | 133 ms | 1,1 MB |
 | Aynı anda 20 yoklama | 982 istek/sn, p95 115 ms | |
+| Aynı anda 20 yazma (23 Aralık) | 678 istek/sn, p95 127 ms | |
 
 `EXPLAIN ANALYZE`: ana sorgular 0,05 ile 2,3 ms arasında. Yeni indeks eklenmedi: aylık sorgu grubun 10.000 satırını okuyup süzüyor, 2,3 ms sürüyor. Bir grup 100.000 kaydı geçerse `(GroupId, Date)` indeksi ve tarih aralığıyla sorgu gerekir.
 

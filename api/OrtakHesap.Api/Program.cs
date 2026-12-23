@@ -16,6 +16,7 @@ else
     builder.Services.AddDbContext<AppDb>(o => o.UseSqlite(builder.Configuration.GetConnectionString("Db") ?? "Data Source=ortakhesap.db"));
 Tokens.AddTo(builder.Services, tokens);
 builder.Services.AddSingleton<Mailer>();
+builder.Services.AddSingleton<EmailVerification>();
 builder.Services.AddSingleton<Push>();
 builder.Services.AddHostedService<KeepAwake>();
 

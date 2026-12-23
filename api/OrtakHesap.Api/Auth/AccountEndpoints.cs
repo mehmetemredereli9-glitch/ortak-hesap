@@ -11,12 +11,15 @@ public static class AccountEndpoints
     public static void MapAccount(this WebApplication app)
     {
         var tokens = app.Services.GetRequiredService<Tokens>();
+        var verification = app.Services.GetRequiredService<EmailVerification>();
         app.MapGet("/me", async (ClaimsPrincipal u, AppDb db) =>
         {
             var uid = UserId(u);
             var me = await db.Users.Where(x => x.Id == uid).Select(x => new { x.Id, x.Email, x.Name }).FirstOrDefaultAsync();
-            return me is null ? Results.Unauthorized() : Results.Ok(me);
+            return me is null ? Results.Unauthorized() : Results.Ok(new { me.Id, me.Email, me.Name, VerifyEmail = await verification.Missing(uid, db) });
         }).RequireAuthorization();
+
+        app.MapPost("/me/verify", verification.Resend).RequireAuthorization().RequireRateLimiting("auth");
 
         // ---- Oturumlar: hangi cihazlarda açık, istenen kapatılır ----
 
@@ -61,7 +64,7 @@ public static class AccountEndpoints
         }).RequireAuthorization().RequireRateLimiting("auth");
 
         // Kayıtta yanlış yazılan e-posta düzeltilebilsin; yoksa şifresini unutan kişi hesabına giremez. Şifre ister.
-        app.MapPost("/me/email", async (LoginReq r, ClaimsPrincipal u, AppDb db) =>
+        app.MapPost("/me/email", async (LoginReq r, ClaimsPrincipal u, AppDb db, HttpContext http) =>
         {
             var uid = UserId(u);
             if (await Demo.Users(db).AnyAsync(x => x.Id == uid)) return Error("Demo hesabının e-postası değiştirilemez", 403);
@@ -71,8 +74,10 @@ public static class AccountEndpoints
             var email = r.Email?.Trim().ToLowerInvariant() ?? "";
             if (!ValidEmail(email)) return Error("Geçerli bir e-posta girin");
             if (await db.Users.AnyAsync(x => x.Email == email && x.Id != uid)) return Error("Bu e-posta zaten kayıtlı", 409);
-            user.Email = email;
+            if (user.Email == email) return Results.NoContent();
+            (user.Email, user.EmailVerifiedAt) = (email, null);
             await db.SaveChangesAsync();
+            verification.Send(user, http);
             return Results.NoContent();
         }).RequireAuthorization().RequireRateLimiting("auth");
 

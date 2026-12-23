@@ -17,6 +17,7 @@ Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.
 | `POST /auth/logout` | | Oturumu siler |
 | `POST /auth/demo` | | 24 saatlik örnek hesap |
 | `POST /auth/forgot` | `email` | Sıfırlama bağlantısı; hesabın varlığını söylemez |
+| `POST /auth/verify` | `token` | E-postadaki bağlantıyla adresi doğrular |
 | `POST /auth/reset` | `token, password` | Yeni şifre, eski oturumlar kapanır |
 | `POST /client-errors` | `message, stack?, page?` | Uygulama hatası bildirimi, IP başına dakikada 5 |
 | `GET /push/key` | | Bildirim için sunucunun açık anahtarı |
@@ -32,6 +33,7 @@ Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.
 | `POST /auth/renew` | | Oturum süresini uzatır |
 | `GET /me` | | Ad ve e-posta |
 | `POST /me/password` | `current, new` | Şifre değiştirir |
+| `POST /me/verify` | | Doğrulama e-postasını yeniden gönderir |
 | `POST /me/email` | `email, password` | E-posta değiştirir |
 | `POST /me/delete` | `password, removeName` | Hesabı siler |
 | `GET /me/sessions` | | Açık cihazlar |

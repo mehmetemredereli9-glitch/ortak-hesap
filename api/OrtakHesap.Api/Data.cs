@@ -7,6 +7,7 @@ public class User
     public Guid Id { get; set; } = Guid.NewGuid();
     public required string Email { get; set; } // küçük harfe çevrilmiş, benzersiz
     public required string Name { get; set; }
+    public DateTime? EmailVerifiedAt { get; set; } // boş: adresin sahibi olduğu henüz gösterilmedi
     public string PasswordHash { get; set; } = "";
     // Bütün bağlantılardan gelen hatalı girişler; çok artarsa tanınmayan bağlantılar LockedUntil'e kadar bekletilir (LoginGuard).
     public int FailedLogins { get; set; }

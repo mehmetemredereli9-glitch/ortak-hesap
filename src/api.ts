@@ -187,6 +187,8 @@ export async function renewSession() {
 
 // Şifre sıfırlama: e-postaya bağlantı gider; bağlantıdaki token ile yeni şifre konur.
 export const forgotPassword = (email: string) => request<void>('/auth/forgot', 'POST', { email });
+export const verifyEmail = (token: string) => request<void>('/auth/verify', 'POST', { token });
+export const resendVerification = () => request<void>('/me/verify', 'POST');
 export const resetPassword = (token: string, password: string) => request<void>('/auth/reset', 'POST', { token, password });
 
 // Sunucu ziyaretçiye özel, 24 saatlik bir demo hesabı açar.
@@ -196,7 +198,7 @@ export async function demoLogin() {
   write(DEMO, '1');
 }
 
-export const me = () => request<{ email: string; name: string }>('/me');
+export const me = () => request<{ email: string; name: string; verifyEmail?: boolean }>('/me');
 export async function groups(): Promise<GroupInfo[]> {
   try {
     const list = await request<GroupInfo[]>('/groups');

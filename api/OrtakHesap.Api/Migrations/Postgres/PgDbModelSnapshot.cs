@@ -342,6 +342,9 @@ namespace OrtakHesap.Api.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("EmailVerifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("FailedLogins")
                         .HasColumnType("integer");
 

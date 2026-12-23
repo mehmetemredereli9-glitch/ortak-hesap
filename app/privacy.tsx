@@ -4,7 +4,7 @@ import { Backdrop } from '../src/Decor';
 
 // Metin kodun gerçekten yaptığını anlatır; saklanan veri ya da hizmet değişirse burayı da değiştirin.
 const CONTACT = 'mehmetemredereli9@gmail.com';
-const UPDATED = '22 Aralık 2026';
+const UPDATED = '23 Aralık 2026';
 
 const sections: [string, string[]][] = [
   ['Hangi bilgiler saklanır?', [
@@ -21,7 +21,7 @@ const sections: [string, string[]][] = [
     'Grubundaki üyeler adını ve gruba yazılan her şeyi (bütçe ve kişi limitleri dahil) görür. E-posta adresini görmezler.',
     'Bilgilerinden siteyi bireysel olarak işleten kişi sorumludur (KVKK\'daki adıyla veri sorumlusu); adresi bu sayfanın sonunda. Bakım ve yedek için veritabanına erişebilir.',
     'Yedekler bu kişinin kendi bilgisayarında, Microsoft OneDrive hesabında ve Neon\'da durur. İçlerinde adlar, e-postalar, harcamalar ve fişler vardır. Bilgisayardaki ve OneDrive\'daki dosyalar şifrelidir; anahtar yedeklerle aynı klasörde durmaz, OneDrive\'a konmaz.',
-    'Altyapı hizmetleri: Render (sunucu, Almanya), Neon (veritabanı), Microsoft OneDrive (yalnız şifreli yedek) ve Brevo (yalnız şifre sıfırlama e-postası). Bu yüzden bilgilerin yurt dışında işlenir.',
+    'Altyapı hizmetleri: Render (sunucu, Almanya), Neon (veritabanı), Microsoft OneDrive (yalnız şifreli yedek) ve Brevo (yalnız doğrulama ve şifre sıfırlama e-postaları). Bu yüzden bilgilerin yurt dışında işlenir.',
   ]],
   ['Telefonunda ne saklanır?', [
     'Oturum için bir çerez (uygulamayı son kullandığın günden sonra 7 gün) ve internet yokken de açılması için grubunun son hali. Çıkış yapınca ikisi de silinir ve oturum sunucuda da kapanır; internet yokken çıkarsan bu, site bağlantı varken yeniden açılınca yapılır. 7 gün kullanılmayan cihazda grup verisi, uygulama bir daha açıldığında silinir.',
