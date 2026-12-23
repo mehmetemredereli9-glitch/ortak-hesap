@@ -423,14 +423,22 @@ test('tarayıcının deposu doluyken de veri görünür', async ({ page }) => {
   await expect(page.getByText('22 adet')).toBeVisible();
 });
 
-test('e-postasını doğrulamayan uyarı görür; bozuk bağlantı açıkça söylenir', async ({ browser }) => {
-  const page = await signUp(browser, '/groups', 'E2E Doğrula');
-  await expect(page.getByText(/E-postan doğrulanmadı/)).toBeVisible();
-  const said = page.waitForEvent('dialog');
-  await page.getByRole('button', { name: 'Yeniden gönder' }).click();
-  expect((await said).message()).toContain('Az önce gönderildi'); // kayıtta gitmişti, dakikada bir
+test('bozuk doğrulama bağlantısı açıkça söylenir', async ({ page }) => {
   await page.goto('/verify?token=bozuk');
   await expect(page.getByText(/Bağlantı geçersiz/)).toBeVisible();
+});
+
+test('e-postasını doğrulamayan uyarı görür', async ({ browser }) => {
+  const page = await signUp(browser, '/groups', 'E2E Doğrula');
+  // CI'daki yayın ayarlı sunucuda e-posta kurulu değildir, orada uyarı çıkmaması doğrudur; geliştirme ayarlı "iphone" sunucusunda çıkar.
+  const asked = await page.evaluate(async () => (await (await fetch('/api/me')).json()).verifyEmail);
+  await expect(page.getByText('Giriş yapılan')).toBeVisible();
+  await expect(page.getByText(/E-postan doğrulanmadı/)).toHaveCount(asked ? 1 : 0);
+  if (asked) {
+    const said = page.waitForEvent('dialog');
+    await page.getByRole('button', { name: 'Yeniden gönder' }).click();
+    expect((await said).message()).toContain('Az önce gönderildi'); // kayıtta gitmişti, dakikada bir
+  }
   await page.context().close();
 });
 
