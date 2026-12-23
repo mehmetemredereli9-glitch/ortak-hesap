@@ -1,6 +1,6 @@
 # Yol haritası durumu
 
-22 Aralık 2026. 🟢 çalıştırılıp doğrulandı · 🔵 hazır, tam doğrulanmadı · 🟡 kısmen · ⬜ yapılmadı
+23 Aralık 2026. 🟢 çalıştırılıp doğrulandı · 🔵 hazır, tam doğrulanmadı · 🟡 kısmen · ⬜ yapılmadı
 
 | No | Madde | Durum | Kanıt ya da eksik |
 |---|---|---|---|
@@ -47,7 +47,7 @@
 | 47 | Açılış süresi | 🟢 | Yerelde ilk 0,7-1,4 sn, sonraki 0,1-0,3 sn |
 | 48 | Birim kapsamı | 🟢 | Hesap mantığında satır %100, dal %97 |
 | 49 | Entegrasyon kapsamı | 🟢 | Satır %94, dal %80; CI sınırı %90 ve %70 |
-| 50 | Gerçek cihazda E2E | ⬜ | Chromium ve WebKit'te telefon boyutunda koşuyor; gerçek telefon gerekir |
+| 50 | Gerçek cihazda E2E | 🟡 | Android 14 emülatöründe APK ile denendi: güncelleme, demo, PDF, internetsiz kayıt, dil. Gerçek telefonda denenmedi |
 | 51 | Otomatik güvenlik testi | 🟢 | `SecurityTests` |
 | 52 | Yük testi | 🟢 | 20 eşzamanlı istemci |
 | 53 | CI tamamı yeşil | ⬜ | Dal gönderilince görülecek |
@@ -70,10 +70,10 @@
 | 73 | Test sonuçlarını yayımla | 🔵 | 54 ile aynı |
 | 74 | Düzenli commit | 🟢 | |
 | 75 | ADR | 🟢 | [7 karar](adr/README.md) |
-| 76 | Bildirim | 🔵 | Yalnız web; imza ve adres testli, gerçek cihaza bildirim gönderilmedi. Android için Firebase gerekir |
+| 76 | Bildirim | 🟢 | Web: Edge'e Microsoft bildirim servisi üzerinden gerçek bildirim geldi (0,5 sn). Android uygulamasında yok, Firebase gerekir |
 | 77 | Kategoriler | 🟢 | Zaten vardı |
 | 78 | Aylık rapor | 🟢 | |
-| 79 | PDF | 🔵 | Web'de rapor içeriği testli; Android yazdırma yeni APK ile denenecek |
+| 79 | PDF | 🟢 | Web'de rapor içeriği testli; Android emülatöründe yazdırma önizlemesi açıldı |
 | 80 | Bütçe | 🟢 | |
 | 81 | Karşılaştırma | 🟢 | Kategori kategori, önceki dönemle |
 | 82 | Çoklu dil | 🟢 | Türkçe ve İngilizce; gizlilik metni Türkçe |
