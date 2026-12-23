@@ -1,6 +1,6 @@
 # Performans ölçümü
 
-**Ortam:** geliştirme bilgisayarı (Windows 11), yerel PostgreSQL 19, API ile veritabanı aynı makinede, 23 Aralık 2026. Yayındaki ücretsiz sunucu daha yavaştır; buradaki sayılar canlı site ölçümü değildir. Canlı siteye yük bindirilmedi.
+**Ortam:** geliştirme bilgisayarı (Windows 11), yerel PostgreSQL 19, API ile veritabanı aynı makinede, 23 Aralık 2026. Yayındaki ücretsiz sunucu daha yavaştır; onun ölçümü aşağıda, "Canlı site" bölümündedir.
 
 **Veri:** bir grupta 100 kişi; önce 10.000 harcama ve 50.000 katılımcı kaydı, sonra 100.000 harcama ve 500.000 katılımcı kaydı. **Eşzamanlılık:** 20 istemci. Tek işlemlerde süre, tekrarların ortancasıdır (p50).
 
@@ -37,7 +37,23 @@ Grup kilidi hızı yarıya indirdi, ama aynı kimlikle eşzamanlı ekleme ve ki�
 
 Bakiye ve istatistik cihazda hesaplanır, veritabanına yük bindirmez.
 
+## Canlı site
+
+23 Aralık 2026, `b3662ef`, ev internetinden Render'daki ücretsiz sunucuya. 5 demo hesabı, her basamak 12 saniye. Süreye ağ da dahildir; demo grubunda 20 kadar harcama vardır.
+
+| İş | Eşzamanlı istemci | İstek | p50 | p95 | En uzun | Hata |
+|---|---|---|---|---|---|---|
+| Okuma | 1 | 86 | 121 ms | 239 ms | 391 ms | 0 |
+| Okuma | 5 | 353 | 179 ms | 274 ms | 524 ms | 0 |
+| Okuma | 10 | 488 | 206 ms | 308 ms | 1.105 ms | 0 |
+| Okuma | 20 | 510 | 405 ms | 908 ms | 1.575 ms | 0 |
+| Yazma | 10 | 200 | 599 ms | 801 ms | 906 ms | 0 |
+
+Sunucu saniyede 40 kadar okumada doyuyor: istemci 10'dan 20'ye çıkınca istek sayısı artmadı, süre iki katına çıktı. Açık her uygulama en sık 15 saniyede bir sorar. Daha fazla yük için ilk adım ücretli sunucudur; daha uzun ve daha ağır yük denenmedi.
+
 ## Tekrarlamak
+
+Canlı site: `node api/araclar/canli-yuk.mjs` (yalnız kendi siteniz için; hata %5'i geçerse durur). Yerel ölçüm:
 
 `api/OrtakHesap.Api.Tests/PerformanceTests.cs` iki boyutu da ölçer; `TEST_POSTGRES` ile bir PostgreSQL adresi verilince koşar, `PERF_REPORT` sonucu dosyaya yazar. CI her gönderimde koşar, sonucu iş özetindedir.
 

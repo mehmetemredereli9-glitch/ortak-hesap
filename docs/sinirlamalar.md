@@ -6,7 +6,7 @@ Uygulamanın bilerek yapmadığı ya da henüz kanıtlanmamış yanları. Tarih:
 
 - Site ücretsiz planlarda çalışır. Sunucu tektir; sunucu yeniden başlarken site kısa süre cevap vermeyebilir. Çalışma süresi garantisi yoktur.
 - iPhone görünümü WebKit motoruyla denenir; bu gerçek iPhone değildir.
-- Performans ölçümleri geliştirme bilgisayarında ve GitHub Actions'ta yapıldı. Canlı siteye yük bindirilmedi, kaç kullanıcıyı kaldırdığı bilinmiyor.
+- Performans ölçümleri geliştirme bilgisayarında ve GitHub Actions'ta yapıldı. Canlı sitede yalnız 20 eşzamanlı istemciye kadar, bir dakikalık yük denendi: hata yok, saniyede 40 kadar okumada doyuyor ([performans.md](performans.md)).
 - Dakikalık istek sınırları sunucunun belleğindedir: birden çok sunucuya geçilirse sınır sunucu başına işler. Günlük yazma sınırı ve ödeme kilidi veritabanındadır, bundan etkilenmez.
 - Fiş fotoğrafları veritabanında durur. Bütün uygulama için 250 MB, grup ve kişi başına 50 MB ayrılmıştır. Birkaç hesap açan biri ortak alanı yine doldurabilir; alan dolunca fiş eklenemez, harcama kaydı sürer.
 

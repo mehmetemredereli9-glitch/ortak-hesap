@@ -5,9 +5,13 @@
 | Test | Sonuç | Neye karşı |
 |---|---|---|
 | Hesap mantığı | 34 / 34 | Satır kapsamı %100, dal %97 |
-| API, SQLite | 123 / 123 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
-| API, PostgreSQL | 123 / 123 | Yayındaki veritabanı türü |
-| Tarayıcı | 90 / 90 | 45 senaryo; Chromium (Android ölçüsü) yayın ayarıyla, WebKit (iPhone ölçüsü) geliştirme ayarıyla. İlk tam koşuda 89'u geçti: bir WebKit testi tıklamada takıldı, tek başına 8 tekrarda geçti; GitHub'daki koşu temiz |
+| API, SQLite | 124 / 124 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
+| API, PostgreSQL | 124 / 124 | Yayındaki veritabanı türü |
+| Tarayıcı | 90 / 90 | 45 senaryo; Chromium (Android ölçüsü) yayın ayarıyla, WebKit (iPhone ölçüsü) geliştirme ayarıyla. Sonuç GitHub'daki koşunundur. Geliştirme bilgisayarında (Windows) her uzun WebKit koşusunda 1-2 test, tıklamalar saniyeler sürdüğü için 60 saniyelik süreyi doldurup kırılıyor; aynı testler tek başına geçiyor, nedeni bulunmadı |
+
+## Canlı sitede
+
+23 Aralık 2026, `b3662ef`, iki demo hesabıyla betikle: 73 denemenin 73'ü beklenen sonucu verdi. Grup, kişi, harcama, sıfır paylı bölme, ödeme, itiraz, bütçe, CSV, fiş ve grup silme; kimlikleri bilen yabancının 19 isteği (hepsi 403); imzasız, değiştirilmiş ve çıkıştan sonraki anahtar (401); hatalı tutar, bozuk JSON ve sahte fiş (400). E-postayla kayıt, giriş ve şifre sıfırlama canlıda değil yerelde denenir. SQL saldırısına benzeyen metni Render'ın önündeki Cloudflare uygulamaya varmadan keser (403).
 
 ## Kritik kurallar hangi testte
 
@@ -38,7 +42,7 @@
 ## Bu testlerin göstermediği
 
 - Android uygulamasının gerçek telefonda çalışması: yalnız emülatörde denendi (internetsiz kayıt, kamerayla fiş çekme, kamera izninin reddi, karanlık tema).
-- Canlı sitenin yük altındaki davranışı: ölçümler yerel ([performans.md](performans.md)).
+- Canlı sitenin 20 eşzamanlı istemciden fazlasında ya da uzun süreli yükte davranışı ([performans.md](performans.md)).
 - iPhone sütunu WebKit motorudur, gerçek iPhone değildir.
 - WCAG taraması otomatiktir; ekran okuyucuyla elle deneme yapılmadı.
 - Bağımsız güvenlik incelemesi: yapılmadı.

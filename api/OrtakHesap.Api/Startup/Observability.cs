@@ -71,7 +71,8 @@ public static class Observability
             // Hata yakalayıcı endpoint'i siler; oradan okunmazsa beklenmeyen hatalar hiç sayılmaz.
             if ((ctx.GetEndpoint() ?? ctx.Features.Get<IExceptionHandlerFeature>()?.Endpoint) is not RouteEndpoint e) return; // sayfa dosyaları sayılmaz
             // Yoklamalar milisaniyenin altında, canlı bağlantı dakikalarca sürer: ikisi de kullanıcının gördüğü süreyi ve hata oranını bozar.
-            if (ctx.Request.Path.StartsWithSegments("/health") || ctx.Request.Path.StartsWithSegments("/live")) return;
+            // Adrese değil kalıba bakılır: UsePathBase dönüşte /api önekini geri koyar.
+            if (e.RoutePattern.RawText is { } route && (route.StartsWith("/health") || route.StartsWith("/live"))) return;
             var (ms, status) = (clock.Elapsed.TotalMilliseconds, ctx.Response.StatusCode);
             metrics.Request(ms, status == 500 || status == 503 && ctx.Features.Get<IExceptionHandlerFeature>() is not null); // demo doluluğu da 503 verir, o arıza değil
             // Adresin kalıbı yazılır, kendisi değil: davet kodu ya da kimlik günlüğe girmesin.

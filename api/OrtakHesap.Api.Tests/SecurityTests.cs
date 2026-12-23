@@ -135,15 +135,15 @@ public class SecurityTests(Factory f) : IClassFixture<Factory>
         Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/health/ready")).StatusCode);
     }
 
-    [Fact]
-    public async Task Health_polls_do_not_distort_the_metrics()
+    [Theory, InlineData(""), InlineData("/api")] // yayında adresler /api altında
+    public async Task Health_polls_do_not_distort_the_metrics(string root)
     {
         using var fresh = f.WithWebHostBuilder(_ => { });
         var c = fresh.CreateClient();
-        for (var i = 0; i < 5; i++) await c.GetAsync("/health");
-        await c.PostAsync("/live/negotiate", null);
-        await c.GetAsync("/push/key");
-        Assert.Equal(1, (await c.GetFromJsonAsync<JsonElement>("/health/metrics")).GetProperty("requests").GetInt32());
+        for (var i = 0; i < 5; i++) await c.GetAsync(root + "/health");
+        await c.PostAsync(root + "/live/negotiate", null);
+        await c.GetAsync(root + "/push/key");
+        Assert.Equal(1, (await c.GetFromJsonAsync<JsonElement>(root + "/health/metrics")).GetProperty("requests").GetInt32());
     }
 
     [Fact]

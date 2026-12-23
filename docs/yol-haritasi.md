@@ -49,7 +49,7 @@
 | 49 | Entegrasyon kapsamı | 🟢 | Sayılar [test-raporu.md](test-raporu.md) içinde; CI sınırı %90 ve %70 |
 | 50 | Gerçek cihazda E2E | 🟡 | Site, Redmi Note 13 Pro'da (Android 15, Chrome 159) USB üzerinden betikle denendi: demo, harcama, internetsiz kayıt, sekme kapanıp açılınca kaydın durması, bağlantı gelince bir kez gönderim, anlık haber, istatistik, karanlık tema; sunucuya erişim tarayıcıdan engellendi, telefonun interneti kapatılmadı (son deneme: 0a3d0cc). iPhone'da proje sahibi elle denedi. Android uygulaması yalnız Android 14 emülatöründe denendi, gerçek telefona kurulmadı |
 | 51 | Otomatik güvenlik testi | 🟢 | `SecurityTests` |
-| 52 | Yük testi | 🟡 | 20 eşzamanlı istemciyle okuma ve yazma, PostgreSQL'de. Test sunucusu aynı süreçtedir; canlı siteye yük bindirilmedi |
+| 52 | Yük testi | 🟢 | 20 eşzamanlı istemciyle okuma ve yazma, PostgreSQL'de. Canlı sitede 20 eşzamanlı istemciye kadar 1.637 istek, hata yok ([performans.md](performans.md)) |
 | 53 | CI tamamı yeşil | 🟢 | `5780141` gönderiminde üç iş de yeşil (23 Aralık 2026) |
 | 54 | Raporları Actions'ta yayımla | 🟢 | Özet ve rapor dosyası yükleyen adımlar `5780141` koşusunda hatasız bitti |
 | 55 | Regresyon testleri | 🟢 | |
