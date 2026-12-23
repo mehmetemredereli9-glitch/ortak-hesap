@@ -58,3 +58,12 @@ jobs:
           son=$(curl -fsS -m 30 --retry 5 --retry-delay 20 --retry-all-errors https://ortak-hesap.onrender.com/api/health/backup | jq -r '.lastBackup')
           echo "son yedek: $son"
           test "$(date -d "$son" +%s)" -gt "$(date -d '3 days ago' +%s)"
+      - name: E-postalar ulaşıyor mu
+        if: always()
+        run: |
+          adres=https://ortak-hesap.onrender.com/api/health/mail
+          # Yayındaki eski sürümde uç yoksa iş kırmızı olmasın (yukarıdaki ölçüm ucuyla aynı neden).
+          kod=$(curl -s -m 40 --retry 5 --retry-delay 20 -o durum.json -w '%{http_code}' $adres)
+          if [ "$kod" = 404 ]; then echo "::warning::Yayındaki sürümde e-posta denetimi yok"; exit 0; fi
+          cat durum.json
+          if [ "$(jq -r .status durum.json)" = failed ]; then echo "E-posta ulaşmıyor: Render günlüklerinde 'E-posta' satırlarına ve Brevo hesabına bakın"; exit 1; fi

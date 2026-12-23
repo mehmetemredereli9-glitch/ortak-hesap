@@ -24,6 +24,7 @@ Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.
 | `GET /health` | | Sunucu açık mı, yayındaki sürüm |
 | `GET /health/ready` | | Veritabanına ulaşılıyor mu |
 | `GET /health/metrics` | | İstek sayısı, p50/p95, son 3 saatin hataları |
+| `GET /health/mail` | | E-postalar ulaşıyor mu: `ok`, `pending`, `failed`, `off` |
 | `GET /health/backup` | | Son yedeğin zamanı |
 
 ## Hesap

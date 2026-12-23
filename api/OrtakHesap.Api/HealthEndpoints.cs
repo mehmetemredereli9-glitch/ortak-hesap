@@ -19,6 +19,9 @@ public static class HealthEndpoints
         // Toplam sayılar; adres, kullanıcı ya da grup bilgisi yok.
         app.MapGet("/health/metrics", (Metrics m) => m.Snapshot());
 
+        // ok: son 30 günde ulaşan e-posta var · pending: sonuç henüz yok · failed: ulaşmıyor · off: gönderim kurulu değil. Adres ve sayı vermez.
+        app.MapGet("/health/mail", async (Mailer m) => new { status = await m.Status() }).RequireRateLimiting("report");
+
         // Son başarılı yedeğin zamanı; yedek betiği veritabanının açıklamasına yazar, nabiz.yml eskiyse uyarır.
         app.MapGet("/health/backup", async (AppDb db) =>
         {

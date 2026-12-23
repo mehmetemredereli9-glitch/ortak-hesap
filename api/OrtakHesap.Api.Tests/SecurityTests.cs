@@ -13,7 +13,19 @@ public class SecurityTests(Factory f) : IClassFixture<Factory>
 {
     // Giriş gerektirmeyen adreslerin tamamı. Buraya ekleme yapmak bilinçli bir karar olmalı.
     static readonly HashSet<string> open = ["/auth/logout", "/auth/register", "/auth/login", "/auth/forgot", "/auth/reset", "/auth/verify",
-        "/health", "/health/ready", "/health/metrics", "/health/backup", "/push/key", "/client-errors"];
+        "/health", "/health/ready", "/health/metrics", "/health/backup", "/health/mail", "/push/key", "/client-errors"];
+
+    [Theory]
+    [InlineData(5, 1, 4, "ok")]
+    [InlineData(2, 0, 1, "failed")]
+    [InlineData(1, 0, 0, "pending")]
+    [InlineData(0, 0, 0, "pending")]
+    public void Mail_status_follows_delivery_report(int requests, int delivered, int blocked, string status) =>
+        Assert.Equal(status, Mailer.Verdict(new(requests, delivered, 0, 0, blocked, 0)));
+
+    [Fact]
+    public async Task Mail_status_is_off_without_mail_settings() =>
+        Assert.Contains("\"off\"", await f.CreateClient().GetStringAsync("/health/mail"));
 
     IEnumerable<(string Method, string Route)> Routes() => f.Services.GetRequiredService<IEnumerable<EndpointDataSource>>()
         .SelectMany(s => s.Endpoints).OfType<RouteEndpoint>()
