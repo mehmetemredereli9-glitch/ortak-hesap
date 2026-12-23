@@ -96,8 +96,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      - run: timeout 150 npx playwright install --with-deps chromium webkit || timeout 300 npx playwright install --with-deps chromium webkit # indirme bazen donuyor, yeniden dener
       - run: docker build -t ortak-hesap .
+      - name: README'deki tek komut çalışıyor mu
+        run: |
+          PORT=8090 docker compose up -d --no-build
+          curl --retry 30 --retry-delay 1 --retry-all-errors -fsS http://localhost:8090/api/health
+          curl -fsS -X POST http://localhost:8090/api/auth/demo > /dev/null
+          docker compose down -v
       - run: >
           docker run -d --name app --network host
           -e Jwt__Key=yalniz-ci-icin-en-az-32-bayt-uzunlukta-anahtar

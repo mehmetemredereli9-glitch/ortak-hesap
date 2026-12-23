@@ -23,7 +23,7 @@ Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.
 | `GET /push/key` | | Bildirim için sunucunun açık anahtarı |
 | `GET /health` | | Sunucu açık mı, yayındaki sürüm |
 | `GET /health/ready` | | Veritabanına ulaşılıyor mu |
-| `GET /health/metrics` | | İstek sayısı, p50/p95, son 3 saatin hataları; `history`: son 24 saat, onar dakikalık (`at, requests, errors, p50Ms, p95Ms`) |
+| `GET /health/metrics` | | İstek sayısı, p50/p95, son 3 saatin hataları; `history`: son 24 saat, onar dakikalık (`at, requests, errors, p50Ms, p95Ms`); `spread`: süre dağılımı; `routes`: en çok kullanılan 8 uç; `database`: sorgu sayısı ve süreleri; `process`: bellek, işlemci |
 | `GET /health/mail` | | E-postalar ulaşıyor mu: `ok`, `pending`, `failed`, `off` |
 | `GET /health/backup` | | Son yedeğin zamanı |
 

@@ -1,24 +1,39 @@
 # Ortak Hesap
 
-Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması. Harcamaları girin; uygulama kimin ne ödediğini, payına ne düştüğünü ve kimin kime ne kadar ödemesi gerektiğini gösterir. Web ve Android (Expo / React Native, TypeScript). iPhone'da site tarayıcıdan kullanılır, proje sahibi kendi telefonunda denedi; ayrı bir iOS uygulaması derlenmedi. Android uygulaması emülatörde denendi, gerçek telefona henüz kurulmadı. Site gerçek bir Android telefonda (Redmi Note 13 Pro, Android 15, Chrome) denendi: giriş, harcama ekleme, internetsiz kayıt ve bağlantı gelince gönderme, grafikler.
+[![CI](https://github.com/mehmetemredereli9-glitch/ortak-hesap/actions/workflows/ci.yml/badge.svg)](https://github.com/mehmetemredereli9-glitch/ortak-hesap/actions/workflows/ci.yml)
+[![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-0f766e)](LICENSE)
 
-**▶ Hemen deneyin: [ortak-hesap.onrender.com](https://ortak-hesap.onrender.com)** · "Demo olarak dene"ye basın, kayıt gerekmez.
+**Ev arkadaşları ve arkadaş grupları için ortak gider uygulaması.** Harcamayı girin; kimin kime ne kadar ödeyeceğini uygulama hesaplasın. İnternet yokken de çalışır, kimsenin kaydı sessizce ezilmez.
 
-<p align="center">
-  <a href="https://ortak-hesap.onrender.com"><img src="docs/tanitim.gif" width="300" alt="Demo: kimin kime borçlu olduğu, harcama ekleme ve aylık istatistik"></a>
-</p>
+### ▶ Canlı demo: [ortak-hesap.onrender.com](https://ortak-hesap.onrender.com)
 
-Kısa tanıtım videosu (internetsiz kayıt dahil): [docs/tanitim.webm](docs/tanitim.webm)
+"Demo olarak dene"ye basın, kayıt gerekmez. Ne deneyeceğinizi bilmiyorsanız: [iki dakikalık tur](#iki-dakikalık-tur).
 
-| Ana ekran | İstatistik | Karanlık tema | İngilizce |
+| Ana ekran | Analiz paneli | Pay çubukları | Eşitleme |
 |---|---|---|---|
-| <img src="docs/ekran-ana.png" width="240" alt="Grup özeti, bütçe ve hesaplaşma"> | <img src="docs/ekran-istatistik.png" width="240" alt="Aylık istatistik ve önceki ayla karşılaştırma"> | <img src="docs/ekran-karanlik.png" width="240" alt="Ana ekranın karanlık teması"> | <img src="docs/ekran-ingilizce.png" width="240" alt="Uygulamanın İngilizce hâli"> |
+| <img src="docs/ekran-ana.png" width="210" alt="Net bakiye, bütçe ve kişi bakiyeleri"> | <img src="docs/ekran-istatistik.png" width="210" alt="Aylık toplam, eğri ve kategoriler"> | <img src="docs/ekran-bolusme.png" width="210" alt="Sürüklenen kişi başı pay çubukları"> | <img src="docs/ekran-esitleme.png" width="210" alt="İnternetsiz bekleyen kayıtlar"> |
+| **Denetim kaydı** | **Gözlem panosu** | **Karanlık tema** | **İngilizce** |
+| <img src="docs/ekran-gecmis.png" width="210" alt="Kim neyi değiştirdi, önceki ve yeni değer"> | <img src="docs/ekran-durum.png" width="210" alt="Yanıt süreleri ve hata payı"> | <img src="docs/ekran-karanlik.png" width="210" alt="Analiz panelinin karanlık teması"> | <img src="docs/ekran-ingilizce.png" width="210" alt="Analiz panelinin İngilizce hâli"> |
 
-**Gerçek telefonda:** Redmi Note 13 Pro, Chrome'da canlı site (23 Aralık 2026): ana ekran, internetsiz kayıt, karanlık temada istatistik ve harcamalar.
+**Teknolojiler**
 
-<img src="docs/telefon-denemesi.png" width="720" alt="Redmi Note 13 Pro'da ana ekran, internetsiz kayıt uyarısı, istatistik ve harcama geçmişi">
+| | |
+|---|---|
+| İstemci | Expo SDK 58, React Native, TypeScript: web ve Android tek koddan |
+| Sunucu | .NET 10, ASP.NET Core minimal API, EF Core, SignalR |
+| Veri | PostgreSQL (yayında), SQLite (geliştirmede) |
+| Test | xUnit, node:test, Playwright (Chromium ve WebKit), axe (WCAG 2.1 AA) |
+| İşletim | Docker, GitHub Actions, Render, Neon, OpenTelemetry |
 
-**Belgeler:** [mimari](#mimari) · [veritabanı diyagramı](docs/mimari.md#veritabanı) · [API](docs/api.md) · [güvenlik denetimi](docs/guvenlik.md) · [performans ölçümü](docs/performans.md) · [test raporu](docs/test-raporu.md) · [bilinen sınırlamalar](docs/sinirlamalar.md) · [işletim ve geri dönüş](docs/isletim.md) · [teknik kararlar](docs/adr/README.md) · [mülakat soruları](docs/mulakat.md) · [yol haritası durumu](docs/yol-haritasi.md) · [abonelik](#abonelik-ve-servisler) · [lisans](#lisans)
+**Belgeler:** [mimari](#mimari) · [ER diyagramı](docs/mimari.md#veritabanı) · [API](docs/api.md) · [güvenlik](docs/guvenlik.md) · [test raporu](docs/test-raporu.md) · [performans raporu](docs/performans.md) · [teknik kararlar](docs/adr/README.md) · [işletim](docs/isletim.md) · [sürüm notları](CHANGELOG.md) · [bilinen sınırlamalar](docs/sinirlamalar.md) · [mülakat soruları](docs/mulakat.md) · [yol haritası](docs/yol-haritasi.md)
+
+## Öne çıkanlar
+
+- **Veri bütünlüğü.** Tutarlar kuruş cinsinden tam sayıdır. Aynı kayda aynı anda gelen iki istek grup kilidiyle sıraya girer, eski sürümle gelen değişiklik 409 alır. Yarışlar PostgreSQL üzerinde, hangi isteğin önce okuduğu denetlenerek [test edilir](api/OrtakHesap.Api.Tests/RaceTests.cs).
+- **Tekrar güvenliği.** Kaydın kimliği cihazda üretilir; cevabı yolda kaybolan istek yeniden gönderilince ikinci kayıt açılmaz.
+- **Çevrimdışı öncelik.** Ekleme, düzenleme ve silme kuyruğa girer, bağlantı gelince sırayla gider. Çakışmada iki hâl yan yana gösterilir.
+- **Yetki.** Test, adres listesini uygulamadan okur ve her grup ucunu oturumsuz ve yabancı kullanıcıyla dener.
+- **Gözlem.** İstek ve sorgu süreleri, hata payı ve en çok kullanılan uçlar uygulamadaki [durum sayfasında](https://ortak-hesap.onrender.com/status).
 
 ## Özellikler
 
@@ -32,7 +47,39 @@ Kısa tanıtım videosu (internetsiz kayıt dahil): [docs/tanitim.webm](docs/tan
 
 Ayrıntılar: [docs/ozellikler.md](docs/ozellikler.md)
 
+## İki dakikalık tur
+
+1. **Demo olarak dene.** Üç kişilik "Demo Ev" grubu altı aylık harcamayla açılır; hesap size özeldir, 24 saat sonra silinir.
+2. **İstatistik.** Eğride başka bir aya dokunun: toplam, kategoriler ve kişi payları o aya döner.
+3. **Harcama ekle → Tutarla.** Birinin çubuğunu sürükleyin; fark diğerlerine dağılır, toplam değişmez.
+4. **İnterneti kapatıp bir harcama ekleyin.** Ana ekrandaki uyarıdan eşitleme ekranını açın, interneti açınca listenin boşaldığını görün.
+5. **Elektrik faturası.** Bora itiraz etmiş; notu okuyup itirazı kaldırın.
+6. **Değişiklik geçmişi → Düzenleme.** Market tutarının önceki ve yeni değeri yan yana durur.
+7. **Ödendi.** Önerilen ödemeleri kaydedin, bakiyelerin kapandığını görün.
+
+## Durum
+
+Canlıda çalışan küçük bir ürün. Site gerçek bir Android telefonda (Redmi Note 13 Pro, Chrome) ve iPhone'da denendi. Android uygulaması yalnız emülatörde denendi, mağazada değildir; iOS uygulaması derlenmedi. Bağımsız güvenlik denetimi yapılmadı. Ayrıntı: [bilinen sınırlamalar](docs/sinirlamalar.md).
+
+<details><summary>Gerçek telefondan görüntüler ve kısa video</summary>
+
+<img src="docs/telefon-denemesi.png" width="720" alt="Redmi Note 13 Pro'da ana ekran, internetsiz kayıt uyarısı, istatistik ve harcama geçmişi">
+
+İnternetsiz kayıt dahil video (önceki sürümün görünümüyle): [docs/tanitim.webm](docs/tanitim.webm)
+
+</details>
+
 ## Çalıştırma
+
+### Tek komutla (Docker)
+
+```powershell
+docker compose up --build
+```
+
+Site, API ve PostgreSQL birlikte açılır: `http://localhost:8080`. Veri kalıcıdır; sıfırlamak için `docker compose down -v`.
+
+### Geliştirirken
 
 Önce API, sonra uygulama çalışmalı.
 
@@ -56,7 +103,7 @@ API `http://localhost:5200` adresinde açılır (aynı ağdaki telefonlar için 
 
 Web sürümü API'ye kendi adresinin `/api` yolundan ulaşır: geliştirmede Expo sunucusu (`metro.config.js`) bu istekleri `localhost:5200`'e aktarır. Bu yüzden telefon tarayıcısı için ek ayar gerekmez; yalnız web adresini açın.
 
-Telefona kurulan uygulama (Expo Go) için proje kökünde `.env.local` dosyası açıp bilgisayarın yerel IP'sini yazın, sonra `npx expo start`'ı yeniden başlatın:
+Telefona kurulan uygulama için proje kökünde `.env.local` dosyası açıp bilgisayarın yerel IP'sini yazın, sonra `npx expo start`'ı yeniden başlatın:
 
 ```
 EXPO_PUBLIC_API_URL=http://192.168.1.x:5200
@@ -119,6 +166,7 @@ flowchart LR
   API -. "grup değişti (SignalR)" .-> DATA
   UI -. "ilk açılış" .-> WEB
   API --> DB[("PostgreSQL<br/>Neon")]
+  API -. "istek ve sorgu izleri, isteğe bağlı" .-> OTEL["OpenTelemetry<br/>toplayıcısı"]
   API -. "şifre sıfırlama" .-> MAIL["Brevo"]
   API -. "içi boş bildirim" .-> PUSH["Tarayıcı bildirim<br/>sunucuları"]
   GH["GitHub Actions"] -- "testler yeşilse yayın" --> Render

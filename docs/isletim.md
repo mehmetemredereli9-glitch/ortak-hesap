@@ -15,7 +15,9 @@
 
 - **Günlük:** Render paneli, Logs. Kullanıcının söylediği hata kodunu aratın (`Hata kodu ab12cd34`); hemen üstündeki satır hatanın kendisidir. Uygulamada oluşan hatalar `Uygulama hatası` ile başlar.
 - **Kalıcı hata kaydı:** Render günlüğü birkaç gün sonra silinir; sunucu ve uygulama hataları veritabanında 30 gün durur. Neon panelinde SQL Editor: `SELECT "At", "Source", "Code", "Message", "Detail" FROM "ErrorLogs" ORDER BY "At" DESC LIMIT 50;` Belirli bir kod için `WHERE "Code" = 'ab12cd34'`. Kaynak başına günde en çok 200 kayıt yazılır; veritabanı çalışmıyorsa hata yalnız Render günlüğündedir.
-- **Pano:** uygulamada Hesabım, Sistem durumu (`/status`): son 24 saatin p50, p95, istek ve hata sayısı, saat saat. Kaynağı `/api/health/metrics`; sunucu belleğindedir, yeniden başlayınca sıfırlanır.
+- **İstek günlüğü:** her istek tek satır JSON'dur: adres kalıbı, durum, süre ve iz kimliği. 1 saniyeyi aşan istek ve 200 ms'yi aşan sorgu uyarı düzeyinde yazılır; sorgu metninde değer yoktur.
+- **OpenTelemetry:** `OTEL_EXPORTER_OTLP_ENDPOINT` (ve gerekiyorsa `OTEL_EXPORTER_OTLP_HEADERS`) ortam değişkeni verilince istek ve PostgreSQL izleri o toplayıcıya gider. Yayında tanımlı değildir. Adresin kendisi değil kalıbı gönderilir.
+- **Pano:** uygulamada Hesabım, Sistem durumu (`/status`): son 24 saatin p50, p95, istek ve hata sayısı, saat saat; açılıştan beri süre dağılımı, en çok kullanılan uçlar, sorgu süreleri, bellek ve işlemci. Kaynağı `/api/health/metrics`; sunucu belleğindedir, yeniden başlayınca sıfırlanır.
 - **Hata payı:** hedef, isteklerin %99,5'inin sunucu hatası almamasıdır (200 istekte 1). Sağlık yoklamaları ve canlı bağlantı sayılmaz, yoksa oran olduğundan iyi görünürdü. Pano kalan payı gösterir. Pay biterse yeni özellik durur, önce hatanın nedeni bulunur.
 - **Uyarı:** `nabiz.yml` 3 saatte bir (GitHub yoğunken atlar; 9 saate varan ara görüldü) siteye, veritabanına ve son hatalara, günde bir yedeğe ve e-postaların ulaşıp ulaşmadığına (`/api/health/mail`) bakar; sorun varsa GitHub e-posta atar.
 

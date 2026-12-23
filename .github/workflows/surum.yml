@@ -1,0 +1,20 @@
+# v1.2.3 etiketi gönderilince CHANGELOG.md'deki bölümüyle GitHub yayını açar.
+name: Sürüm
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  yayin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          awk -v v="## ${TAG#v} " 'index($0, v) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notlar.md
+          test -s notlar.md
+          gh release create "$TAG" --title "Ortak Hesap ${TAG#v}" --notes-file notlar.md --verify-tag
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}

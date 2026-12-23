@@ -1,0 +1,28 @@
+# Bilgisayarda tek komutla: docker compose up --build → http://localhost:8080
+# Yalnız yerel deneme içindir: parola ve anahtar burada açık yazar, kapı yalnız bu bilgisayara açılır. Yayın için docs/yayin.md.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: yerel
+      POSTGRES_DB: ortakhesap
+    volumes:
+      - veri:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U postgres -d ortakhesap
+      interval: 2s
+      retries: 30
+  app:
+    build: .
+    image: ortak-hesap
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - 127.0.0.1:${PORT:-8080}:8080
+    environment:
+      ConnectionStrings__Postgres: Host=db;Username=postgres;Password=yerel;Database=ortakhesap
+      Jwt__Key: yalniz-yerel-deneme-icin-en-az-32-baytlik-anahtar
+      Demo__Enabled: "true"
+volumes:
+  veri:

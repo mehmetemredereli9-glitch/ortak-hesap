@@ -55,7 +55,7 @@
 | 55 | Regresyon testleri | 🟢 | |
 | 56 | Merkezi günlük | 🟢 | Sunucu ve uygulama hataları veritabanında 30 gün durur ([isletim.md](isletim.md)), testli; hata dışındaki günlükler Render'da |
 | 57 | Hata izleme | 🟢 | Sentry'siz ([0004](adr/0004-hata-izleme.md)) |
-| 58 | Performans metrikleri | 🟢 | `/health/metrics` ve uygulamada Sistem durumu panosu |
+| 58 | Performans metrikleri | 🟢 | `/health/metrics` ve uygulamada Sistem durumu panosu: uçlar, süre dağılımı, sorgular; istenirse OpenTelemetry |
 | 59 | Sağlık uçları | 🟢 | `/health/ready` eklendi |
 | 60 | Docker imajı | 🟢 | İmaj GitHub'da derlenip tarayıcıyla denendi, Render'da yayında |
 | 61 | Yayın / geliştirme ayrımı | 🟢 | [isletim.md](isletim.md) |

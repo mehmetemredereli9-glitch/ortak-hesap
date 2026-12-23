@@ -279,8 +279,8 @@ public class DemoTests(DemoFactory f) : IClassFixture<DemoFactory>
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
         foreach (var g in new[] { gOld, gShared })
         {
-            var demo = await db.Users.FirstAsync(u => !u.Email.Contains("@") && db.Members.Any(m => m.GroupId == g && m.UserId == u.Id));
-            demo.Email = OrtakHesap.Api.Demo.NewEmail(DateTime.UtcNow.AddDays(-2));
+            foreach (var demo in await db.Users.Where(u => !u.Email.Contains("@") && db.Members.Any(m => m.GroupId == g && m.UserId == u.Id)).ToListAsync())
+                demo.Email = OrtakHesap.Api.Demo.NewEmail(DateTime.UtcNow.AddDays(-2));
         }
         await db.SaveChangesAsync();
         await Demo(); // temizlik yeni demo açılırken çalışır

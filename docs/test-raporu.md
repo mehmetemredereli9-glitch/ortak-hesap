@@ -4,10 +4,10 @@
 
 | Test | Sonuç | Neye karşı |
 |---|---|---|
-| Hesap mantığı | 34 / 34 | Satır kapsamı %100, dal %97 |
-| API, SQLite | 124 / 124 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
-| API, PostgreSQL | 124 / 124 | Yayındaki veritabanı türü |
-| Tarayıcı | 90 / 90 | 45 senaryo; Chromium (Android ölçüsü) yayın ayarıyla, WebKit (iPhone ölçüsü) geliştirme ayarıyla. Testlerin açtığı sayfalar kapanmadığı için uzun WebKit koşularında tıklamalar yavaşlıyor, 1-3 test süresini doldurup kırılıyordu; artık her testten sonra kapatılıyor |
+| Hesap mantığı | 35 / 35 | Satır kapsamı %100, dal %97 |
+| API, SQLite | 141 / 141 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
+| API, PostgreSQL | 141 / 141 | Yayındaki veritabanı türü |
+| Tarayıcı | 96 / 96 | 48 senaryo; Chromium (Android ölçüsü) ve WebKit (iPhone ölçüsü), ikisi de yayın ayarıyla, WebKit https üzerinden |
 
 ## Canlı sitede
 
@@ -30,18 +30,24 @@
 | | Sunucu hep hata verirse 8 denemede durur, kayıt kaybolmaz | `queue.test.ts`, `app.spec.ts` |
 | Çakışma | Eski sürümle düzenleme ve silme 409 alır | `Stale_edit…`, `Stale_delete…` |
 | | Aynı anda 20 istemcinin yazdığı her kayıt bir kez saklanır | `Concurrent_writes_are_all_saved_once` |
+| Yarış | Silme, düzenleme ve itiraz hangi sırayla araya girerse girsin sonuç sıralı koşulmuş gibidir; kimse 500 almaz | `RaceTests` (13 ikili) |
+| Geri alma | Yarıda kalan birleştirme hiçbir şeyi değiştirmez | `A_merge_that_fails_halfway_changes_nothing` |
+| | Çakışan düzenlemede iki hâl gösterilir, kullanıcının seçtiği kalır | `app.spec.ts` |
+| Pay çubuğu | Sürüklenen payda toplam kuruşu kuruşuna korunur, kimse eksiye düşmez | `settle.test.ts`, `app.spec.ts` |
+| Denetim kaydı | Süzgeçler hiçbir kaydı dışarıda bırakmaz; bütçe ve limitte önceki değer yazar | `Activity_is_filtered_by_type_and_person…` |
+| Gözlem | Ölçümlerde adres ve kişi yoktur, yalnız adres kalıbı | `Metrics_show_routes_and_queries_without_addresses` |
 | Fiş | HEIC diye gönderilen video, sahte resim ve 5 MB üstü dosya reddedilir | `RulesTests` |
 | İstek sınırı | Reddedilen istek de günlük sayıya girer, grubu silmek sayıyı sıfırlamaz | `Daily_limit_is_counted_from_the_database` |
 | Hata cevabı | Beklenmeyen hatada ayrıntı değil yalnız kod döner | `Unexpected_error_is_counted_and_hidden` |
 | | Aynı kimlikle eşzamanlı ekleme bir kayıt açar, silme ve düzenleme yarışında 500 dönmez | `RulesTests` |
 | Anlık haber | Yalnız o andaki üye ve açık oturum haber alır; bağlantı engellenirse yoklama çalışır | `LiveTests`, `app.spec.ts` |
 | Kesinti | Veritabanı düşünce 503 döner, dönünce kayıt bir kez yazılır; sunucu yeniden başlayınca oturum ve kayıt durur | CI, "Kesinti provası" |
-| Görünüm | 13 ekran açık ve karanlık temada WCAG 2.1 A/AA taramasından geçer; 320 px'te taşma yok, düğmeler en az 44×44 | `app.spec.ts` |
+| Görünüm | 14 ekran açık ve karanlık temada WCAG 2.1 A/AA taramasından geçer; 320 px'te taşma yok, düğmeler en az 44×44 | `app.spec.ts` |
 | Yedek | Alınan yedek boş veritabanına yüklenir, ikisi aynı çıkar | CI, `e2e` işi |
 
 ## Bu testlerin göstermediği
 
-- Android uygulamasının gerçek telefonda çalışması: yalnız emülatörde, `016ab47` kodundan derlenen APK ile denendi (internetsiz kayıt, kamerayla fiş çekme, kamera izninin reddi, karanlık tema).
+- Android uygulamasının gerçek telefonda çalışması: yalnız emülatörde, 1.0.0 (`016ab47`) kodundan derlenen APK ile denendi (internetsiz kayıt, kamerayla fiş çekme, kamera izninin reddi, karanlık tema).
 - Canlı sitenin 20 eşzamanlı istemciden fazlasında ya da uzun süreli yükte davranışı ([performans.md](performans.md)).
 - iPhone sütunu WebKit motorudur, gerçek iPhone değildir.
 - WCAG taraması otomatiktir; ekran okuyucuyla elle deneme yapılmadı.

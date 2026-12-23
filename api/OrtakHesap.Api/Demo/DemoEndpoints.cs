@@ -19,16 +19,22 @@ public static class DemoEndpoints
                 var now = DateTime.UtcNow;
                 await Demo.DeleteOlderThan(db, now.AddHours(-24));
                 // Ücretsiz veritabanı küçük: demo düğmesine art arda basan biri onu dolduramasın.
-                if (await Demo.Users(db).CountAsync() >= 500) return Error("Demo şu an çok yoğun. Ücretsiz kayıt olup deneyebilirsin.", 503);
+                if (await Demo.Users(db).CountAsync() >= 500 * 3) return Error("Demo şu an çok yoğun. Ücretsiz kayıt olup deneyebilirsin.", 503);
                 const string DemoName = "Deniz";
-                var user = new User { Email = Demo.NewEmail(now), Name = DemoName };
-                user.PasswordHash = hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
-                var group = new Group { Name = "Demo Ev" };
-                group.Members.Add(new GroupMember { UserId = user.Id });
+                User NewUser(string name)
+                {
+                    var u = new User { Email = Demo.NewEmail(now), Name = name };
+                    u.PasswordHash = hasher.HashPassword(u, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+                    return u;
+                }
+                // Ev arkadaşlarının da hesabı var (kimse giremez, şifreleri rastgele): geçmişte kimin ne yaptığı görünsün.
+                User user = NewUser(DemoName), ayseUser = NewUser("Ayşe"), boraUser = NewUser("Bora");
+                var group = new Group { Name = "Demo Ev", BudgetCents = 150_000 };
+                group.Members.AddRange(new[] { user, ayseUser, boraUser }.Select(u => new GroupMember { UserId = u.Id }));
                 Person me = new() { GroupId = group.Id, UserId = user.Id, Name = DemoName },
-                    ayse = new() { GroupId = group.Id, Name = "Ayşe", CreatedAt = me.CreatedAt.AddSeconds(1) },
-                    bora = new() { GroupId = group.Id, Name = "Bora", CreatedAt = me.CreatedAt.AddSeconds(2) };
-                db.Users.Add(user);
+                    ayse = new() { GroupId = group.Id, UserId = ayseUser.Id, Name = "Ayşe", CreatedAt = me.CreatedAt.AddSeconds(1) },
+                    bora = new() { GroupId = group.Id, UserId = boraUser.Id, Name = "Bora", CreatedAt = me.CreatedAt.AddSeconds(2) };
+                db.Users.AddRange(user, ayseUser, boraUser);
                 db.Groups.Add(group);
                 db.People.AddRange(me, ayse, bora);
                 db.Expenses.AddRange(
@@ -37,10 +43,17 @@ public static class DemoEndpoints
                     DemoSample(group.Id, "Pizza", 18_000, bora, "cash", "food", now.AddDays(-2), me, bora),
                     DemoSample(group.Id, "Taksi", 12_000, me, "card", "transport", now.AddDays(-9), me, ayse));
                 AddDemoPast(db, group.Id, now, me, ayse, bora);
-                // Değişiklik geçmişi boş görünmesin: demo harcamaları, demo kullanıcısı eklemiş gibi kaydedilir.
+                // Değişiklik geçmişi boş görünmesin: her harcamayı ödeyen eklemiş gibi kaydedilir.
                 var list = db.Expenses.Local.ToList();
                 db.Activities.Add(new Activity { GroupId = group.Id, UserId = user.Id, Kind = "group_created", Title = group.Name, At = list.Min(e => e.Date).AddDays(-1) });
-                db.Activities.AddRange(list.Select(e => new Activity { GroupId = group.Id, UserId = user.Id, Kind = "expense_added", Title = e.Title, AmountCents = e.AmountCents, At = e.Date }));
+                db.Activities.AddRange(list.Select(e => new Activity { GroupId = group.Id, UserId = e.PayerId == ayse.Id ? ayseUser.Id : e.PayerId == bora.Id ? boraUser.Id : user.Id, Kind = "expense_added", Title = e.Title, AmountCents = e.AmountCents, At = e.Date }));
+                // Denenecek iki örnek: düzeltilmiş bir tutar ve açık bir itiraz.
+                var (market, bill) = (list.First(e => e.Title == "Market"), list.First(e => e.Title == "Elektrik faturası"));
+                (bill.DisputedBy, bill.DisputeNote, bill.DisputedAt) = (boraUser.Id, "Fatura 280 ₺ değil miydi?", now.AddDays(-3));
+                db.Activities.AddRange(
+                    new Activity { GroupId = group.Id, UserId = ayseUser.Id, Kind = "budget_set", AmountCents = 150_000, Detail = $"Bütçe: {Tl(120_000)} → {Tl(150_000)}", At = now.AddDays(-6) },
+                    new Activity { GroupId = group.Id, UserId = boraUser.Id, Kind = "expense_disputed", Title = bill.Title, AmountCents = bill.AmountCents, At = now.AddDays(-3) },
+                    new Activity { GroupId = group.Id, UserId = user.Id, Kind = "expense_edited", Title = market.Title, AmountCents = 42_000, Detail = $"Tutar: {Tl(42_000)} → {Tl(45_000)}\nYöntem: Nakit → Kart", At = now.AddHours(-20) });
                 await db.SaveChangesAsync();
                 return await tokens.SignIn(http, db, user);
             }).RequireRateLimiting("auth");

@@ -109,7 +109,7 @@ function Hours({ title, note, bars }: { title: string; note?: string; bars: { st
 }
 
 const st = StyleSheet.create({
-  label: { flex: 1, fontSize: 13, color: colors.text2 },
+  label: { flex: 1, minWidth: 0, fontSize: 13, color: colors.text2 },
   mono: { fontFamily: 'monospace', fontSize: 12 },
   count: { fontSize: 15, fontWeight: '700', color: colors.text },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
