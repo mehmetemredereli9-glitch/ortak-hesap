@@ -46,7 +46,7 @@
 | 46 | Uzun liste | 🟢 | 50'şer çizilir, tarayıcı testi var |
 | 47 | Açılış süresi | 🟢 | Yerelde ilk 0,7-1,4 sn, sonraki 0,1-0,3 sn |
 | 48 | Birim kapsamı | 🟢 | Hesap mantığında satır %100, dal %97 |
-| 49 | Entegrasyon kapsamı | 🔵 | CI sınırı satır %90, dal %70; bu dalda henüz ölçülmedi |
+| 49 | Entegrasyon kapsamı | 🟢 | Satır %94, dal %80; CI sınırı %90 ve %70 |
 | 50 | Gerçek cihazda E2E | ⬜ | Chromium ve WebKit'te telefon boyutunda koşuyor; gerçek telefon gerekir |
 | 51 | Otomatik güvenlik testi | 🟢 | `SecurityTests` |
 | 52 | Yük testi | 🟢 | 20 eşzamanlı istemci |
