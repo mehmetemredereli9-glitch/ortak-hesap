@@ -16,7 +16,23 @@ public class Metrics
     readonly Queue<DateTime> server = new(), client = new();
     long requests;
 
-    public void Request(double ms, bool failed) { lock (gate) { last[requests++ % last.Length] = ms; if (failed) Add(server); } }
+    // Son 24 saat, 10 dakikalık dilimler: durum sayfasındaki grafikler (app/status.tsx) ve hata bütçesi (docs/isletim.md).
+    static readonly TimeSpan Slot = TimeSpan.FromMinutes(10);
+    const int Slots = 144;
+    sealed class Bucket(DateTime at) { public readonly DateTime At = at; public int Requests, Errors; public readonly double[] Ms = new double[200]; }
+    readonly Queue<Bucket> history = new();
+    Bucket? current;
+
+    void Note(double ms, bool failed)
+    {
+        var at = new DateTime(DateTime.UtcNow.Ticks / Slot.Ticks * Slot.Ticks, DateTimeKind.Utc);
+        if (current?.At != at) { history.Enqueue(current = new(at)); if (history.Count > Slots) history.Dequeue(); }
+        current.Ms[current.Requests++ % current.Ms.Length] = ms;
+        if (failed) current.Errors++;
+    }
+    static double P(double[] sorted, double p) => sorted.Length == 0 ? 0 : Math.Round(sorted[(int)((sorted.Length - 1) * p)], 1);
+
+    public void Request(double ms, bool failed) { lock (gate) { last[requests++ % last.Length] = ms; if (failed) Add(server); Note(ms, failed); } }
     public void ClientError() { lock (gate) Add(client); }
     static void Add(Queue<DateTime> q) { q.Enqueue(DateTime.UtcNow); if (q.Count > 1000) q.Dequeue(); }
 
@@ -26,9 +42,13 @@ public class Metrics
         {
             var since = DateTime.UtcNow - Window;
             var times = last.Take((int)Math.Min(requests, last.Length)).Order().ToArray();
-            double P(double p) => times.Length == 0 ? 0 : Math.Round(times[(int)((times.Length - 1) * p)], 1);
-            return new { uptimeMinutes = (int)(DateTime.UtcNow - started).TotalMinutes, requests, p50Ms = P(.5), p95Ms = P(.95),
-                recentServerErrors = server.Count(t => t > since), recentClientErrors = client.Count(t => t > since) };
+            return new { uptimeMinutes = (int)(DateTime.UtcNow - started).TotalMinutes, requests, p50Ms = P(times, .5), p95Ms = P(times, .95),
+                recentServerErrors = server.Count(t => t > since), recentClientErrors = client.Count(t => t > since),
+                history = history.Where(b => b.At > DateTime.UtcNow.AddDays(-1)).Select(b =>
+                {
+                    var ms = b.Ms.Take(b.Requests).Order().ToArray();
+                    return new { b.At, b.Requests, b.Errors, p50Ms = P(ms, .5), p95Ms = P(ms, .95) };
+                }).ToList() };
         }
     }
 }
@@ -51,7 +71,7 @@ public static class Observability
             // Hata yakalayıcı endpoint'i siler; oradan okunmazsa beklenmeyen hatalar hiç sayılmaz.
             if ((ctx.GetEndpoint() ?? ctx.Features.Get<IExceptionHandlerFeature>()?.Endpoint) is not RouteEndpoint e) return; // sayfa dosyaları sayılmaz
             var (ms, status) = (clock.Elapsed.TotalMilliseconds, ctx.Response.StatusCode);
-            metrics.Request(ms, status == 500);
+            metrics.Request(ms, status == 500 || status == 503 && ctx.Features.Get<IExceptionHandlerFeature>() is not null); // demo doluluğu da 503 verir, o arıza değil
             // Adresin kalıbı yazılır, kendisi değil: davet kodu ya da kimlik günlüğe girmesin.
             if (ms > 1000) app.Logger.LogWarning("Yavaş istek: {Method} {Route} {Status} {Ms} ms", ctx.Request.Method, e.RoutePattern.RawText, status, (int)ms);
         });
@@ -62,6 +82,8 @@ public static class Observability
             {
                 var error = ctx.Features.Get<IExceptionHandlerFeature>()!.Error;
                 if (error is BadHttpRequestException bad) { await Error("İstek okunamadı", bad.StatusCode).ExecuteAsync(ctx); return; }
+                // Gövdesiz 503: uygulama bunu "sunucuya ulaşılamadı" sayar, kaydı cihazda bekletir ve sonra gönderir. Hata kaydı da yazılamaz.
+                if (Db.IsUnavailable(error)) { app.Logger.LogError("Veritabanına ulaşılamıyor: {Hata}", error.GetBaseException().Message); ctx.Response.StatusCode = 503; return; }
                 var code = Guid.NewGuid().ToString("N")[..8];
                 app.Logger.LogError("Hata kodu {Code}", code); // hatanın kendisini hemen önce ara katman yazar
                 var route = (ctx.Features.Get<IExceptionHandlerFeature>()!.Endpoint as RouteEndpoint)?.RoutePattern.RawText;

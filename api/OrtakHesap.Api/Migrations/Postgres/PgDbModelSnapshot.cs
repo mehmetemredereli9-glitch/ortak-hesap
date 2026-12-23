@@ -161,9 +161,12 @@ namespace OrtakHesap.Api.Migrations.Postgres
 
                     b.HasKey("Id");
 
-                    b.HasIndex("GroupId");
-
                     b.HasIndex("PayerId");
+
+                    b.HasIndex("GroupId", "Date");
+
+                    b.HasIndex(new[] { "GroupId" }, "IX_Expenses_Fisli")
+                        .HasFilter("\"Receipt\" IS NOT NULL");
 
                     b.ToTable("Expenses");
                 });

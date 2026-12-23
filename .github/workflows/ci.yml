@@ -121,6 +121,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      # Çalışırken veritabanı kapanır, açılır; sonra API öldürülür: kayıt kaybolmamalı, çiftlenmemeli (docs/isletim.md).
+      - name: Kesinti provası
+        run: node api/araclar/kesinti.mjs
+        env:
+          URL: http://localhost:8080/api
+          DB_STOP: docker stop ${{ job.services.postgres.id }}
+          DB_START: docker start ${{ job.services.postgres.id }}
+          API_RESTART: docker kill app && docker start app
       # Yedek gerçekten geri yüklenebiliyor mu: testlerin doldurduğu veritabanı boş bir veritabanına taşınır, ikisinin yedeği aynı olmalı.
       - name: Yedek al, geri yükle, karşılaştır
         run: |

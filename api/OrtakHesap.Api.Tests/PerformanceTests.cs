@@ -8,12 +8,14 @@ using Xunit.Abstractions;
 
 namespace OrtakHesap.Api.Tests;
 
-// Büyük grup: 100 kişi, 10.000 harcama, 50.000 katılımcı satırı. Yalnız PostgreSQL'de koşar (CI ve TEST_POSTGRES).
+// Büyük grup: 100 kişi, 10.000 ve 100.000 harcama, harcama başına 5 katılımcı satırı. Yalnız PostgreSQL'de koşar (CI ve TEST_POSTGRES).
 // Sınırlar geniş: amaç makineyi ölçmek değil, eksik indeks ya da N+1 gibi kat kat yavaşlamayı yakalamak.
 public class PerformanceTests(Factory f, ITestOutputHelper output) : IClassFixture<Factory>
 {
-    [Fact]
-    public async Task Big_group_stays_fast()
+    [Theory]
+    [InlineData(10_000, 50)] // kayıt sayısı, iki kayıt arası dakika
+    [InlineData(100_000, 5)]
+    public async Task Big_group_stays_fast(int count, int minutes)
     {
         if (Environment.GetEnvironmentVariable("TEST_POSTGRES") is not { Length: > 0 }) return;
         var http = f.CreateClient();
@@ -24,15 +26,19 @@ public class PerformanceTests(Factory f, ITestOutputHelper output) : IClassFixtu
 
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        db.Database.SetCommandTimeout(120);
+        await db.Database.OpenConnectionAsync(); // geçici tablolar aynı bağlantıda kalsın
+        Report($"== {count} harcama");
         // Başka 200 küçük grubun kaydı da var: indeks olmasa bütün tablo taranırdı.
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO "People" ("Id","GroupId","Name","Left","CreatedAt") SELECT gen_random_uuid(), {gid}, 'Kişi ' || n, false, now() FROM generate_series(1, 99) n;
+            DROP TABLE IF EXISTS p, x, g;
             CREATE TEMP TABLE p AS SELECT "Id" id, row_number() OVER () - 1 n FROM "People" WHERE "GroupId" = {gid};
-            CREATE TEMP TABLE x AS SELECT gen_random_uuid() id, n FROM generate_series(0, 9999) n;
+            CREATE TEMP TABLE x AS SELECT gen_random_uuid() id, n FROM generate_series(0, {count - 1}) n;
             INSERT INTO "Expenses" ("Id","GroupId","Title","AmountCents","PayerId","Kind","Method","Category","Date","Version")
-              SELECT x.id, {gid}, 'Harcama ' || x.n, 1000 + x.n, p.id, 'expense', 'card', 'market', now() - x.n * interval '50 minutes', 0 FROM x JOIN p ON p.n = x.n % 100;
+              SELECT x.id, {gid}, 'Harcama ' || x.n, 1000 + x.n, p.id, 'expense', 'card', 'market', now() - x.n * {minutes} * interval '1 minute', 0 FROM x JOIN p ON p.n = x.n % 100;
             INSERT INTO "Participants" ("ExpenseId","PersonId","Pos") SELECT x.id, p.id, k FROM x CROSS JOIN generate_series(0, 4) k JOIN p ON p.n = (x.n + k * 7) % 100;
-            INSERT INTO "Activities" ("Id","GroupId","UserId","At","Kind","Title") SELECT gen_random_uuid(), {gid}, {uid}, now() - x.n * interval '1 day', 'expense_added', 'Harcama' FROM x;
+            INSERT INTO "Activities" ("Id","GroupId","UserId","At","Kind","Title") SELECT gen_random_uuid(), {gid}, {uid}, now() - x.n * interval '1 hour', 'expense_added', 'Harcama' FROM x;
             CREATE TEMP TABLE g AS SELECT gen_random_uuid() id, gen_random_uuid() pid FROM generate_series(1, 200);
             INSERT INTO "Groups" ("Id","Name") SELECT id, 'Diğer' FROM g;
             INSERT INTO "People" ("Id","GroupId","Name","Left","CreatedAt") SELECT pid, id, 'A', false, now() FROM g;
@@ -44,16 +50,17 @@ public class PerformanceTests(Factory f, ITestOutputHelper output) : IClassFixtu
         var url = $"/groups/{gid}";
         var summary = await http.GetFromJsonAsync<JsonElement>($"{url}?byMonth=true");
         var (tag, month) = (summary.GetProperty("tag").GetString()!, summary.GetProperty("months")[1].GetProperty("month").GetString()!);
-        Assert.Equal(10_000, summary.GetProperty("months").EnumerateArray().Sum(m => m.GetProperty("count").GetInt32()));
+        Assert.Equal(count, summary.GetProperty("months").EnumerateArray().Sum(m => m.GetProperty("count").GetInt32()));
 
-        await Measure("Grup özeti (değişiklik var)", $"{url}?byMonth=true", 1500);
+        var scale = count / 10_000;
+        await Measure("Grup özeti (değişiklik var)", $"{url}?byMonth=true", 1500 * scale);
         await Measure("Yoklama (değişiklik yok)", $"{url}?byMonth=true&since={Uri.EscapeDataString(tag)}", 300);
-        await Measure("Bir ayın harcamaları", $"{url}/expenses?months={month}", 1000);
+        await Measure("Bir ayın harcamaları", $"{url}/expenses?months={month}", 1000 * scale);
         // GitHub makinesinin hızı koşudan koşuya değişiyor (5,5 sn görüldü); sınır yalnız büyük gerilemeyi yakalar, asıl süreler docs/performans.md.
-        await Measure("Bütün harcamalar (ilk açılış)", url, 10_000);
+        await Measure("Bütün harcamalar (ilk açılış)", url, 10_000 * scale);
         await Measure("Geçmiş, ilk sayfa", $"{url}/activity", 500);
-        await Measure("Geçmiş, eski sayfa", $"{url}/activity?before={Uri.EscapeDataString(DateTime.UtcNow.AddDays(-9000).ToString("O"))}", 500);
-        await Measure("CSV", $"{url}/export.csv", 5000);
+        await Measure("Geçmiş, eski sayfa", $"{url}/activity?before={Uri.EscapeDataString(DateTime.UtcNow.AddDays(-400).ToString("O"))}", 500);
+        await Measure("CSV", $"{url}/export.csv", 5000 * scale);
 
         // Yük: aynı anda 20 kullanıcı yokluyor.
         var clock = Stopwatch.StartNew();
@@ -64,14 +71,14 @@ public class PerformanceTests(Factory f, ITestOutputHelper output) : IClassFixtu
             return list;
         }));
         var all = times.SelectMany(x => x).Order().ToList();
-        Report($"Eşzamanlı 20 yoklama: {200 / clock.Elapsed.TotalSeconds:0} istek/sn, p95 {all[190]:0} ms");
-        Assert.True(all[190] < 2000);
+        Report($"Eşzamanlı 20 yoklama: {200 / clock.Elapsed.TotalSeconds:0} istek/sn, p50 {all[100]:0} ms, p95 {all[190]:0} ms");
+        Assert.True(all[190] < 2000 * scale);
 
         foreach (var (name, sql) in new[]
         {
             ("Harcama sayısı (tag)", $"""SELECT count(*) FROM "Expenses" WHERE "GroupId" = '{gid}' AND "Receipt" IS NOT NULL"""),
             ("Geçmiş sayısı (tag)", $"""SELECT count(*) FROM "Activities" WHERE "GroupId" = '{gid}'"""),
-            ("Aylık harcama", $"""SELECT * FROM "Expenses" WHERE "GroupId" = '{gid}' AND date_part('year', "Date" AT TIME ZONE 'UTC') * 100 + date_part('month', "Date" AT TIME ZONE 'UTC') = 202612"""),
+            ("Aylık harcama", $"""SELECT * FROM "Expenses" WHERE "GroupId" = '{gid}' AND "Date" >= '{month}-01Z' AND "Date" < '{DateTime.Parse(month + "-01").AddMonths(1):yyyy-MM-dd}Z'"""),
         })
         {
 #pragma warning disable EF1003 // sabit sorgular, dışarıdan girdi yok
@@ -84,14 +91,15 @@ public class PerformanceTests(Factory f, ITestOutputHelper output) : IClassFixtu
         {
             var ms = new List<double>();
             var bytes = 0;
-            for (var i = 0; i < 6; i++)
+            for (var i = 0; i < (bytes > 10_000_000 ? 4 : 11); i++) // on megabaytlık liste birkaç kez yeter
             {
                 var t = Stopwatch.StartNew();
                 bytes = (await http.GetByteArrayAsync(path)).Length;
                 ms.Add(t.Elapsed.TotalMilliseconds);
             }
-            var median = ms.Skip(1).Order().ElementAt(2); // ilki ısınma
-            Report($"{name}: {median:0} ms, {bytes / 1024} KB");
+            var sorted = ms.Skip(1).Order().ToList(); // ilki ısınma
+            var median = sorted[sorted.Count / 2];
+            Report($"{name}: p50 {median:0} ms, p95 {sorted[(int)(sorted.Count * .95)]:0} ms, {bytes / 1024} KB");
             Assert.True(median < limit, $"{name} {median:0} ms sürdü (sınır {limit})");
         }
         void Report(string line)
@@ -126,7 +134,7 @@ public class PerformanceTests(Factory f, ITestOutputHelper output) : IClassFixtu
             }
             return list;
         }))).SelectMany(x => x).Order().ToList();
-        var line = $"Eşzamanlı 20 yazma: {220 / clock.Elapsed.TotalSeconds:0} istek/sn, p95 {times[190]:0} ms";
+        var line = $"Eşzamanlı 20 yazma: {220 / clock.Elapsed.TotalSeconds:0} istek/sn, p50 {times[100]:0} ms, p95 {times[190]:0} ms";
         output.WriteLine(line);
         if (Environment.GetEnvironmentVariable("PERF_REPORT") is { Length: > 0 } file) File.AppendAllText(file, line + "\n");
         Assert.True(times[190] < 10_000, line); // geniş: CI makinesinin hızı değişken, asıl süre docs/performans.md

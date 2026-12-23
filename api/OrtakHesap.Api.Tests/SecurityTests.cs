@@ -178,6 +178,25 @@ public class SecurityTests(Factory f) : IClassFixture<Factory>
         Assert.DoesNotContain("sir-123", log.Detail);
     }
 
+    [Fact]
+    public async Task Metrics_history_counts_requests_in_ten_minute_slots()
+    {
+        var c = f.CreateClient();
+        for (var i = 0; i < 3; i++) await c.GetAsync("/health");
+        var slots = (await c.GetFromJsonAsync<JsonElement>("/health/metrics")).GetProperty("history").EnumerateArray().ToList();
+        Assert.True(slots.Sum(s => s.GetProperty("requests").GetInt32()) >= 3);
+        Assert.All(slots, s => Assert.Equal(0, s.GetProperty("at").GetDateTime().Minute % 10));
+        Assert.All(slots, s => Assert.True(s.GetProperty("p50Ms").GetDouble() <= s.GetProperty("p95Ms").GetDouble()));
+    }
+
+    [Fact]
+    public void Only_connection_problems_count_as_unavailable()
+    {
+        Assert.True(Db.IsUnavailable(new InvalidOperationException("x", new Npgsql.NpgsqlException("x", new System.Net.Sockets.SocketException()))));
+        Assert.False(Db.IsUnavailable(new InvalidOperationException("kod hatası")));
+        Assert.False(Db.IsUnavailable(new Npgsql.PostgresException("x", "ERROR", "ERROR", "23505")));
+    }
+
     // Hesap silinince e-posta, parola özeti ve ad hiçbir tabloda kalmaz; oturum, bildirim ve bağlantı kayıtları da gider.
     [Fact]
     public async Task Deleted_account_leaves_no_trace_in_any_table()

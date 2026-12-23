@@ -158,6 +158,8 @@ public class AppDb(DbContextOptions options) : DbContext(options)
         b.Entity<Activity>().HasOne<Group>().WithMany().HasForeignKey(a => a.GroupId);
         b.Entity<Activity>().HasOne<User>().WithMany().HasForeignKey(a => a.UserId);
         b.Entity<Activity>().HasIndex(a => new { a.GroupId, a.At });
+        b.Entity<Expense>().HasIndex(e => new { e.GroupId, e.Date }); // ayın harcamaları (docs/performans.md)
+        b.Entity<Expense>().HasIndex(e => e.GroupId, "IX_Expenses_Fisli").HasFilter("\"Receipt\" IS NOT NULL"); // 15 saniyede bir sorulan fiş sayısı
     }
 }
 
@@ -174,6 +176,9 @@ public class PgDbDesignFactory : Microsoft.EntityFrameworkCore.Design.IDesignTim
 
 public static class Db
 {
+    // Veritabanına ulaşılamadı ya da iş yarıda kesildi (kapalı, yeniden başlıyor, zaman aşımı): kayıt hatalı değil, yeniden denenebilir.
+    public static bool IsUnavailable(Exception? e) => e is not null && (e is Npgsql.NpgsqlException { IsTransient: true } || IsUnavailable(e.InnerException));
+
     // Veritabanının reddettiği çakışma: aynı kimlik ya da artık olmayan kişi. Diğer hatalar (bağlantı, zaman aşımı) sayılmaz.
     public static bool IsConstraint(DbUpdateException e) => e.InnerException is Npgsql.PostgresException { SqlState: "23505" or "23503" }
         or Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 };

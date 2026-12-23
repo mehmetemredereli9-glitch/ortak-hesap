@@ -245,6 +245,21 @@ public class RulesTests(Factory f) : IClassFixture<Factory>
         Assert.Equal(HttpStatusCode.NoContent, await Put(Images.Heic(), "image/heic"));
     }
 
+    // Arada istenmeyen ay varsa o gelmez; ay sınırındaki kayıt doğru aya düşer.
+    [Fact]
+    public async Task Requested_months_only_and_boundaries_are_exact()
+    {
+        var h = await House();
+        foreach (var at in new[] { "2026-07-31T23:59:59Z", "2026-08-01T00:00:00Z", "2026-08-31T23:59:59Z", "2026-09-01T00:00:00Z", "2026-10-15T00:00:00Z" })
+            (await h.A.PostAsJsonAsync($"/groups/{h.G}/expenses", new { id = Guid.NewGuid(), date = at, title = at, amountCents = 100, payerId = h.Ayse, participantIds = new[] { h.Bora, h.Ayse }, kind = "expense", method = "card", category = "market" })).EnsureSuccessStatusCode();
+        async Task<string[]> Titles(string months) => (await h.A.GetFromJsonAsync<JsonElement>($"/groups/{h.G}/expenses?months={months}")).GetProperty("expenses").EnumerateArray().Select(e => e.GetProperty("title").GetString()![..10]).ToArray();
+        Assert.Equal(["2026-08-31", "2026-08-01"], await Titles("2026-08"));
+        Assert.Equal(["2026-09-01", "2026-08-31", "2026-08-01"], await Titles("2026-09,2026-08"));
+        Assert.Equal(["2026-10-15", "2026-08-31", "2026-08-01"], await Titles("2026-08,2026-10"));
+        var one = (await h.A.GetFromJsonAsync<JsonElement>($"/groups/{h.G}/expenses?months=2026-10")).GetProperty("expenses")[0];
+        Assert.Equal([h.Bora, h.Ayse], one.GetProperty("participantIds").EnumerateArray().Select(p => p.GetString())); // sıra korunur: kuruş farkı sıraya göre dağılır
+    }
+
     // İş kuralları HTTP'ye bağlanmasın: servislerin imzasında ASP.NET tipi ve istek kullanıcısı bulunamaz.
     [Fact]
     public void Services_do_not_know_http()

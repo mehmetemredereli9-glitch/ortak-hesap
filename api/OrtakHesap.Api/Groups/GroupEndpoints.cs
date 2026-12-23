@@ -26,22 +26,31 @@ public static class GroupEndpoints
         async Task<string> Tag(Guid groupId, AppDb db) =>
             $"{build}-{await db.Activities.CountAsync(a => a.GroupId == groupId)}-{await db.Expenses.CountAsync(e => e.GroupId == groupId && e.Receipt != null)}";
 
-        static async Task<IEnumerable<object>> ExpenseList(IQueryable<Expense> list, AppDb db) => await list.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id)
-            .Select(e => new
+        // Katılımcılar ayrı, tek sorguyla gelir: harcama başına alt sorgu 100.000 kayıtta kat kat yavaştı (docs/performans.md).
+        // İki sorgu aynı anı görsün: arada düzenlenen kaydın tutarı eski, payları yeni gelmesin.
+        static async Task<IEnumerable<object>> ExpenseList(IQueryable<Expense> list, AppDb db)
+        {
+            await using var tx = db.Database.IsNpgsql() ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead) : null;
+            var rows = await list.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id).Select(e => new
             {
-                e.Id, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category, e.Version,
-                Date = DateTime.SpecifyKind(e.Date, DateTimeKind.Utc), // SQLite Kind'ı kaybeder; istemci yerel saat sanmasın
-                HasReceipt = e.Receipt != null,
-                Dispute = e.DisputedBy == null ? null : new
-                {
-                    UserId = e.DisputedBy,
-                    Name = db.People.Where(p => p.GroupId == e.GroupId && p.UserId == e.DisputedBy).Select(p => p.Name).FirstOrDefault() ?? db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
-                    Note = e.DisputeNote,
-                    At = DateTime.SpecifyKind(e.DisputedAt!.Value, DateTimeKind.Utc),
-                },
-                ParticipantIds = e.Participants.OrderBy(p => p.Pos).Select(p => p.PersonId).ToList(),
-                Shares = e.Participants.Any(p => p.ShareCents != null) ? e.Participants.OrderBy(p => p.Pos).Select(p => p.ShareCents ?? 0).ToList() : null,
+                e.Id, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category, e.Version, e.Date, HasReceipt = e.Receipt != null, e.DisputedBy, e.DisputeNote, e.DisputedAt,
+                By = e.DisputedBy == null ? null : db.People.Where(p => p.GroupId == e.GroupId && p.UserId == e.DisputedBy).Select(p => p.Name).FirstOrDefault() ?? db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
             }).ToListAsync();
+            var parts = (await list.SelectMany(e => e.Participants).Select(p => new { p.ExpenseId, p.PersonId, p.Pos, p.ShareCents }).ToListAsync()).ToLookup(p => p.ExpenseId);
+            return rows.Select(e =>
+            {
+                var people = parts[e.Id].OrderBy(p => p.Pos).ToList();
+                return new
+                {
+                    e.Id, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category, e.Version,
+                    Date = DateTime.SpecifyKind(e.Date, DateTimeKind.Utc), // SQLite Kind'ı kaybeder; istemci yerel saat sanmasın
+                    e.HasReceipt,
+                    Dispute = e.DisputedBy == null ? null : new { UserId = e.DisputedBy, Name = e.By, Note = e.DisputeNote, At = DateTime.SpecifyKind(e.DisputedAt!.Value, DateTimeKind.Utc) },
+                    ParticipantIds = people.ConvertAll(p => p.PersonId),
+                    Shares = people.Exists(p => p.ShareCents != null) ? people.ConvertAll(p => p.ShareCents ?? 0) : null,
+                };
+            });
+        }
 
         // Grubun ayları (UTC): kaç kayıt var ve içeriğin özeti ne. İstemci yalnız özeti değişen ayların harcamalarını ister; yıllarca
         // biriken liste her değişiklikte baştan inmez, ama cihazda hepsi bulunur: bakiye, istatistik ve arama eksiksizdir.
@@ -62,12 +71,21 @@ public static class GroupEndpoints
         grp.MapGet("/expenses", async (Guid groupId, string? months, AppDb db) =>
         {
             var wanted = new List<int>();
+            var (from, to) = (DateTime.MaxValue, DateTime.MinValue); // indeks aralığı: bütün geçmiş taranmasın
             foreach (var m in (months ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
-                if (DateTime.TryParseExact(m, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)) wanted.Add(d.Year * 100 + d.Month);
+                if (DateTime.TryParseExact(m, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)) 
+                {
+                    d = DateTime.SpecifyKind(d, DateTimeKind.Utc);
+                    wanted.Add(d.Year * 100 + d.Month);
+                    (from, to) = (d < from ? d : from, d > to ? d : to);
+                }
                 else return Error("Ay 2026-12 biçiminde olmalı");
             if (wanted.Count is 0 or > 120) return Error("1 ile 120 arasında ay istenebilir");
+            to = to.Year == 9999 ? DateTime.MaxValue : to.AddMonths(1);
             var tag = await Tag(groupId, db);
-            return Results.Ok(new { tag, expenses = await ExpenseList(db.Expenses.Where(e => e.GroupId == groupId && wanted.Contains(e.Date.Year * 100 + e.Date.Month)), db) });
+            var list = db.Expenses.Where(e => e.GroupId == groupId && e.Date >= from && e.Date < to);
+            if (wanted.Distinct().Count() != (to.Year - from.Year) * 12 + to.Month - from.Month) list = list.Where(e => wanted.Contains(e.Date.Year * 100 + e.Date.Month)); // arada istenmeyen ay var
+            return Results.Ok(new { tag, expenses = await ExpenseList(list, db) });
         });
 
         // since: istemcinin elindeki tag. Değişiklik yoksa 204; 15 saniyede bir bütün liste inmesin.
