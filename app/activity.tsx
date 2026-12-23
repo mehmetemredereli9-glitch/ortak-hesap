@@ -1,38 +1,39 @@
 import { useCallback, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Redirect, useFocusEffect } from 'expo-router';
 import { ACTIVITY_PAGE, activity, myUserId, session, type Activity } from '../src/api';
 import { formatCents } from '../src/domain/settle';
-import { Avatar, Button, colors, dayLabel, notify, s, timeOf } from '../src/ui';
-import { Backdrop } from '../src/Decor';
+import { Avatar, Button, Empty, colors, dayLabel, notify, s, timeOf } from '../src/ui';
+import { Icon, type IconName } from '../src/Icon';
+import { Screen } from '../src/Screen';
 import { t } from '../src/i18n';
 
 // Her tür için simge, renk ve cümle; bilinmeyen tür (ileride eklenen) düz metinle görünür.
-const KIND: Record<string, { icon: string; color: string; verb: string }> = {
-  group_created: { icon: '🏠', color: colors.primary, verb: t('grubu kurdu') },
-  member_joined: { icon: '👋', color: '#2563eb', verb: t('gruba katıldı') },
-  member_left: { icon: '🚪', color: colors.muted, verb: t('hesabını silip gruptan ayrıldı') },
-  member_left_group: { icon: '🚪', color: colors.muted, verb: t('gruptan ayrıldı') },
-  member_removed: { icon: '🚫', color: colors.minus, verb: t('üyeyi gruptan çıkardı') },
-  person_claimed: { icon: '🔗', color: '#2563eb', verb: t('listedeki kişinin kendisi olduğunu belirtti') },
-  person_left: { icon: '👋', color: colors.muted, verb: t('ayrıldı olarak işaretledi') },
-  person_returned: { icon: '👋', color: colors.muted, verb: t('geri döndü olarak işaretledi') },
-  person_unlinked: { icon: '✂️', color: colors.muted, verb: t('kişiyi hesabından ayırdı') },
-  group_renamed: { icon: '✏️', color: colors.primary, verb: t('grubun adını değiştirdi') },
-  person_added: { icon: '➕', color: '#7c3aed', verb: t('kişi ekledi') },
-  person_renamed: { icon: '✏️', color: '#7c3aed', verb: t('kişinin adını değiştirdi') },
-  person_deleted: { icon: '➖', color: '#6b7280', verb: t('kişiyi sildi') },
-  expense_added: { icon: '🧾', color: colors.plus, verb: t('harcama ekledi') },
-  expense_deleted: { icon: '🗑️', color: colors.minus, verb: t('harcamayı sildi') },
-  expense_edited: { icon: '✏️', color: colors.primary, verb: t('harcamayı düzenledi') },
-  expense_disputed: { icon: '⚠️', color: colors.warn, verb: t('harcamaya itiraz etti') },
-  dispute_resolved: { icon: '✅', color: colors.plus, verb: t('itirazı kaldırdı') },
-  receipt_changed: { icon: '🧾', color: colors.primary, verb: t('fişi değiştirdi') },
-  settlement_added: { icon: '🤝', color: colors.plus, verb: t('ödeme kaydetti') },
-  settlement_deleted: { icon: '↩️', color: colors.minus, verb: t('ödemeyi sildi') },
-  budget_set: { icon: '🎯', color: colors.primary, verb: t('aylık bütçeyi değiştirdi') },
-  person_limit_set: { icon: '🎯', color: '#7c3aed', verb: t('kişinin aylık limitini değiştirdi') },
-  invite_renewed: { icon: '🔑', color: '#ca8a04', verb: t('davet kodunu yeniledi') },
+const KIND: Record<string, { icon: IconName; color: string; verb: string }> = {
+  group_created: { icon: 'home', color: colors.accent, verb: t('grubu kurdu') },
+  member_joined: { icon: 'user', color: colors.bills, verb: t('gruba katıldı') },
+  member_left: { icon: 'logout', color: colors.muted, verb: t('hesabını silip gruptan ayrıldı') },
+  member_left_group: { icon: 'logout', color: colors.muted, verb: t('gruptan ayrıldı') },
+  member_removed: { icon: 'close', color: colors.minus, verb: t('üyeyi gruptan çıkardı') },
+  person_claimed: { icon: 'link', color: colors.bills, verb: t('listedeki kişinin kendisi olduğunu belirtti') },
+  person_left: { icon: 'user', color: colors.muted, verb: t('ayrıldı olarak işaretledi') },
+  person_returned: { icon: 'user', color: colors.muted, verb: t('geri döndü olarak işaretledi') },
+  person_unlinked: { icon: 'undo', color: colors.muted, verb: t('kişiyi hesabından ayırdı') },
+  group_renamed: { icon: 'pencil', color: colors.accent, verb: t('grubun adını değiştirdi') },
+  person_added: { icon: 'plus', color: colors.rent, verb: t('kişi ekledi') },
+  person_renamed: { icon: 'pencil', color: colors.rent, verb: t('kişinin adını değiştirdi') },
+  person_deleted: { icon: 'minus', color: colors.muted, verb: t('kişiyi sildi') },
+  expense_added: { icon: 'receipt', color: colors.plus, verb: t('harcama ekledi') },
+  expense_deleted: { icon: 'trash', color: colors.minus, verb: t('harcamayı sildi') },
+  expense_edited: { icon: 'pencil', color: colors.accent, verb: t('harcamayı düzenledi') },
+  expense_disputed: { icon: 'alert', color: colors.warn, verb: t('harcamaya itiraz etti') },
+  dispute_resolved: { icon: 'check', color: colors.plus, verb: t('itirazı kaldırdı') },
+  receipt_changed: { icon: 'receipt', color: colors.accent, verb: t('fişi değiştirdi') },
+  settlement_added: { icon: 'swap', color: colors.plus, verb: t('ödeme kaydetti') },
+  settlement_deleted: { icon: 'undo', color: colors.minus, verb: t('ödemeyi sildi') },
+  budget_set: { icon: 'target', color: colors.accent, verb: t('aylık bütçeyi değiştirdi') },
+  person_limit_set: { icon: 'target', color: colors.rent, verb: t('kişinin aylık limitini değiştirdi') },
+  invite_renewed: { icon: 'key', color: colors.warn, verb: t('davet kodunu yeniledi') },
 };
 
 export default function ActivityScreen() {
@@ -75,21 +76,20 @@ function ActivityList() {
   }
 
   return (
-    <ScrollView tabIndex={0} style={s.screen} contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
-      <Backdrop />
+    <Screen refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
       <Text style={s.trSub}>{t('Grupta kim neyi ne zaman ekledi veya sildi. Silinen kayıtlar da burada kalır.')}</Text>
       {days.map((d) => (
         <View key={d.label} style={{ gap: 6 }}>
           <Text style={st.day}>{d.label}</Text>
           <View style={[s.card, s.table]}>
             {d.items.map((a, i) => {
-              const k = KIND[a.kind] ?? { icon: '•', color: colors.muted, verb: a.kind };
+              const k: (typeof KIND)[string] = KIND[a.kind] ?? { icon: 'tag', color: colors.muted, verb: a.kind };
               const deleted = a.kind.endsWith('_deleted');
               return (
                 <View key={a.id} style={[s.tr, i > 0 && s.trBorder, { alignItems: 'flex-start' }]}>
                   <View>
                     <Avatar name={a.actor} index={users.indexOf(a.userId)} size={34} />
-                    <View style={[st.badge, { backgroundColor: k.color }]}><Text style={st.badgeIcon}>{k.icon}</Text></View>
+                    <View style={st.badge}><Icon name={k.icon} size={13} color={k.color} /></View>
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={st.line}>{`${a.userId === me ? t('{0} (sen)', a.actor) : a.actor} ${k.verb}`}</Text>
@@ -100,7 +100,7 @@ function ActivityList() {
                     )}
                     {a.title === null && a.amountCents !== null && <Text style={s.trTitle}>{formatCents(a.amountCents)}</Text>}
                     {!!a.detail && <Text style={s.trSub}>{a.detail}</Text>}
-                    <Text style={s.trSub}>{`🕒 ${timeOf(a.at)}`}</Text>
+                    <Text style={s.trSub}>{timeOf(a.at)}</Text>
                   </View>
                 </View>
               );
@@ -110,23 +110,18 @@ function ActivityList() {
       ))}
       {more && !error && <Button secondary title={loadingMore ? t('Yükleniyor…') : t('Daha eski kayıtlar')} onPress={older} disabled={loadingMore} />}
       {(error || list === null || list.length === 0) && (
-        <View style={[s.card, { alignItems: 'center', paddingVertical: 28, gap: 8 }]}>
-          <Text style={{ fontSize: 32 }}>{error ? '⚠️' : list === null ? '⏳' : '🕘'}</Text>
-          <Text style={s.title}>{error ? t('Geçmiş yüklenemedi') : list === null ? t('Yükleniyor…') : t('Henüz kayıt yok')}</Text>
-          <Text style={[s.muted, { textAlign: 'center' }]}>
-            {error ?? (list === null ? '' : t('Geçmiş tutma yeni eklendi. Bu gruptaki bundan sonraki her ekleme ve silme burada görünecek.'))}
-          </Text>
+        <Empty icon={error ? 'alert' : 'clock'} title={error ? t('Geçmiş yüklenemedi') : list === null ? t('Yükleniyor…') : t('Henüz kayıt yok')}
+          text={error ?? (list === null ? '' : t('Geçmiş tutma yeni eklendi. Bu gruptaki bundan sonraki her ekleme ve silme burada görünecek.'))}>
           {error && <Button small title={t('Tekrar dene')} onPress={reload} />}
-        </View>
+        </Empty>
       )}
-    </ScrollView>
+    </Screen>
   );
 }
 
 const st = StyleSheet.create({
-  day: { fontSize: 13, fontWeight: '700', color: '#374151', marginTop: 4 },
-  line: { fontSize: 13, color: '#374151' },
+  day: { fontSize: 13, fontWeight: '700', color: colors.text2, marginTop: 4 },
+  line: { fontSize: 13, color: colors.text2 },
   struck: { textDecorationLine: 'line-through', color: colors.muted },
-  badge: { position: 'absolute', right: -4, bottom: -4, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
-  badgeIcon: { fontSize: 8 },
+  badge: { position: 'absolute', right: -7, bottom: -7, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
 });

@@ -5,7 +5,7 @@ import { addExpense, ApiError, myUserId, session } from '../src/api';
 import { useData } from '../src/useData';
 import { formatCents, parseAmount, type PaymentMethod } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
-import { Button, Chip, confirm, Loading, METHOD_LABEL, notify, s } from '../src/ui';
+import { Button, Chip, confirm, Label, Loading, METHOD_ICON, METHOD_LABEL, notify, s, toast } from '../src/ui';
 import { t } from '../src/i18n';
 
 // Ödeme kaydet: hesaplaşma satırından (kim, kime, borç dolu gelir) ya da boş açılır. Tutar değişebilir: borcun bir kısmı ödenmiş olabilir.
@@ -34,6 +34,7 @@ export default function Pay() {
     try {
       const warning = await addExpense({ title: 'Ödeme', amountCents: value, payerId, participantIds: [receiver], kind: 'settlement', method, category: 'other', confirmed }, null);
       if (warning) notify(t('Uyarı'), warning);
+      else toast(t('Ödeme kaydedildi'));
       if (router.canGoBack()) router.back();
       else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
     } catch (e) {
@@ -46,25 +47,25 @@ export default function Pay() {
   return (
     <Screen>
       <View style={[s.card, { gap: 8 }]}>
-        <Text style={s.label}>{t('Kim ödedi?')}</Text>
+        <Label icon="user" text={t('Kim ödedi?')} />
         <View style={s.wrap}>
           {people.map((p) => <Chip key={p.id} label={p.name} selected={payerId === p.id} onPress={() => setPayer(p.id)} />)}
         </View>
-        <Text style={[s.label, { marginTop: 6 }]}>{t('Kime?')}</Text>
+        <Label icon="users" text={t('Kime?')} />
         <View style={s.wrap}>
           {people.filter((p) => p.id !== payerId).map((p) => <Chip key={p.id} label={p.name} selected={receiver === p.id} onPress={() => setReceiver(p.id)} />)}
         </View>
       </View>
       <View style={[s.card, { gap: 8 }]}>
-        <Text style={s.label}>{t('Ödenen tutar')}</Text>
+        <Label icon="cash" text={t('Ödenen tutar')} />
         <TextInput style={s.input} placeholder="0,00" accessibilityLabel={t('Ödenen tutar (TL)')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
         {debt > 0 && <Text style={s.trSub}>{rest > 0 ? t('Borcun {0} kadarı kalır.', formatCents(rest)) : rest < 0 ? t('Borçtan {0} fazla.', formatCents(-rest)) : t('Bir kısmı ödendiyse tutarı değiştir.')}</Text>}
-        <Text style={[s.label, { marginTop: 6 }]}>{t('Nasıl ödedi?')}</Text>
+        <Label icon="card" text={t('Nasıl ödedi?')} />
         <View style={s.wrap}>
-          {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => <Chip key={m} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />)}
+          {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => <Chip key={m} icon={METHOD_ICON[m]} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />)}
         </View>
       </View>
-      <Button title={saving ? t('Kaydediliyor…') : t('Ödemeyi kaydet')} onPress={() => save()} disabled={saving} />
+      <Button icon="check" title={saving ? t('Kaydediliyor…') : t('Ödemeyi kaydet')} onPress={() => save()} disabled={saving} />
     </Screen>
   );
 }

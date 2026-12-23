@@ -9,3 +9,4 @@
 | [0005](0005-dogrulama-ve-katmanlar.md) | Doğrulama kütüphanesi ve ek katman yok |
 | [0006](0006-tek-servis.md) | Web ve API tek serviste |
 | [0007](0007-bildirim.md) | Bildirimin içi boş |
+| [0008](0008-anlik-haber.md) | Anlık haber veri taşımaz |

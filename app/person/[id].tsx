@@ -6,7 +6,7 @@ import { useData } from '../../src/useData';
 import { monthSpending } from '../../src/domain/budget';
 import { formatCents, ledger, summarize, type LedgerRow } from '../../src/domain/settle';
 import { Screen } from '../../src/Screen';
-import { AmountForm, Avatar, BudgetBar, Button, CategoryIcon, Loading, METHOD_LABEL, balanceColor, confirm, dayLabel, notify, s, signed, timeOf } from '../../src/ui';
+import { AmountForm, Avatar, BudgetBar, Button, CategoryIcon, Empty, Loading, METHOD_LABEL, balanceColor, confirm, dayLabel, notify, s, signed, timeOf } from '../../src/ui';
 import { HeroBackground } from '../../src/Decor';
 import { t } from '../../src/i18n';
 
@@ -96,7 +96,7 @@ export default function PersonDetail() {
               <View style={{ flex: 1 }}>
                 <Text style={s.trTitle} numberOfLines={1}>{r.expense.kind === 'settlement' ? t('Ödeme') : r.expense.title}</Text>
                 <Text style={s.trSub} numberOfLines={2}>{describe(r)}</Text>
-                <Text style={s.trSub} numberOfLines={1}>{`🕒 ${dayLabel(r.expense.date)} ${timeOf(r.expense.date)} · ${METHOD_LABEL[r.expense.method]}`}</Text>
+                <Text style={s.trSub} numberOfLines={1}>{`${dayLabel(r.expense.date)} ${timeOf(r.expense.date)} · ${METHOD_LABEL[r.expense.method]}`}</Text>
               </View>
               <Text style={[s.trAmount, { color: balanceColor(r.delta) }]}>{signed(r.delta)}</Text>
             </Pressable>
@@ -104,10 +104,7 @@ export default function PersonDetail() {
         </View>
       )}
       {rows.length === 0 && (
-        <View style={[s.card, { alignItems: 'center', paddingVertical: 24, gap: 6 }]}>
-          <Text style={{ fontSize: 28 }}>📭</Text>
-          <Text style={s.muted}>{t('Bu kişinin henüz harcaması yok.')}</Text>
-        </View>
+        <Empty icon="receipt" text={t('Bu kişinin henüz harcaması yok.')} />
       )}
 
       {(!person.userId || person === me || ownerId === myUserId()) && (
@@ -120,7 +117,7 @@ export default function PersonDetail() {
         </View>
       )}
       {me && !hasLeft(person) && <View style={s.card}><AmountForm label={t('Aylık limit (payı için uyarı)')} value={person.limitCents} onSave={(c) => setLimit(person.id, c).then(reload)} /></View>}
-      {!person.userId && me && <Button title={t('🔗 Bu kişi benim')} secondary onPress={onClaim} />}
+      {!person.userId && me && <Button icon="link" title={t('Bu kişi benim')} secondary onPress={onClaim} />}
       {person.userId && (person === me || ownerId === myUserId()) && <Button title={person === me ? t('Bu kişi ben değilim') : t('Yanlış hesaba bağlı')} secondary onPress={onUnlink} />}
       {isMember && person !== me && ownerId === myUserId() && <Button title={t('Gruptan çıkar')} danger onPress={onRemove} />}
       {!person.userId && (hasLeft(person) || rows.length > 0) && <Button title={hasLeft(person) ? t('Geri döndü') : t('Gruptan ayrıldı')} secondary

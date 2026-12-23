@@ -46,6 +46,7 @@ public class LiveTests(Factory f) : IClassFixture<Factory>
     static Task Rename(User u, Guid g) => u.Http.PutAsJsonAsync($"/groups/{g}", new { name = Guid.NewGuid().ToString("N")[..8] });
     static async Task<bool> Hears(Listener l, Guid g, Func<Task> change)
     {
+        await Task.Delay(300); // önceki değişikliğin geç gelen haberi bununki sanılmasın
         l.Heard.Clear();
         await change();
         for (var i = 0; i < 60 && !l.Heard.Contains(g); i++) await Task.Delay(50);

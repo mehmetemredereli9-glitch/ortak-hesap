@@ -62,7 +62,7 @@ const TREE = [
   {id:'cihaz', ad:'Cihaz', renk:'#00907a', not:'Aynı kod hem web sitesi hem Android uygulaması olur.', kod:'Expo, React Native', leaves:[
     ['ekran','Ekranlar','app/','Grup özeti, harcama, istatistik ve giriş ekranları.'],
     ['hesap','Hesap mantığı','src/domain/','Bölüşüm, bakiye ve hesaplaşma kuruşla burada hesaplanır; sunucuya yük binmez.'],
-    ['veri','Veri katmanı','src/api.ts, src/useData.ts','Sunucuyla konuşur, 15 saniyede bir değişiklik var mı diye sorar.'],
+    ['veri','Veri katmanı','src/api.ts, src/useData.ts','Sunucuyla konuşur. Değişiklik haberi gelince yalnız değişen ayı ister; bağlantı yoksa 15 saniyede bir sorar.'],
     ['kuyruk','Yerel kopya ve kuyruk','cihazın deposu','İnternetsiz eklenen kayıt burada bekler, uygulama kapansa da silinmez.','db'],
   ]},
   {id:'sunucu', ad:'Sunucu', renk:'#257de0', not:'Tek Docker servisi: hem siteyi hem API’yi sunar.', kod:'ASP.NET Core, Render', leaves:[
@@ -72,6 +72,7 @@ const TREE = [
     ['grup','Gruplar','Groups/','Üyelik yetkisi, kişiler, davet, bütçe ve geçmiş.'],
     ['harcama','Harcamalar','Expenses/','Ekleme, düzenleme, fiş ve CSV. Eski sürümle gelen düzenleme 409 ile geri çevrilir.'],
     ['push','Bildirim','Push.cs','Bildirimi içi boş gönderir: kim, ne, kaç lira yazmaz.'],
+    ['canli','Anlık haber','Live.cs','Bağlı üyelere yalnız “grup değişti” der; tutar ve ad taşımaz.'],
     ['demo','Demo','Demo/','Ziyaretçiye özel örnek hesap; 24 saat sonra silinir.'],
   ]},
   {id:'db', ad:'Veritabanı', renk:'#e2601f', not:'Kalıcı bilgilerin tek yeri. Tutarlar tam sayı kuruş.', kod:'PostgreSQL, Neon', leaves:[
@@ -97,6 +98,7 @@ const FLOWS = [
   {ad:'Harcama ekle', s:[['ekran','veri','Harcama yazılır, cihaz ona kimlik verir.'],['veri','kapi','Şifreli bağlantıyla sunucuya gider.'],['kapi','harcama','İstek sınırı ve oturum geçilir, üyelik denetlenir.'],['harcama','tharcama','Harcama ve paylar birlikte yazılır.'],['harcama','push','Diğer üyelere haber verilir.'],['push','tarayici','İçi boş bildirim yola çıkar.']]},
   {ad:'İnternetsiz kayıt', s:[['ekran','kuyruk','Bağlantı yok: kayıt cihazda kuyruğa girer.'],['kuyruk','veri','Bağlantı gelince aynı kimlikle gönderilir.'],['veri','kapi','Cevap kaybolur da yeniden giderse sorun olmaz.'],['kapi','harcama','Sunucu kimliği tanır.'],['harcama','tharcama','Kayıt bir kez yazılır, ikincisi açılmaz.']]},
   {ad:'İki kişi aynı kaydı düzenlerse', s:[['veri','kapi','İki cihaz da sürüm 5’i görüp düzenleme gönderir.'],['kapi','harcama','İlk gelen kabul edilir.'],['harcama','tharcama','Sürüm 6 olur.'],['tharcama','harcama','İkinci istek hâlâ 5 diyor: sürüm tutmaz.'],['harcama','veri','409 döner, ilk düzenleme ezilmez.'],['veri','ekran','Kullanıcı güncel hâli açıp yeniden dener.']]},
+  {ad:'Başkasının değişikliği', s:[['harcama','tharcama','Bora harcama ekler, sunucu kaydeder.'],['harcama','canli','Grupta değişiklik olduğu bildirilir.'],['canli','veri','Hâlâ üye olan Ayşe’nin cihazına haber gider.'],['veri','kapi','Cihaz değişen ayı her zamanki yoldan ister.']]},
   {ad:'Yeni sürüm', s:[['ci','imaj','Bütün testler yeşilse yayın başlar.'],['imaj','web','Yeni imaj sunucuda açılır, tablolar güncellenir.'],['nabiz','kapi','Nabız siteyi ve son hataları yoklar.']]},
   {ad:'Yedek', s:[['tharcama','yedek','Bütün tablolar aynı andaki hâliyle okunur.'],['yedek','onedrive','Dosya şifrelenir, ikinci kopyası OneDrive’a gider.']]},
   {ad:'Hata olursa', s:[['kapi','thata','Hata bir kodla kaydedilir.'],['kapi','veri','Kullanıcı yalnız kodu görür, ayrıntıyı görmez.'],['nabiz','kapi','Nabız hatayı görünce uyarı e-postası gelir.']]},

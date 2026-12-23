@@ -17,11 +17,11 @@ export function DateField({ day, onChange }: { day: string; onChange: (day: stri
   };
   return (
     <View style={s.row}>
-      <Button small secondary title="‹" label={t('Önceki gün')} onPress={() => onChange(prev)} disabled={!dayInRange(prev, now)} />
+      <Button small secondary icon="left" label={t('Önceki gün')} onPress={() => onChange(prev)} disabled={!dayInRange(prev, now)} />
       {Platform.OS === 'ios'
         ? <DateTimePicker mode="date" display="compact" locale={locale} {...options} />
-        : <View style={{ flex: 1 }}><Button small secondary title={`📅 ${dayLabel(`${day}T12:00:00`)}`} onPress={() => DateTimePickerAndroid.open({ mode: 'date', ...options })} /></View>}
-      <Button small secondary title="›" label={t('Sonraki gün')} onPress={() => onChange(next)} disabled={next > today} />
+        : <View style={{ flex: 1 }}><Button small secondary icon="calendar" title={`${dayLabel(`${day}T12:00:00`)}`} onPress={() => DateTimePickerAndroid.open({ mode: 'date', ...options })} /></View>}
+      <Button small secondary icon="right" label={t('Sonraki gün')} onPress={() => onChange(next)} disabled={next > today} />
     </View>
   );
 }

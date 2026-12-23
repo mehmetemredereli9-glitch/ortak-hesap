@@ -4,10 +4,10 @@
 
 | Test | Sonuç | Neye karşı |
 |---|---|---|
-| Hesap mantığı | 30 / 30 | Satır kapsamı %100, dal %97 |
-| API, SQLite | 101 / 101 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
-| API, PostgreSQL | 101 / 101 | Yayındaki veritabanı türü |
-| Tarayıcı | 70 / 70 | 35 senaryo; Chromium (Android ölçüsü) yayın ayarıyla, WebKit (iPhone ölçüsü) geliştirme ayarıyla |
+| Hesap mantığı | 34 / 34 | Satır kapsamı %100, dal %97 |
+| API, SQLite | 122 / 122 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
+| API, PostgreSQL | 122 / 122 | Yayındaki veritabanı türü |
+| Tarayıcı | 82 / 82 | 41 senaryo; Chromium (Android ölçüsü) yayın ayarıyla, WebKit (iPhone ölçüsü) geliştirme ayarıyla |
 
 ## Kritik kurallar hangi testte
 
@@ -29,10 +29,16 @@
 | Fiş | HEIC diye gönderilen video, sahte resim ve 5 MB üstü dosya reddedilir | `RulesTests` |
 | İstek sınırı | Reddedilen istek de günlük sayıya girer, grubu silmek sayıyı sıfırlamaz | `Daily_limit_is_counted_from_the_database` |
 | Hata cevabı | Beklenmeyen hatada ayrıntı değil yalnız kod döner | `Unexpected_error_is_counted_and_hidden` |
+| | Aynı kimlikle eşzamanlı ekleme bir kayıt açar, silme ve düzenleme yarışında 500 dönmez | `RulesTests` |
+| Anlık haber | Yalnız o andaki üye ve açık oturum haber alır; bağlantı engellenirse yoklama çalışır | `LiveTests`, `app.spec.ts` |
+| Kesinti | Veritabanı düşünce 503 döner, dönünce kayıt bir kez yazılır; sunucu yeniden başlayınca oturum ve kayıt durur | CI, "Kesinti provası" |
+| Görünüm | 13 ekran açık ve karanlık temada WCAG 2.1 A/AA taramasından geçer; 320 px'te taşma yok, düğmeler en az 44×44 | `app.spec.ts` |
 | Yedek | Alınan yedek boş veritabanına yüklenir, ikisi aynı çıkar | CI, `e2e` işi |
 
 ## Bu testlerin göstermediği
 
 - Android uygulamasının gerçek telefonda çalışması: yalnız emülatörde denendi.
 - Canlı sitenin yük altındaki davranışı: ölçümler yerel ([performans.md](performans.md)).
+- iPhone sütunu WebKit motorudur, gerçek iPhone değildir.
+- WCAG taraması otomatiktir; ekran okuyucuyla elle deneme yapılmadı.
 - Bağımsız güvenlik incelemesi: yapılmadı.

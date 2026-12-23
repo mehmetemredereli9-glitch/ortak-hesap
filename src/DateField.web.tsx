@@ -8,6 +8,6 @@ export function DateField({ day, onChange }: { day: string; onChange: (day: stri
   return (
     <input type="date" aria-label={t('Tarih')} value={day} max={today} min={shiftDay(today, -MAX_DAYS_BACK)}
       onChange={(e) => e.target.value && onChange(e.target.value)}
-      style={{ font: 'inherit', fontFamily: 'system-ui, sans-serif', fontSize: 16, padding: '10px 12px', borderRadius: 10, border: `1px solid ${colors.border}`, background: '#fff', color: '#111827', boxSizing: 'border-box', width: '100%', minHeight: 44, WebkitAppearance: 'none' }} />
+      style={{ font: 'inherit', fontFamily: 'system-ui, sans-serif', fontSize: 16, padding: '10px 12px', borderRadius: 14, border: `1px solid ${colors.border}`, background: colors.field, color: colors.text, boxSizing: 'border-box', width: '100%', minHeight: 44, WebkitAppearance: 'none' }} />
   );
 }

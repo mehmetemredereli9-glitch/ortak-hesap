@@ -10,15 +10,15 @@ Ev arkadaşları ve arkadaş grupları için ortak gider bölüşme uygulaması.
 
 Kısa tanıtım videosu (internetsiz kayıt dahil): [docs/tanitim.webm](docs/tanitim.webm)
 
-| Ana ekran | İstatistik | İngilizce |
-|---|---|---|
-| <img src="docs/ekran-ana.png" width="240" alt="Grup özeti, bütçe ve hesaplaşma"> | <img src="docs/ekran-istatistik.png" width="240" alt="Aylık istatistik ve önceki ayla karşılaştırma"> | <img src="docs/ekran-ingilizce.png" width="240" alt="Uygulamanın İngilizce hâli"> |
+| Ana ekran | İstatistik | Karanlık tema | İngilizce |
+|---|---|---|---|
+| <img src="docs/ekran-ana.png" width="240" alt="Grup özeti, bütçe ve hesaplaşma"> | <img src="docs/ekran-istatistik.png" width="240" alt="Aylık istatistik ve önceki ayla karşılaştırma"> | <img src="docs/ekran-karanlik.png" width="240" alt="Ana ekranın karanlık teması"> | <img src="docs/ekran-ingilizce.png" width="240" alt="Uygulamanın İngilizce hâli"> |
 
-**Gerçek telefonda:** Redmi Note 13 Pro, internetsiz kayıt ve istatistik.
+**Gerçek telefonda:** Redmi Note 13 Pro, internetsiz kayıt ve istatistik (önceki tasarım).
 
 <img src="docs/telefon-denemesi.png" width="480" alt="Redmi Note 13 Pro'da internetsiz kayıt uyarısı ve aylık istatistik">
 
-**Belgeler:** [mimari](#mimari) · [veritabanı diyagramı](docs/mimari.md#veritabanı) · [API](docs/api.md) · [güvenlik denetimi](docs/guvenlik.md) · [performans ölçümü](docs/performans.md) · [test raporu](docs/test-raporu.md) · [bilinen sınırlamalar](docs/sinirlamalar.md) · [işletim ve geri dönüş](docs/isletim.md) · [teknik kararlar](docs/adr/README.md) · [yol haritası durumu](docs/yol-haritasi.md) · [abonelik](#abonelik-ve-servisler) · [lisans](#lisans)
+**Belgeler:** [mimari](#mimari) · [veritabanı diyagramı](docs/mimari.md#veritabanı) · [API](docs/api.md) · [güvenlik denetimi](docs/guvenlik.md) · [performans ölçümü](docs/performans.md) · [test raporu](docs/test-raporu.md) · [bilinen sınırlamalar](docs/sinirlamalar.md) · [işletim ve geri dönüş](docs/isletim.md) · [teknik kararlar](docs/adr/README.md) · [mülakat soruları](docs/mulakat.md) · [yol haritası durumu](docs/yol-haritasi.md) · [abonelik](#abonelik-ve-servisler) · [lisans](#lisans)
 
 ## Özellikler
 
@@ -27,7 +27,8 @@ Kısa tanıtım videosu (internetsiz kayıt dahil): [docs/tanitim.webm](docs/tan
 - İnternetsiz çalışma: kayıt cihazda bekler, bağlantı gelince gönderilir. İki kişi aynı kaydı değiştirirse kimsenin değişikliği sessizce ezilmez.
 - Davet koduyla gruba katılma, değişiklik geçmişi, itiraz.
 - Aylık bütçe ve kişi limiti, istatistik, PDF rapor, CSV.
-- Türkçe ve İngilizce.
+- Açık ve karanlık tema (sistemin seçimine uyar), Türkçe ve İngilizce.
+- Başkasının değişikliği sayfa yenilenmeden görünür.
 
 Ayrıntılar: [docs/ozellikler.md](docs/ozellikler.md)
 
@@ -115,6 +116,7 @@ flowchart LR
     API["ASP.NET Core API<br/>/api"]
   end
   DATA -- "HTTPS / JSON" --> API
+  API -. "grup değişti (SignalR)" .-> DATA
   UI -. "ilk açılış" .-> WEB
   API --> DB[("PostgreSQL<br/>Neon")]
   API -. "şifre sıfırlama" .-> MAIL["Brevo"]
@@ -145,8 +147,8 @@ Tasarım kararları:
 - **Yetki sunucuda:** `/groups/{id}` altındaki her uç nokta kullanıcının o grubun üyesi olduğunu kontrol eder, değilse 403. Ödeyen ve katılımcıların aynı grubun kişileri olduğu da sunucuda doğrulanır.
 - **Kişi ≠ kullanıcı:** grupta kayıtlı olmayan arkadaşlar isim olarak eklenebilir; gruba katılan kullanıcı için kendiliğinden bir kişi açılır. Grup üyesinin kişisi ve harcamada geçen kişi silinemez.
 - **Davet kodu** 10 haneli, rastgele (`RandomNumberGenerator`, ~50 bit), 7 gün geçerli. "Kodu yenile" eskisini hemen iptal eder.
-- **Harcamalar ay ay eşitlenir:** `GET /groups/{id}?byMonth=true` harcamaları değil her ayın kayıt sayısını ve içerik özetini verir; uygulama yalnız özeti değişen ayları `GET /groups/{id}/expenses?months=…` ile ister. Uzun geçmiş her değişiklikte baştan inmez, ama cihazda kayıtların hepsi bulunur: bakiye, istatistik, arama ve internetsiz kullanım eksik kayıtla hesap yapmaz. Ana ekran listeyi 50'şer çizer.
-- **Ekranlar 15 saniyede bir tazelenir:** başka üyenin eklediği harcama sayfa yenilenmeden görünür. Anlık güncelleme (realtime) Faz 3'te.
+- **Harcamalar ay ay eşitlenir:** `GET /groups/{id}?byMonth=true` harcamaları değil her ayın kayıt sayısını ve içerik özetini verir; uygulama yalnız özeti değişen ayları `GET /groups/{id}/expenses?months=…` ile ister. Uzun geçmiş her değişiklikte baştan inmez, ama cihazda kayıtların hepsi bulunur: bakiye, istatistik, arama ve internetsiz kullanım eksik kayıtla hesap yapmaz. Harcamalar sekmesi listeyi 50'şer çizer.
+- **Başkasının değişikliği anında görünür:** SignalR yalnız "grup değişti" der, uygulama değişen ayı her zamanki yoldan ister. Bağlantı kurulamazsa 15 saniyelik yoklama sürer ([ADR 0008](docs/adr/0008-anlik-haber.md)).
 
 ## Güvenlik
 
@@ -159,7 +161,7 @@ Kökteki `Dockerfile` siteyi ve API'yi tek imajda derler; `render.yaml` Render'd
 ## Yol haritası
 
 - Android uygulamasına bildirim (Firebase hesabı gerekir) ve Play Store yayını.
-- Fiş okuma (OCR) ve karanlık tema.
+- Fiş okuma (OCR).
 
 ## Abonelik ve servisler
 

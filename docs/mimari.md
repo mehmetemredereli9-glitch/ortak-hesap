@@ -16,6 +16,7 @@ flowchart LR
     API["ASP.NET Core API<br/>/api"]
   end
   DATA -- "HTTPS / JSON" --> API
+  API -. "grup değişti (SignalR)" .-> DATA
   UI -. "ilk açılış" .-> WEB
   API --> DB[("PostgreSQL<br/>Neon")]
   API -. "şifre sıfırlama" .-> MAIL["Brevo"]
@@ -34,6 +35,7 @@ flowchart LR
 | `Auth/` | Kayıt, giriş, oturum, şifre, deneme yanılma koruması |
 | `Groups/` | Grup, kişi, davet, bütçe, geçmiş |
 | `Expenses/` | Harcama, fiş, CSV |
+| `Live.cs` | Anlık haber (SignalR) |
 | `Demo/` | Ziyaretçiye özel örnek hesap |
 | `Contracts.cs`, `Data.cs` | İstek gövdeleri; tablolar |
 
@@ -93,6 +95,25 @@ Ayşe internetsizken harcama ekler, Bora o sırada başka cihazdan işlem yapar.
 | Harcamadaki kişiyi sildi ya da başka kişiyle birleştirdi | Harcama reddedilir, "Gönderilemeyenler"de kişi yeniden seçilir |
 
 Testleri: `RulesTests`, `ApiTests` ve `e2e/app.spec.ts`.
+
+## Başkasının değişikliği
+
+```mermaid
+sequenceDiagram
+  participant A as Ayşe'nin cihazı
+  participant S as Sunucu
+  participant B as Bora'nın cihazı
+  B->>S: Harcama ekle
+  S->>S: Grup kilidi, kaydet
+  S-->>B: Kaydedildi
+  S->>S: Bağlı cihazlardan kim hâlâ üye?
+  S-->>A: "Bu grup değişti" (veri yok)
+  A->>S: Ay özetlerini iste
+  S-->>A: Yalnız değişen ay
+  Note over A,S: Bağlantı yoksa 15 saniyede bir sorulur
+```
+
+Neden böyle: [ADR 0008](adr/0008-anlik-haber.md).
 
 ## Veritabanı
 

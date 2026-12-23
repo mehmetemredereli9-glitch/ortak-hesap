@@ -1,7 +1,7 @@
 // Haftalık/aylık istatistik. Yalnız gerçek harcamalar sayılır; "Ödendi" kayıtları (settlement) harcama değildir.
 import type { Category, Expense, PaymentMethod } from './settle';
 
-export type Period = 'week' | 'month';
+export type Period = 'week' | 'month' | 'year';
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -10,12 +10,14 @@ const mon = (d: Date) => MONTHS[d.getMonth()].slice(0, 3);
 
 // Yerel saatle dönem başı; hafta pazartesi başlar.
 export function startOf(d: Date, p: Period): Date {
+  if (p === 'year') return new Date(d.getFullYear(), 0, 1);
   return p === 'month'
     ? new Date(d.getFullYear(), d.getMonth(), 1)
     : new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
 }
 
 export function shift(d: Date, p: Period, n: number): Date {
+  if (p === 'year') return new Date(d.getFullYear() + n, 0, 1);
   return p === 'month'
     ? new Date(d.getFullYear(), d.getMonth() + n, 1)
     : new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * n);
@@ -60,11 +62,26 @@ export function breakdown(expenses: Expense[], p: Period, start: Date) {
 }
 
 export function periodLabel(start: Date, p: Period, short = false): string {
+  if (p === 'year') return String(start.getFullYear());
   if (p === 'month') return short ? mon(start) : `${MONTHS[start.getMonth()]} ${start.getFullYear()}`;
   if (short) return `${start.getDate()} ${mon(start)}`;
   const end = shift(start, 'week', 1);
   end.setDate(end.getDate() - 1);
   return `${start.getDate()} ${mon(start)} – ${end.getDate()} ${mon(end)}`;
+}
+
+// Dönem başından biriken harcama: hafta ve ayda gün gün, yılda ay ay. Gelecek günler yazılmaz.
+export function running(expenses: Expense[], p: Period, start: Date, now = new Date()) {
+  const list = expenses.filter((e) => inPeriod(e, p, start)).map((e) => ({ at: new Date(e.date), cents: e.amountCents }));
+  const year = p === 'year';
+  const end = shift(start, p, 1);
+  const points: { label: string; value: number }[] = [];
+  for (let i = 0; ; i++) {
+    const from = year ? shift(start, 'month', i) : new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    if (from >= end || from > now) return points;
+    const to = year ? shift(from, 'month', 1) : new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1);
+    points.push({ label: year ? MONTHS[from.getMonth()] : `${from.getDate()} ${mon(from)}`, value: list.reduce((sum, e) => sum + (e.at < to ? e.cents : 0), 0) });
+  }
 }
 
 // Yüzde değişim; önceki dönem 0 ise anlamsız olduğu için null.

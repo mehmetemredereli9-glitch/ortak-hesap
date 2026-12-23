@@ -1,6 +1,6 @@
-import { ScrollView, Text, View } from 'react-native';
-import { s } from '../src/ui';
-import { Backdrop } from '../src/Decor';
+import { Text, View } from 'react-native';
+import { colors, s } from '../src/ui';
+import { Screen } from '../src/Screen';
 
 // Metin kodun gerçekten yaptığını anlatır; saklanan veri ya da hizmet değişirse burayı da değiştirin.
 const CONTACT = 'mehmetemredereli9@gmail.com';
@@ -48,15 +48,14 @@ const sections: [string, string[]][] = [
 
 export default function Privacy() {
   return (
-    <ScrollView tabIndex={0} style={s.screen} contentContainerStyle={s.content}>
-      <Backdrop />
+    <Screen>
       <Text style={s.muted}>Son güncelleme: {UPDATED}</Text>
       {sections.map(([title, lines]) => (
         <View key={title} style={[s.card, { gap: 8 }]}>
           <Text style={s.trTitle} accessibilityRole="header">{title}</Text>
-          {lines.map((line) => <Text key={line} style={{ fontSize: 15, lineHeight: 22, color: '#374151' }}>{line}</Text>)}
+          {lines.map((line) => <Text key={line} style={{ fontSize: 15, lineHeight: 22, color: colors.text2 }}>{line}</Text>)}
         </View>
       ))}
-    </ScrollView>
+    </Screen>
   );
 }

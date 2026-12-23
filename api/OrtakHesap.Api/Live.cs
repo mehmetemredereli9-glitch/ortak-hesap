@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OrtakHesap.Api;
 
-// Anlık haber (SignalR, docs/adr/0006): "bu grupta bir şey değişti". Veri taşımaz; uygulama değişen ayları her zamanki yoldan, yetki
+// Anlık haber (SignalR, docs/adr/0008): "bu grupta bir şey değişti". Veri taşımaz; uygulama değişen ayları her zamanki yoldan, yetki
 // denetimiyle ister. İstemciden çağrılabilen yöntem yoktur. Bağlanamayan ve eski sürüm uygulama 15 saniyede bir sormaya devam eder.
 [Authorize]
 public class LiveHub(Live live) : Hub

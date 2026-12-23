@@ -6,7 +6,7 @@ import { useData } from '../../src/useData';
 import { pickReceipt } from '../../src/pickReceipt';
 import { formatCents, sharesOf } from '../../src/domain/settle';
 import { Screen } from '../../src/Screen';
-import { Avatar, Button, CATEGORY, CategoryIcon, Loading, METHOD_LABEL, confirm, notify, paidBy, s, timeOf } from '../../src/ui';
+import { Avatar, Button, CATEGORY, CategoryIcon, Loading, METHOD_LABEL, colors, confirm, notify, paidBy, s, timeOf, toast } from '../../src/ui';
 import { t, locale } from '../../src/i18n';
 
 export default function ExpenseDetail() {
@@ -35,6 +35,7 @@ export default function ExpenseDetail() {
       try {
         const warning = await deleteExpense(e);
         if (warning) notify(t('Uyarı'), warning);
+        else toast(t('Kayıt silindi'));
         if (router.canGoBack()) router.back();
         else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
       } catch (err) {
@@ -68,7 +69,7 @@ export default function ExpenseDetail() {
     [t('Ödeme yöntemi'), METHOD_LABEL[e.method]],
     [t('Tarih'), new Date(e.date).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' })],
     [t('Saat'), timeOf(e.date)],
-    ...(settlement ? [] : [[t('Kategori'), `${CATEGORY[e.category].icon} ${CATEGORY[e.category].label}`] as [string, string]]),
+    ...(settlement ? [] : [[t('Kategori'), CATEGORY[e.category].label] as [string, string]]),
   ];
 
   return (
@@ -83,15 +84,15 @@ export default function ExpenseDetail() {
 
       {e.dispute ? (
         <View style={[s.card, st.dispute]}>
-          <Text style={st.disputeTitle}>{t('⚠️ {0} itiraz etti', e.dispute.name)}</Text>
+          <Text style={st.disputeTitle}>{t('{0} itiraz etti', e.dispute.name)}</Text>
           <Text style={st.disputeNote}>{`“${e.dispute.note}”`}</Text>
-          <Text style={s.trSub}>{`${new Date(e.dispute.at).toLocaleDateString(locale, { day: 'numeric', month: 'long' })} · 🕒 ${timeOf(e.dispute.at)}`}</Text>
+          <Text style={s.trSub}>{`${new Date(e.dispute.at).toLocaleDateString(locale, { day: 'numeric', month: 'long' })} · ${timeOf(e.dispute.at)}`}</Text>
           <Text style={s.trSub}>{t('Kayıt yanlışsa aşağıdaki Düzenle ile düzeltin; sorun kalmadıysa itirazı kaldırın.')}</Text>
           <Button title={t('İtirazı kaldır')} small secondary disabled={busy} onPress={() => run(() => resolveDispute(e), t('Kaldırılamadı'))} />
         </View>
       ) : e.pending ? (
         <View style={[s.card, st.dispute]}>
-          <Text style={st.disputeTitle}>{t('⏳ Henüz gönderilmedi')}</Text>
+          <Text style={st.disputeTitle}>{t('Henüz gönderilmedi')}</Text>
           <Text style={s.trSub}>{t('İnternet yokken eklendi ya da değiştirildi; bağlantı gelince kendiliğinden gönderilir. İtiraz o zaman açılır.')}</Text>
         </View>
       ) : !settlement && (
@@ -144,25 +145,25 @@ export default function ExpenseDetail() {
             {!e.pending && (
               <View style={s.row}>
                 <Text style={[s.label, { flex: 1, paddingLeft: 6 }]}>{busy ? t('Bekleyin…') : path || receipt ? t('Fişi değiştir') : t('Fiş ekle')}</Text>
-                <Button small secondary title={t('📷 Çek')} onPress={() => changeReceipt(true)} disabled={busy} />
-                <Button small secondary title={t('🖼 Galeri')} onPress={() => changeReceipt(false)} disabled={busy} />
+                <Button small secondary icon="camera" title={t('Çek')} onPress={() => changeReceipt(true)} disabled={busy} />
+                <Button small secondary icon="image" title={t('Galeri')} onPress={() => changeReceipt(false)} disabled={busy} />
               </View>
             )}
           </View>
         </>
       )}
 
-      {!settlement && <Button title={t('✏️ Düzenle')} secondary onPress={() => router.push(`/add?id=${e.id}`)} />}
-      <Button title={t('Kaydı sil')} danger onPress={onDelete} />
+      {!settlement && <Button icon="pencil" title={t('Düzenle')} secondary onPress={() => router.push(`/add?id=${e.id}`)} />}
+      <Button icon="trash" title={t('Kaydı sil')} danger onPress={onDelete} />
     </Screen>
   );
 }
 
 const st = StyleSheet.create({
   top: { alignItems: 'center', paddingVertical: 22, gap: 6 },
-  topTitle: { fontSize: 18, fontWeight: '700', color: '#111827', marginTop: 4 },
-  topAmount: { fontSize: 34, fontWeight: '800', color: '#111827', letterSpacing: -0.5 },
-  dispute: { backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, gap: 6 },
-  disputeTitle: { fontSize: 15, fontWeight: '700', color: '#92400e' },
-  disputeNote: { fontSize: 15, color: '#111827', fontStyle: 'italic' },
+  topTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginTop: 4 },
+  topAmount: { fontSize: 34, fontWeight: '800', color: colors.text, letterSpacing: -0.5 },
+  dispute: { backgroundColor: colors.warnBg, borderColor: colors.warnBorder, gap: 6 },
+  disputeTitle: { fontSize: 15, fontWeight: '700', color: colors.warnText },
+  disputeNote: { fontSize: 15, color: colors.text, fontStyle: 'italic' },
 });

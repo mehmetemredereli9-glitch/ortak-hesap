@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { Platform, Share } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
+import type { Slot } from './domain/health';
 import type { Category, Expense, PaymentMethod, Person } from './domain/settle';
 import { exhausted, failedOnce, isDue, onSendError, queueDelete, queueEdit, queueFix, queueReject } from './domain/queue';
 import { keepCurrent, missing, type Hashes, type Month } from './domain/months';
@@ -546,4 +547,10 @@ export async function exportCsv(groupName: string) {
   } else {
     await Share.share({ title: file, message: text });
   }
+}
+
+export type ServerStatus = { version: string | null; metrics: { uptimeMinutes: number; p50Ms: number; p95Ms: number; history: Slot[] } };
+export async function serverStatus(): Promise<ServerStatus> {
+  const [health, metrics] = await Promise.all([request<{ version: string | null }>('/health'), request<ServerStatus['metrics']>('/health/metrics')]);
+  return { version: health.version, metrics };
 }

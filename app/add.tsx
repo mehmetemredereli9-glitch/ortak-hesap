@@ -8,7 +8,7 @@ import { pickReceipt } from '../src/pickReceipt';
 import { atDay, dayInRange, dayKey } from '../src/domain/date';
 import { formatCents, parseAmount, type Category, type PaymentMethod } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
-import { Avatar, Button, CATEGORY, Chip, METHOD_LABEL, colors, notify, s } from '../src/ui';
+import { Avatar, Button, CATEGORY, CheckBox, Chip, Label, METHOD_ICON, METHOD_LABEL, Segment, colors, notify, s, toast } from '../src/ui';
 import { t } from '../src/i18n';
 
 export default function AddExpense() {
@@ -89,10 +89,12 @@ function AddExpenseScreen() {
       if (editing) {
         const warning = await updateExpense(editing.id, { ...e, kind: editing.kind, version });
         if (warning) notify(t('Uyarı'), warning);
+        else toast(t('Değişiklik kaydedildi'));
       }
       else {
         const warning = await addExpense({ ...e, kind: 'expense' }, receipt);
         if (warning) notify(t('Uyarı'), warning);
+        else toast(t('Harcama kaydedildi'));
       }
       if (router.canGoBack()) router.back();
       else router.replace('/'); // sayfa doğrudan açıldıysa geri dönülecek ekran yok
@@ -115,51 +117,50 @@ function AddExpenseScreen() {
     <Screen>
       {id && <Stack.Screen options={{ title: t('Harcamayı düzenle') }} />}
       <View style={[s.card, { gap: 10, paddingVertical: 18 }]}>
-        <Text style={s.label}>{t('Tutar')}</Text>
+        <Label icon="cash" text={t('Tutar')} />
         <View style={st.amountRow}>
           <Text style={st.currency}>₺</Text>
-          <TextInput style={st.amount} placeholder="0,00" accessibilityLabel={t('Tutar (TL)')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholderTextColor="#868e9b" />
+          <TextInput style={st.amount} placeholder="0,00" accessibilityLabel={t('Tutar (TL)')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholderTextColor={colors.muted} />
         </View>
-        <Text style={s.label}>{t('Açıklama')}</Text>
+        <Label icon="pencil" text={t('Açıklama')} />
         <TextInput style={s.input} placeholder={t('ör. Market alışverişi')} accessibilityLabel={t('Açıklama')} maxLength={100} value={title} onChangeText={setTitle} />
-        <Text style={s.label}>{t('Tarih')}</Text>
+        <Label icon="calendar" text={t('Tarih')} />
         <DateField day={day} onChange={setDay} />
       </View>
 
       <View style={[s.card, st.group]}>
-        <Text style={s.label}>{t('Kategori')}</Text>
+        <Label icon="tag" text={t('Kategori')} />
         <View style={s.wrap}>
           {(Object.keys(CATEGORY) as Category[]).map((c) => (
-            <Chip key={c} label={`${CATEGORY[c].icon} ${CATEGORY[c].label}`} selected={category === c} onPress={() => setCategory(c)} />
+            <Chip key={c} icon={CATEGORY[c].icon} label={CATEGORY[c].label} selected={category === c} onPress={() => setCategory(c)} />
           ))}
         </View>
       </View>
 
       <View style={[s.card, st.group]}>
-        <Text style={s.label}>{t('Kim ödedi?')}</Text>
+        <Label icon="user" text={t('Kim ödedi?')} />
         <View style={s.wrap}>
           {people.map((p) => <Chip key={p.id} label={p.name} selected={payerId === p.id} onPress={() => setPayerId(p.id)} />)}
         </View>
-        <Text style={[s.label, { marginTop: 6 }]}>{t('Nasıl ödedi?')}</Text>
+        <Label icon="card" text={t('Nasıl ödedi?')} />
         <View style={s.wrap}>
           {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => (
-            <Chip key={m} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />
+            <Chip key={m} icon={METHOD_ICON[m]} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />
           ))}
         </View>
       </View>
 
       <View style={[s.card, s.table]}>
-        <View style={[s.tr, { paddingBottom: 4 }]}>
-          <Text style={[s.label, { flex: 1 }]}>{t('Kimler arasında?')}</Text>
-          <Chip label={t('Eşit')} selected={!byAmount} onPress={() => setByAmount(false)} />
-          <Chip label={t('Tutarla')} selected={byAmount} onPress={() => setByAmount(true)} />
+        <View style={{ padding: 14, paddingBottom: 4, gap: 8 }}>
+          <Label icon="users" text={t('Kimler paylaşıyor?')} />
+          <Segment items={[['equal', t('Eşit')], ['amount', t('Tutarla')]]} value={byAmount ? 'amount' : 'equal'} onChange={(k) => setByAmount(k === 'amount')} />
         </View>
-        <View style={[s.tr, { paddingTop: 0 }]}>
+        {(byAmount || perHead !== null) && <View style={[s.tr, { paddingTop: 0 }]}>
           <Text style={[s.trSub, byAmount && remaining !== 0 && { color: colors.minus }]}>
             {!byAmount ? (perHead === null ? '' : t('Kişi başı ≈ {0}', formatCents(perHead)))
               : shares === null ? t('Geçersiz tutar var') : remaining === 0 ? t('✓ Tutarlar toplamı tutuyor') : `${remaining > 0 ? t('Dağıtılmamış') : t('Fazla')}: ${formatCents(Math.abs(remaining))}`}
           </Text>
-        </View>
+        </View>}
         {people.map((p, i) => {
           const on = participants.includes(p.id);
           return (
@@ -167,7 +168,7 @@ function AddExpenseScreen() {
             <View key={p.id} style={[s.tr, s.trBorder]}>
               <Pressable style={({ pressed }) => [st.pick, pressed && s.pressed]} onPress={() => toggle(p.id)}
                 accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={p.name}>
-                <View style={[st.check, on && st.checkOn]}><Text allowFontScaling={false} style={st.checkMark}>{on ? '✓' : ''}</Text></View>
+                <CheckBox on={on} />
                 <Avatar name={p.name} index={i} size={32} />
                 <Text style={[s.trTitle, { flex: 1 }, !on && { color: colors.muted }]}>{hasLeft(p) ? t('{0} (ayrıldı)', p.name) : p.name}</Text>
               </Pressable>
@@ -181,28 +182,25 @@ function AddExpenseScreen() {
       </View>
 
       {!id && <View style={[s.card, st.group]}>
-        <Text style={s.label}>{t('Fiş (isteğe bağlı)')}</Text>
+        <Label icon="receipt" text={t('Fiş (isteğe bağlı)')} />
         {receipt && <Image source={{ uri: receipt }} style={s.receipt} accessibilityLabel={t('Fiş fotoğrafı')} />}
         <View style={s.row}>
-          <View style={{ flex: 1 }}><Button small secondary title={t('📷 Çek')} onPress={() => pick(true)} /></View>
-          <View style={{ flex: 1 }}><Button small secondary title={t('🖼 Galeri')} onPress={() => pick(false)} /></View>
+          <View style={{ flex: 1 }}><Button small secondary icon="camera" title={t('Çek')} onPress={() => pick(true)} /></View>
+          <View style={{ flex: 1 }}><Button small secondary icon="image" title={t('Galeri')} onPress={() => pick(false)} /></View>
           {receipt && <Button small title={t('Kaldır')} danger onPress={() => setReceipt(null)} />}
         </View>
       </View>}
 
-      <Button title={saving ? t('Kaydediliyor…') : id ? t('Değişiklikleri kaydet') : t('Harcamayı kaydet')} onPress={save} disabled={saving} />
+      <Button icon="check" title={saving ? t('Kaydediliyor…') : id ? t('Değişiklikleri kaydet') : t('Harcamayı kaydet')} onPress={save} disabled={saving} />
     </Screen>
   );
 }
 
 const st = StyleSheet.create({
   group: { gap: 8 },
-  amountRow: { flexDirection: 'row', alignItems: 'center', gap: 6, borderBottomWidth: 2, borderBottomColor: colors.primary, paddingBottom: 4 },
-  currency: { fontSize: 30, fontWeight: '700', color: colors.primary },
-  amount: { flex: 1, minWidth: 0, fontSize: 34, fontWeight: '800', color: '#111827', paddingVertical: 4 },
-  check: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  checkOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  checkMark: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  amountRow: { flexDirection: 'row', alignItems: 'center', gap: 6, borderBottomWidth: 2, borderBottomColor: colors.accent, paddingBottom: 4 },
+  currency: { fontSize: 30, fontWeight: '700', color: colors.accent },
+  amount: { flex: 1, minWidth: 0, fontSize: 34, fontWeight: '800', color: colors.text, paddingVertical: 4 },
   share: { width: 110, textAlign: 'right', paddingVertical: 8 },
-  pick: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' },
+  pick: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' },
 });

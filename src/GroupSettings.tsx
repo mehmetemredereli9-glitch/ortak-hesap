@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { exportCsv, leaveGroup, renameGroup, setBudget } from './api';
-import { AmountForm, Button, colors, confirm, notify, s } from './ui';
+import { AmountForm, Button, LinkRow, confirm, notify, s, toast } from './ui';
 import { t } from './i18n';
 
-// Ana ekranın altında: grup adını değiştir, gruptan ayrıl. myBalance: ayrılmadan önce uyarmak için. alone: hesabı olan başka üye
+// Gruplar sekmesinde, açık grup için: grup adını değiştir, gruptan ayrıl. myBalance: ayrılmadan önce uyarmak için. alone: hesabı olan başka üye
 // yok; ayrılınca gruba kimse ulaşamayacağı için grup silinir.
 export function GroupSettings({ name, budgetCents, myBalance, alone, onChanged }: { name: string; budgetCents: number | null | undefined; myBalance: number | null; alone: boolean; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
@@ -18,6 +18,7 @@ export function GroupSettings({ name, budgetCents, myBalance, alone, onChanged }
       await renameGroup(draft);
       setDraft('');
       onChanged();
+      toast(t('Grubun adı değişti'));
     } catch (e) {
       notify(t('Ad değiştirilemedi'), (e as Error).message);
     } finally {
@@ -40,10 +41,7 @@ export function GroupSettings({ name, budgetCents, myBalance, alone, onChanged }
 
   return (
     <View style={[s.card, s.table]}>
-      <Pressable style={({ pressed }) => [s.tr, pressed && s.pressed]} onPress={() => setOpen(!open)} accessibilityRole="button">
-        <Text style={[s.trTitle, { flex: 1 }]}>{t('⚙️ Grup ayarları')}</Text>
-        <Text style={st.chevron}>{open ? '⌄' : '›'}</Text>
-      </Pressable>
+      <LinkRow icon="settings" title={t('Grup ayarları')} sub={name} open={open} onPress={() => setOpen(!open)} />
       {open && (
         <View style={st.body}>
           <Text style={s.label}>{t('Grup adı')}</Text>
@@ -52,8 +50,8 @@ export function GroupSettings({ name, budgetCents, myBalance, alone, onChanged }
             <Button title={t('Kaydet')} small onPress={rename} disabled={busy || !draft.trim()} />
           </View>
           <AmountForm label={t('Aylık bütçe')} value={budgetCents} onSave={(c) => setBudget(c).then(onChanged)} />
-          <Button title={t('📤 Dışa aktar (Excel, CSV)')} secondary onPress={() => exportCsv(name).catch((e: Error) => notify(t('Dışa aktarılamadı'), e.message))} />
-          <Button title={t('🚪 Gruptan ayrıl')} danger onPress={leave} />
+          <Button icon="download" title={t('Dışa aktar (Excel, CSV)')} secondary onPress={() => exportCsv(name).catch((e: Error) => notify(t('Dışa aktarılamadı'), e.message))} />
+          <Button icon="logout" title={t('Gruptan ayrıl')} danger onPress={leave} />
         </View>
       )}
     </View>
@@ -61,6 +59,5 @@ export function GroupSettings({ name, budgetCents, myBalance, alone, onChanged }
 }
 
 const st = StyleSheet.create({
-  chevron: { fontSize: 22, color: colors.muted },
   body: { gap: 8, paddingHorizontal: 14, paddingBottom: 14 },
 });

@@ -3,7 +3,7 @@
 Kök adres: `https://ortak-hesap.onrender.com/api`. Gövdeler JSON'dur, tutarlar **kuruş** cinsinden tam sayıdır, tarihler UTC'dir.
 
 **Kimlik:** web'de `oh_token` çerezi (HttpOnly), telefonda `Authorization: Bearer <token>`.
-**Hata biçimi:** `{ "error": "Türkçe açıklama" }`. 400 geçersiz istek, 401 oturum yok, 403 grubun üyesi değil, 404 yok, 409 çakışma, 429 çok fazla istek, 500 beklenmeyen hata (metinde günlükte aranacak kod vardır).
+**Hata biçimi:** `{ "error": "Türkçe açıklama" }`. 400 geçersiz istek, 401 oturum yok, 403 grubun üyesi değil, 404 yok, 409 çakışma, 429 çok fazla istek, 500 beklenmeyen hata (metinde günlükte aranacak kod vardır), 503 veritabanına ulaşılamıyor (aynı istek sonra yeniden gönderilebilir).
 **Sürüm:** alanlar yalnız eklenir ([karar 0003](adr/0003-api-surumu.md)).
 
 Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.Belgede_her_uc_nokta_var`).
@@ -23,9 +23,13 @@ Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.
 | `GET /push/key` | | Bildirim için sunucunun açık anahtarı |
 | `GET /health` | | Sunucu açık mı, yayındaki sürüm |
 | `GET /health/ready` | | Veritabanına ulaşılıyor mu |
-| `GET /health/metrics` | | İstek sayısı, p50/p95, son 3 saatin hataları |
+| `GET /health/metrics` | | İstek sayısı, p50/p95, son 3 saatin hataları; `history`: son 24 saat, onar dakikalık (`at, requests, errors, p50Ms, p95Ms`) |
 | `GET /health/mail` | | E-postalar ulaşıyor mu: `ok`, `pending`, `failed`, `off` |
 | `GET /health/backup` | | Son yedeğin zamanı |
+
+## Anlık haber
+
+`/live`: SignalR (WebSocket), oturum ister. Sunucudan tek mesaj gelir: `changed(groupId)`. Veri taşımaz; gelince `GET /groups/{groupId}?byMonth=true&since=<tag>` ile bakılır. Bağlanmak zorunlu değildir, yoklama yeter.
 
 ## Hesap
 

@@ -17,7 +17,7 @@
 
 SQL enjeksiyonu: sorgular EF Core ile parametrelidir; test, SQL metnini ad olarak kaydedip aynen geri okur.
 
-Günlük: şifre, token, e-posta, adres ve davet kodu yazılmaz. Yavaş istek satırında adresin kalıbı vardır, kendisi yoktur.
+Günlük: şifre, token, e-posta, adres ve davet kodu yazılmaz. Hata metinlerinden e-posta, token, bağlantı parametresi ve veritabanı değerleri yazılmadan önce silinir (`Observability.Scrub`). Yavaş istek satırında adresin kalıbı vardır, kendisi yoktur.
 
 Gizli anahtarlar yalnız Render ortam değişkenlerinde ve yerelde `user-secrets` / `.env.local` içindedir; ikisi de depoya girmez.
 
@@ -40,7 +40,9 @@ Gizli anahtarlar yalnız Render ortam değişkenlerinde ve yerelde `user-secrets
 - **Toplu oturum iptali:** `TokensValidAfter`; şifre değişince ve hesap silinince bu andan önce verilmiş token'lar her istekte reddedilir.
 - **Web oturumu:** token JavaScript'e verilmez; `oh_token` çerezinde (HttpOnly, SameSite=Strict, Path=/api, yayında Secure). XSS token'ı çalamaz, başka site çerezle istek atamaz. Çıkışta sunucu çerezi siler (`POST /auth/logout`).
 - **Yetki:** `/groups/{id}` altındaki her uç nokta üyeliği kontrol eder (403). Kişi ve harcama kimliklerinin o gruba ait olduğu ayrıca kontrol edilir.
-- **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB. Hem bildirilen tür listede olmalı hem dosyanın içeriği gerçekten bu türlerden biri olmalı; saklanan tür içerikten belirlenir. HEIC'te dosyanın markasına bakılır: aynı kabı kullanan MP4, MOV ve AVIF reddedilir. İstek gövdesi 6 MB ile sınırlı. Toplam fiş alanı grup başına 50 MB, demo grubunda 5 MB, bütün uygulamada 250 MB (`Receipts__GroupBytes`, `Receipts__DemoBytes`, `Receipts__TotalBytes`).
+- **Fiş:** yalnız JPEG/PNG/WEBP/HEIC, en fazla 5 MB. Hem bildirilen tür listede olmalı hem dosyanın içeriği gerçekten bu türlerden biri olmalı; saklanan tür içerikten belirlenir. HEIC'te dosyanın markasına bakılır: aynı kabı kullanan MP4, MOV ve AVIF reddedilir. Resmin iskeleti de denetlenir: JPEG'de çerçeve, PNG'de başlık ve bitiş, WEBP'te parça, HEIC'te resim verisi yoksa ya da resim 64 megapikselden büyükse dosya reddedilir (`ImageFormat.cs`). İstek gövdesi 6 MB ile sınırlı. Toplam fiş alanı grup başına 50 MB, demo grubunda 5 MB, bütün uygulamada 250 MB (`Receipts__GroupBytes`, `Receipts__DemoBytes`, `Receipts__TotalBytes`).
+- **Anlık haber (`/live`):** oturum ister, veri taşımaz. Her haberde alıcının o anda üye ve oturumunun açık olduğuna veritabanından bakılır; hesap başına en çok 10 bağlantı ([ADR 0008](adr/0008-anlik-haber.md)).
+- **Aynı anda yazma:** gruptaki değişiklikler veritabanı kilidiyle sıraya girer; aynı kimlikli iki kayıttan biri yazılır.
 - **Yazma sınırı:** kullanıcı başına dakikada 60, günde 1000 yazma isteği (`RateLimit__WritesPerMinute`, `RateLimit__WritesPerDay`); okuma sınırsız. Günlük sayı `DailyWrites` tablosundadır (UTC günü). Reddedilen istekler de sayılır; sunucuyu yeniden başlatmak ya da grubu silmek sayıyı sıfırlamaz.
 - **Başlıklar:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. Geliştirme dışında HSTS ve https yönlendirmesi açık.
 - **CORS:** yayında kapalıdır: site ile API aynı adrestedir. Başka bir site gerekirse `Cors:Origins` ile verilir. Geliştirmede açıktır.

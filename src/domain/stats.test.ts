@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { breakdown, changePercent, niceTicks, periodLabel, periodTotals, startOf } from './stats.ts';
+import { breakdown, changePercent, niceTicks, periodLabel, periodTotals, running, startOf } from './stats.ts';
 import type { Category, Expense } from './settle.ts';
 
 const at = (y: number, m: number, d: number) => new Date(y, m, d, 12).toISOString();
@@ -51,4 +51,20 @@ test('grafik kılavuzu yuvarlak, en büyük değeri kapsar, 5 çizgiyi geçmez',
     const ticks = niceTicks(max);
     assert.ok(ticks.length >= 2 && ticks.length <= 5 && ticks.at(-1)! >= max, String(max));
   }
+});
+
+test('biriken harcama gün gün artar, gelecek gün yazılmaz; yılda ay ay', () => {
+  const week = running(expenses, 'week', startOf(now, 'week'), now);
+  assert.deepEqual(week.map((x) => x.value), [30000, 30000, 30000, 30000, 30000]); // pazartesi–cuma
+  assert.equal(week[0].label, '14 Ara');
+  const november = running(expenses, 'month', new Date(2026, 10, 1), now);
+  assert.equal(november.length, 30);
+  assert.deepEqual([november[18].value, november[19].value, november[29].value], [0, 10000, 10000]);
+  const year = running(expenses, 'year', startOf(now, 'year'), now);
+  assert.deepEqual([year.length, year[9].value, year[10].value, year[11].value], [12, 0, 10000, 52000]);
+});
+
+test('yıl dönemi: başı, adı ve toplamı', () => {
+  assert.equal(periodLabel(startOf(now, 'year'), 'year'), '2026');
+  assert.deepEqual(periodTotals([...expenses, e('eski', 700, at(2025, 5, 1), 'rent')], 'year', 2, now).map((x) => x.total), [700, 52000]);
 });

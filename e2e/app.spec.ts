@@ -1,9 +1,17 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
+// Uygulamanın kendi penceresi: beklenen metni taşır, son düğmesiyle onaylanır.
+async function ok(page: Page, text: string | RegExp) {
+  const box = page.getByRole('alertdialog').filter({ hasText: text });
+  await expect(box).toBeVisible();
+  await box.getByRole('button').last().click();
+  await expect(box).toHaveCount(0);
+}
+const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true }).click();
+
 async function signUp(browser: Browser, path: string, name: string) {
   const page = await (await browser.newContext()).newPage();
-  page.on('dialog', (d) => d.accept());
   await page.goto(path);
   await page.getByRole('button', { name: 'Hesabım yok, kayıt ol' }).click();
   await page.getByLabel('Adınız').fill(name);
@@ -18,12 +26,13 @@ async function signUp(browser: Browser, path: string, name: string) {
 async function createGroup(page: Page, people: string[]) {
   await page.getByLabel('Yeni grubun adı').fill('E2E Ev');
   await page.getByRole('button', { name: 'Oluştur' }).click();
+  if (people.length) await page.getByRole('button', { name: 'Kişi ekle' }).click();
   for (const p of people) {
     await page.getByLabel('Eklenecek kişinin adı').fill(p);
     await page.getByRole('button', { name: 'Ekle', exact: true }).click();
     await expect(page.getByRole('button', { name: new RegExp(p) })).toBeVisible();
   }
-  await page.getByRole('button', { name: 'Arkadaş davet et' }).click();
+  await page.getByRole('button', { name: 'Davet et' }).click();
   await expect(page.getByRole('button', { name: 'Daveti paylaş' })).toBeVisible();
   return page.getByText(/^[A-Z2-9]{10}$/).innerText();
 }
@@ -73,28 +82,28 @@ async function onServer(page: Page, title: string) {
 const amounts = async (page: Page, title: string) => (await onServer(page, title)).list.map((e) => e.amountCents);
 
 async function demo(page: Page) {
-  page.on('dialog', (d) => d.accept());
   await page.goto('/login');
   await page.getByRole('button', { name: 'Demo olarak dene' }).click();
   await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
 }
-async function add(page: Page, title: string, amount: string) {
+async function add(page: Page, title: string, amount: string, offline = false) {
   await page.getByRole('button', { name: 'Harcama ekle' }).click();
   await page.getByLabel('Tutar (TL)').fill(amount);
   await page.getByLabel('Açıklama').fill(title);
   await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  if (offline) await ok(page, 'bu cihazda tutuldu');
   await expect(page.getByRole('button', { name: new RegExp(title) })).toContainText(amount);
 }
-async function edit(page: Page, title: string, amount: string) {
+async function edit(page: Page, title: string, amount: string, offline = false) {
   await page.getByRole('button', { name: new RegExp(title) }).click();
   await page.getByRole('button', { name: 'Düzenle' }).click();
   await page.getByLabel('Tutar (TL)').last().fill(amount);
   await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+  if (offline) await ok(page, 'bu cihazda tutuldu');
   await expect(page.getByText(new RegExp(`^${amount},00\\s₺$`)).filter({ visible: true }).first()).toBeVisible();
 }
 
 test('internetsiz eklenip düzenlenen harcama bağlantı gelince son hâliyle kaydedilir', async ({ page, context }) => {
-  page.on('dialog', (d) => d.accept());
   await page.goto('/login');
   await page.getByRole('button', { name: 'Demo olarak dene' }).click();
   await page.getByRole('button', { name: 'Harcama ekle' }).click();
@@ -106,12 +115,14 @@ test('internetsiz eklenip düzenlenen harcama bağlantı gelince son hâliyle ka
   await page.getByLabel('Tutar (TL)').fill('100');
   await page.getByLabel('Açıklama').fill('E2E internetsiz');
   await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  await ok(page, 'bu cihazda tutuldu');
   const row = page.getByRole('button', { name: /E2E internetsiz/ });
   await expect(row).toContainText('100,00');
   await row.click();
   await page.getByRole('button', { name: 'Düzenle' }).click();
   await page.getByLabel('Tutar (TL)').last().fill('150');
   await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+  await ok(page, 'bu cihazda tutuldu');
   await expect(page.getByText(/^150,00\s₺$/).filter({ visible: true }).first()).toBeVisible();
 
   await context.setOffline(false);
@@ -164,7 +175,7 @@ test('davet, telefonun paylaş penceresine kod ve bağlantıyla gider', async ({
   });
   await page.goto('/login');
   await page.getByRole('button', { name: 'Demo olarak dene' }).click();
-  await page.getByRole('button', { name: 'Arkadaş davet et' }).click();
+  await page.getByRole('button', { name: 'Davet et' }).click();
   await page.getByRole('button', { name: 'Daveti paylaş' }).click();
   await expect(page).toHaveTitle(/\/groups\?code=[A-Z2-9]{10}\s+Davet kodu: [A-Z2-9]{10}/);
 });
@@ -172,11 +183,13 @@ test('davet, telefonun paylaş penceresine kod ve bağlantıyla gider', async ({
 test('borcun bir kısmı ödenir, kalan borç doğru görünür', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Demo olarak dene' }).click();
-  await page.getByRole('button', { name: 'Ödendi' }).first().click();
+  await page.getByRole('button', { name: 'Ödendi' }).click();
+  await page.getByRole('button', { name: /^Ödendi: / }).first().click();
   await expect(page.getByLabel('Ödenen tutar (TL)')).toHaveValue(/\d/);
   await page.getByLabel('Ödenen tutar (TL)').fill('10');
   await expect(page.getByText(/kadarı kalır/)).toBeVisible();
   await page.getByRole('button', { name: 'Ödemeyi kaydet' }).click();
+  await page.goto('/');
   await expect(page.getByRole('button', { name: /ödeme.*10,00/s })).toBeVisible();
 });
 
@@ -188,12 +201,14 @@ test('davet bağlantısıyla gelen, adı ekliyse o kişi olarak katılır; kuran
   await expect(ayse.getByLabel('Davet kodu')).toHaveValue(code);
   await ayse.getByRole('button', { name: 'Katıl', exact: true }).click();
   await ayse.getByRole('button', { name: 'Ayşe', exact: true }).click();
+  await ok(ayse, 'Ayşe sen misin?');
   await expect(ayse.getByText('Ayşe (sen)')).toBeVisible();
   await expect(ayse.getByText('2 kişi')).toBeVisible();
 
   await ali.reload();
   await ali.getByRole('button', { name: /Ayşe/ }).click();
   await ali.getByRole('button', { name: 'Gruptan çıkar' }).click();
+  await ok(ali, 'gruptan çıkarılsın mı?');
   await expect(ali.getByText('Ayşe (ayrıldı)').filter({ visible: true }).first()).toBeVisible();
   await ayse.goto('/');
   await expect(ayse).toHaveURL(/\/groups$/);
@@ -218,8 +233,9 @@ test('kuran ayrılınca yetki geçer; iki kayıtlı kişi birleşir', async ({ b
   await zeynep.getByLabel('Açıklama').fill('E2E ortak');
   await zeynep.getByRole('button', { name: 'Harcamayı kaydet' }).click();
   await expect(zeynep.getByRole('button', { name: /E2E ortak/ })).toContainText('75,00');
-  await zeynep.getByRole('button', { name: /Ayşe/ }).last().click();
+  await zeynep.getByRole('button', { name: /Ayşe.*Ödedi/s }).click();
   await zeynep.getByRole('button', { name: 'Bu kişi benim' }).click();
+  await ok(zeynep, 'Ayşe sen misin?');
   await expect(zeynep.getByText('Ayşe (sen)')).toBeVisible();
   await expect(zeynep.getByRole('button', { name: /E2E ortak/ })).toContainText('50,00');
   await expect(zeynep.getByText('3 kişi')).toBeVisible();
@@ -231,9 +247,10 @@ test('kuran ayrılınca yetki geçer; iki kayıtlı kişi birleşir', async ({ b
     return page.getByRole('button', { name: 'Gruptan çıkar' }).isVisible();
   };
   expect(await canRemove(bora)).toBe(false);
-  await ali.goto('/');
+  await ali.goto('/groups');
   await ali.getByRole('button', { name: 'Grup ayarları' }).click();
   await ali.getByRole('button', { name: 'Gruptan ayrıl' }).click();
+  await ok(ali, 'Gruptan ayrılınsın mı?');
   await expect(ali).toHaveURL(/\/groups$/);
   expect(await canRemove(bora)).toBe(true);
 
@@ -241,6 +258,7 @@ test('kuran ayrılınca yetki geçer; iki kayıtlı kişi birleşir', async ({ b
   await zeynep.goto('/');
   await zeynep.getByRole('button', { name: /Ayşe.*Ödedi/s }).click();
   await zeynep.getByRole('button', { name: 'Bu kişi ben değilim' }).click();
+  await ok(zeynep, 'sen değil misin?');
   await expect(zeynep.getByText('Zeynep (sen)')).toBeVisible();
   await expect(zeynep.getByRole('button', { name: /Ayşe.*Ödedi/s })).toBeVisible();
 });
@@ -249,7 +267,6 @@ test('kuran ayrılınca yetki geçer; iki kayıtlı kişi birleşir', async ({ b
 async function signUpWithPassword(browser: Browser) {
   const page = await (await browser.newContext()).newPage();
   const [email, password] = [`e2e-${crypto.randomUUID()}@ornek.com`, crypto.randomUUID()];
-  page.on('dialog', (d) => d.accept());
   await page.goto('/login');
   await page.getByRole('button', { name: 'Hesabım yok, kayıt ol' }).click();
   await page.getByLabel('Adınız').fill('Ali');
@@ -261,7 +278,6 @@ async function signUpWithPassword(browser: Browser) {
 }
 
 async function signIn(page: Page, email: string, password: string, shared = false) {
-  page.on('dialog', (d) => d.accept());
   await page.goto('/login');
   await page.getByLabel('E-posta').fill(email);
   await page.getByLabel('Şifre', { exact: true }).fill(password);
@@ -274,6 +290,7 @@ test('kaybolan cihaz listeden kapatılır, o cihaz girişe döner', async ({ bro
   const { page, email, password } = await signUpWithPassword(browser);
   const lost = await (await browser.newContext()).newPage();
   await signIn(lost, email, password);
+  await tab(page, 'Hesabım');
   await page.getByRole('button', { name: 'Açık cihazlar' }).click();
   await expect(page.getByText('(bu cihaz)')).toBeVisible();
   await page.getByRole('button', { name: 'Çıkış yaptır' }).click();
@@ -281,7 +298,7 @@ test('kaybolan cihaz listeden kapatılır, o cihaz girişe döner', async ({ bro
   await lost.reload();
   await expect(lost.getByRole('button', { name: 'Giriş yap', exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText('Davet koduyla katıl')).toBeVisible();
+  await expect(page.getByText('Giriş yapılan')).toBeVisible();
 });
 
 test('ortak cihazda iz kalmaz: veri yalnız sekmede durur, internetsiz kayıt kaybolmak yerine reddedilir', async ({ browser }) => {
@@ -299,13 +316,12 @@ test('ortak cihazda iz kalmaz: veri yalnız sekmede durur, internetsiz kayıt ka
   await page.getByLabel('Tutar (TL)').fill('10');
   await page.getByLabel('Açıklama').fill('İnternetsiz');
   await context.setOffline(true);
-  const said = new Promise<string>((ok) => page.once('dialog', (d) => ok(d.message())));
   await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
-  expect(await said).toContain('Ortak cihazda kayıt saklanmaz');
+  await ok(page, 'Ortak cihazda kayıt saklanmaz');
   await expect(page.getByLabel('Açıklama')).toHaveValue('İnternetsiz'); // yazılanlar ekranda durur
   await context.setOffline(false);
 
-  await page.goto('/groups');
+  await page.goto('/account');
   await page.getByRole('button', { name: 'Çıkış yap', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Giriş yap', exact: true })).toBeVisible();
   expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('ortakhesap.')))).toEqual([]);
@@ -363,6 +379,8 @@ test('uzun liste parça parça çizilir, bakiye ve arama bütün kayıtlara baka
   });
   await page.reload();
   await expect(page.getByText('77 adet')).toBeVisible(); // 22 örnek + 55
+  await tab(page, 'Harcamalar');
+  await expect(page.getByText('77 kayıt')).toBeVisible();
   await expect(page.getByRole('button', { name: /Konser/ })).toHaveCount(0);
   await page.getByLabel('Harcama ara').fill('konser');
   await expect(page.getByRole('button', { name: /Konser/ })).toBeVisible();
@@ -384,12 +402,12 @@ test('grup değişince eski grubun davet kodu ve verisi ekranda kalmaz', async (
     const wait = new Promise<void>((r) => { (window as unknown as { release: () => void }).release = r; });
     window.fetch = async (...a) => { if (String(a[0]).includes(`/groups/${g}?`)) await wait; return real(...a); };
   }, id);
-  await page.getByRole('button', { name: 'Gruplar' }).click();
+  await tab(page, 'Gruplar');
   await page.getByRole('button', { name: 'Tatil' }).click();
   await expect(page.getByText('Yükleniyor…')).toBeVisible();
   await expect(page.getByText(/Zeynep/).filter({ visible: true })).toHaveCount(0); // eski grup yenisiymiş gibi görünmez
   await page.evaluate(() => (window as unknown as { release: () => void }).release());
-  await expect(page.getByRole('button', { name: 'Arkadaş davet et' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Davet et' })).toBeVisible();
   await expect(page.getByText(code)).toHaveCount(0);
   await expect(page.getByText('1 kişi')).toBeVisible();
 });
@@ -399,7 +417,7 @@ test('internet yokken de grup değiştirilir', async ({ browser }) => {
   await createGroup(page, ['Zeynep']);
   await newGroup(page, 'Tatil');
   const go = async (name: string) => {
-    await page.getByRole('button', { name: 'Gruplar' }).click();
+    await tab(page, 'Gruplar');
     await page.getByRole('button', { name }).click();
   };
   await go('Tatil');
@@ -419,11 +437,10 @@ test('kişinin adı düzeltilir; son üye ayrılırken grubun silineceği söyle
   await page.getByLabel('Yeni ad').fill('Zeynep');
   await page.getByRole('button', { name: 'Adı kaydet' }).click();
   await expect(page.getByText('Zeynep').filter({ visible: true }).first()).toBeVisible();
-  await page.goto('/');
+  await page.goto('/groups');
   await page.getByRole('button', { name: 'Grup ayarları' }).click();
-  const said = new Promise<string>((ok) => page.once('dialog', (d) => ok(d.message())));
   await page.getByRole('button', { name: 'Gruptan ayrıl' }).click();
-  expect(await said).toContain('kalıcı olarak silinir');
+  await ok(page, 'kalıcı olarak silinir');
   await expect(page).toHaveURL(/\/groups$/);
   await expect(page.getByRole('button', { name: 'E2E Ev' })).toHaveCount(0);
 });
@@ -456,14 +473,14 @@ test('bozuk doğrulama bağlantısı açıkça söylenir', async ({ page }) => {
 
 test('e-postasını doğrulamayan uyarı görür', async ({ browser }) => {
   const page = await signUp(browser, '/groups', 'E2E Doğrula');
+  await tab(page, 'Hesabım');
   // CI'daki yayın ayarlı sunucuda e-posta kurulu değildir, orada uyarı çıkmaması doğrudur; geliştirme ayarlı "iphone" sunucusunda çıkar.
   const asked = await page.evaluate(async () => (await (await fetch('/api/me')).json()).verifyEmail);
   await expect(page.getByText('Giriş yapılan')).toBeVisible();
   await expect(page.getByText(/E-postan doğrulanmadı/)).toHaveCount(asked ? 1 : 0);
   if (asked) {
-    const said = page.waitForEvent('dialog');
     await page.getByRole('button', { name: 'Yeniden gönder' }).click();
-    expect((await said).message()).toContain('Az önce gönderildi'); // kayıtta gitmişti, dakikada bir
+    await ok(page, 'Az önce gönderildi'); // kayıtta gitmişti, dakikada bir
   }
   await page.context().close();
 });
@@ -506,7 +523,6 @@ test.describe('sahte sunucu cevabıyla', () => {
   });
 
   test('sunucunun reddettiği internetsiz kayıt kaybolmaz, düzeltilip gönderilir', async ({ page, context }) => {
-    page.on('dialog', (d) => d.accept());
     await page.goto('/login');
     await page.getByRole('button', { name: 'Demo olarak dene' }).click();
     await page.getByRole('button', { name: 'Harcama ekle' }).click();
@@ -514,19 +530,21 @@ test.describe('sahte sunucu cevabıyla', () => {
     await page.getByLabel('Tutar (TL)').fill('77');
     await page.getByLabel('Açıklama').fill('E2E red');
     await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+    await ok(page, 'bu cihazda tutuldu');
     await expect(page.getByRole('button', { name: /E2E red/ })).toContainText('gönderilmedi');
 
     await page.route(/\/expenses$/, (r) => r.fulfill({ status: 400, json: { error: 'Kişi artık yok.' } }));
     await context.setOffline(false);
     await page.goto('/');
-    await expect(page.getByText('Gönderilemeyenler')).toBeVisible();
+    await ok(page, 'Bekleyen kayıt');
+    await expect(page.getByRole('heading', { name: 'Gönderilemeyenler' })).toBeVisible();
     await expect(page.getByText('E2E red · 77,00')).toBeVisible();
     await expect(page.getByRole('button', { name: /E2E red/ })).toHaveCount(0); // listede ve bakiyede yok
     await page.unroute(/\/expenses$/);
     await page.getByRole('button', { name: 'Düzelt' }).click();
     await page.getByLabel('Tutar (TL)').last().fill('78');
     await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
-    await expect(page.getByText('Gönderilemeyenler')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Gönderilemeyenler' })).toHaveCount(0);
     const saved = async () => {
       const [group] = await (await page.request.get('/api/groups')).json();
       const { expenses } = await (await page.request.get('/api/groups/' + group.id)).json();
@@ -536,7 +554,6 @@ test.describe('sahte sunucu cevabıyla', () => {
   });
 
   test('donan bağlantı kaydı bekletmez: harcama cihazda tutulur', async ({ page }) => {
-    page.on('dialog', (d) => d.accept());
     await page.clock.install();
     await page.goto('/login');
     await page.getByRole('button', { name: 'Demo olarak dene' }).click();
@@ -554,15 +571,15 @@ test.describe('sahte sunucu cevabıyla', () => {
   test('ekleme geçici hata alırsa düzenlemesi de bekler, sonra son hâliyle kaydedilir', async ({ page, context }) => {
     await demo(page);
     await context.setOffline(true);
-    await add(page, 'E2E sıra', '100');
-    await edit(page, 'E2E sıra', '150');
+    await add(page, 'E2E sıra', '100', true);
+    await edit(page, 'E2E sıra', '150', true);
     let tries = 0;
     await page.route(/\/expenses$/, (r) => { tries++; return r.fulfill({ status: 500, json: { error: 'Geçici hata' } }); });
     await context.setOffline(false);
     await page.goto('/');
     await expect.poll(() => tries).toBeGreaterThan(0);
     await expect(page.getByRole('button', { name: /E2E sıra/ })).toContainText('150,00');
-    await expect(page.getByText('Gönderilemeyenler')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Gönderilemeyenler' })).toHaveCount(0);
     await page.unroute(/\/expenses$/);
     await page.clock.setSystemTime(Date.now() + 3_600_000); // hata alan kayıt aralık açılarak denenir
     await page.goto('/');
@@ -570,9 +587,10 @@ test.describe('sahte sunucu cevabıyla', () => {
   });
 
   test('sunucu hep hata verirse kayıt sonsuza dek denenmez, kullanıcı yeniden gönderir', async ({ page, context }) => {
+    test.setTimeout(120_000); // sayfa on kez açılır
     await demo(page);
     await context.setOffline(true);
-    await add(page, 'E2E takıldı', '60');
+    await add(page, 'E2E takıldı', '60', true);
     let tries = 0;
     await page.route(/\/expenses$/, (r) => { tries++; return r.fulfill({ status: 500, json: { error: 'Beklenmeyen hata' } }); });
     await context.setOffline(false);
@@ -582,7 +600,7 @@ test.describe('sahte sunucu cevabıyla', () => {
       await page.goto('/');
       await expect.poll(() => tries).toBe(i);
     }
-    await expect(page.getByText('Gönderilemeyenler')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Gönderilemeyenler' })).toBeVisible();
     await page.clock.setSystemTime(start + 9 * 3_660_000);
     await page.goto('/');
     await expect(page.getByText('E2E takıldı · 60,00')).toBeVisible();
@@ -591,14 +609,14 @@ test.describe('sahte sunucu cevabıyla', () => {
     await page.unroute(/\/expenses$/);
     await page.getByRole('button', { name: 'Yeniden dene' }).click();
     await expect.poll(() => amounts(page, 'E2E takıldı')).toEqual([6000]);
-    await expect(page.getByText('Gönderilemeyenler')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Gönderilemeyenler' })).toHaveCount(0);
   });
 
   test('bağlantıyla kaydedilen düzenleme, aynı kaydın bekleyen eski düzenlemesini kaldırır', async ({ page, context }) => {
     await demo(page);
     await add(page, 'E2E eski', '100');
     await context.setOffline(true);
-    await edit(page, 'E2E eski', '110');
+    await edit(page, 'E2E eski', '110', true);
     // Bekleyen düzenleme sunucuda takılı kalır, yenisi geçer.
     await page.route(/\/expenses\/[^/]+$/, (r) => (r.request().postDataJSON()?.amountCents === 11000 ? r.fulfill({ status: 500, json: { error: 'Geçici hata' } }) : r.continue()));
     await context.setOffline(false);
@@ -610,12 +628,15 @@ test.describe('sahte sunucu cevabıyla', () => {
 
   test('iki taraf aynı ödemeyi internetsiz girerse ikincisi sorulur; ayrı ödemeyse onayla kaydedilir', async ({ page, context }) => {
     await demo(page);
-    await page.getByRole('button', { name: 'Ödendi' }).first().click();
+    await page.getByRole('button', { name: 'Ödendi' }).click();
+    await page.getByRole('button', { name: /^Ödendi: / }).first().click();
     await page.getByLabel('Ödenen tutar (TL)').fill('12,34');
     const { from, to } = Object.fromEntries(new URL(page.url()).searchParams);
     const { groupId } = await onServer(page, '');
     await context.setOffline(true);
     await page.getByRole('button', { name: 'Ödemeyi kaydet' }).click();
+    await ok(page, 'bu cihazda tutuldu');
+    await page.getByRole('button', { name: 'Geri' }).filter({ visible: true }).click();
     await expect(page.getByRole('button', { name: /12,34/ })).toContainText('gönderilmedi');
     // Karşı taraf aynı ödemeyi 3 saat önce girmiş.
     const twin = { title: 'Ödeme', amountCents: 1234, payerId: from, participantIds: [to], kind: 'settlement', method: 'transfer', category: 'other', date: new Date(Date.now() - 3 * 3600_000).toISOString() };
@@ -623,17 +644,17 @@ test.describe('sahte sunucu cevabıyla', () => {
     const paid = async () => (await amounts(page, 'Ödeme')).filter((c) => c === 1234).length;
     await context.setOffline(false);
     await page.goto('/');
+    await ok(page, 'Bekleyen kayıt');
     await expect(page.getByText(/zaten kaydedilmiş olabilir/)).toBeVisible();
     expect(await paid()).toBe(1);
     await page.getByRole('button', { name: 'Ayrı ödeme, gönder' }).click();
     await expect.poll(paid).toBe(2);
-    await expect(page.getByText('Gönderilemeyenler')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Gönderilemeyenler' })).toHaveCount(0);
 
-    // Bağlantı varken: önce sorar (testte onaylanır), sonra kaydeder.
+    // Bağlantı varken: önce sorar, onaylanınca kaydeder.
     await page.goto(`/pay?from=${from}&to=${to}&cents=1234`);
-    const asked = page.waitForEvent('dialog');
     await page.getByRole('button', { name: 'Ödemeyi kaydet' }).click();
-    expect((await asked).message()).toContain('Aynı ödeme mi?');
+    await ok(page, 'Aynı ödeme mi?');
     await expect.poll(paid).toBe(3);
   });
 
@@ -644,6 +665,8 @@ test.describe('sahte sunucu cevabıyla', () => {
     await context.setOffline(true);
     await page.getByRole('button', { name: /E2E silme/ }).click();
     await page.getByRole('button', { name: 'Kaydı sil' }).click();
+    await ok(page, 'Silinsin mi?');
+    await ok(page, 'bu cihazda tutuldu');
     await expect(page.getByRole('button', { name: /E2E silme/ })).toHaveCount(0);
     expect((await page.request.put(`/api/groups/${groupId}/expenses/${e.id}`, { data: { ...e, date: undefined, amountCents: 15000 } })).status()).toBe(204);
     await context.setOffline(false);
@@ -661,13 +684,15 @@ test('bütçe ve kişi limiti ayarlanır, aşılınca uyarır; aylık rapor haz�
   await page.getByLabel('Açıklama').fill('<b>E2E bütçe</b>');
   await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
   await expect(page.getByRole('button', { name: /E2E bütçe/ })).toBeVisible();
+  await tab(page, 'Gruplar');
   await page.getByRole('button', { name: /Grup ayarları/ }).click();
   await page.getByLabel('Aylık bütçe', { exact: true }).fill('10');
   await page.getByRole('button', { name: 'Aylık bütçe: kaydet' }).click();
+  await tab(page, 'Ana Sayfa');
   await expect(page.getByText('Bu ayın bütçesi')).toBeVisible();
   await expect(page.getByText(/ aşıldı$/)).toBeVisible();
 
-  await page.getByRole('button', { name: /İstatistik/ }).click();
+  await tab(page, 'İstatistik');
   await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole('button', { name: /Aylık rapor/ }).click();
   const report = page.frameLocator('#rapor');
@@ -681,14 +706,15 @@ test('İngilizce seçilir, yenilenince kalır, Türkçeye dönülür', async ({ 
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Try the demo' }).click();
-  await expect(page.getByText('Settle up', { exact: true })).toBeVisible();
+  await expect(page.getByText('Recent expenses', { exact: true })).toBeVisible();
   await expect(page.getByText('(you)').first()).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   // Çevrilmemiş metin kalmasın: ekranda Türkçe harf yalnız kullanıcının yazdığı adlarda olabilir.
-  await page.getByRole('button', { name: /Groups/ }).click();
+  await tab(page, 'Groups');
   await expect(page.getByText('Create a group')).toBeVisible();
+  await tab(page, 'Account');
   await page.getByRole('button', { name: 'Türkçe' }).click();
-  await expect(page.getByText('Yeni grup kur')).toBeVisible();
+  await expect(page.getByText('Giriş yapılan')).toBeVisible();
 });
 
 test('yakalanmayan hata sunucuya adres sorgusu olmadan bildirilir', async ({ page }) => {
@@ -702,21 +728,82 @@ test('yakalanmayan hata sunucuya adres sorgusu olmadan bildirilir', async ({ pag
   expect((await request.response())!.status()).toBe(204);
 });
 
-test('ekranlarda WCAG A ve AA ihlali yok', async ({ page }) => {
-  const problems: string[] = [];
-  const scan = async (name: string) => {
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-    for (const v of violations) problems.push(`${name}: ${v.id} (${v.nodes.length}) ${v.nodes[0].html.slice(0, 160)} ${v.nodes[0].failureSummary?.split('\n')[1] ?? ''}`);
-  };
+const SCREENS: [string, string][] = [['/', 'Kişi bakiyeleri'], ['/expenses', 'Toplam harcama'], ['/stats', 'Aylık gidişat'], ['/groups', 'Yeni grup kur'], ['/account', 'Giriş yapılan'],
+  ['/settle', 'herkesin bakiyesi sıfırlanır'], ['/add', 'Kim ödedi?'], ['/pay', 'Kime?'], ['/activity', 'Grupta kim neyi'], ['/status', 'Kalan hata payı'], ['/privacy', 'Ne zaman silinir?']];
+const show = async (page: Page, [path, text]: [string, string]) => {
+  await page.goto(path);
+  await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
+};
+
+for (const colorScheme of ['light', 'dark'] as const)
+  test(`ekranlarda WCAG A ve AA ihlali yok (${colorScheme === 'light' ? 'açık' : 'karanlık'} tema)`, async ({ page }) => {
+    test.setTimeout(240_000); // 13 ekran taranır; WebKit yavaş
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    const problems: string[] = [];
+    const scan = async (name: string) => {
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      for (const v of violations) problems.push(`${name}: ${v.id} (${v.nodes.length}) ${v.nodes[0].html.slice(0, 160)} ${v.nodes[0].failureSummary?.split('\n')[1] ?? ''}`);
+    };
+    await page.goto('/login');
+    await expect(page.getByRole('button', { name: 'Demo olarak dene' })).toBeVisible();
+    await scan('/login');
+    await page.getByRole('button', { name: 'Demo olarak dene' }).click();
+    await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
+    for (const x of SCREENS) {
+      await show(page, x);
+      await scan(x[0]);
+    }
+    await page.goto('/add');
+    await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    await scan('uyarı penceresi');
+    expect(problems).toEqual([]);
+  });
+
+test('320 px ekranda yana taşma yok, düğmeler en az 44×44', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/login');
-  await expect(page.getByRole('button', { name: 'Demo olarak dene' })).toBeVisible();
-  await scan('/login');
   await page.getByRole('button', { name: 'Demo olarak dene' }).click();
   await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
-  for (const [path, text] of [['/', 'Hesaplaşma'], ['/stats', 'Kategoriler'], ['/add', 'Kim ödedi?'], ['/pay', 'Kime?'], ['/groups', 'Yeni grup kur'], ['/activity', 'Grupta kim neyi'], ['/privacy', 'Ne zaman silinir?']]) {
-    await page.goto(path);
-    await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
-    await scan(path);
+  const problems: string[] = [];
+  for (const x of SCREENS) {
+    await show(page, x);
+    problems.push(...await page.evaluate((path) => {
+      const seen = [...document.querySelectorAll('#root *')].filter((e) => (e as HTMLElement).offsetParent && e.getBoundingClientRect().width > 0);
+      const name = (e: Element) => (e.getAttribute('aria-label') ?? e.textContent ?? '').slice(0, 40);
+      // Yana kaydırılan şerit (ay düğmeleri) sayılmaz.
+      const inStrip = (e: Element | null): boolean => !!e && (e.scrollWidth > e.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(e).overflowX) && !['auto', 'scroll'].includes(getComputedStyle(e).overflowY.replace('hidden', '')) || inStrip(e.parentElement));
+      const wide = seen.filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !inStrip(e)).map((e) => `${path} taşıyor: ${name(e)}`);
+      const small = seen.filter((e) => e.matches('button,[role=button],[role=tab],[role=checkbox],a[href]')).filter((e) => { const r = e.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map((e) => `${path} küçük: ${name(e)}`);
+      return [...wide, ...small];
+    }, x[0]));
   }
-  expect(problems).toEqual([]);
+  // Grafik çubukları ekran genişliğini paylaşır; altı dönem 320 px'te 44'ten dar kalır, aynı dönemlere üstteki oklarla da gidilir.
+  expect(problems.filter((p) => !/₺ \S+, /.test(p))).toEqual([]);
+});
+
+test('istatistik: dönem değişir, kategori seçilir, tutarlar yazıyla da görünür', async ({ page }) => {
+  await demo(page);
+  await tab(page, 'İstatistik');
+  await expect(page.getByText('Zaman içinde')).toBeVisible();
+  await page.getByRole('button', { name: /^Market.*%/s }).click();
+  await expect(page.getByText(/^Market · %\d+$/)).toBeVisible();
+  const title = page.getByRole('heading', { name: /^\S+ 20\d\d$/ });
+  const now = await title.innerText();
+  await page.getByRole('button', { name: 'Önceki dönem' }).click();
+  await expect(title).not.toHaveText(now);
+  await page.getByRole('button', { name: 'Sonraki dönem' }).click();
+  await expect(title).toHaveText(now);
+  await page.getByRole('tab', { name: 'Yıllık' }).click();
+  await expect(page.getByRole('heading', { name: /^20\d\d$/ })).toBeVisible();
+});
+
+test('harcama geçmişi aya göre süzülür, toplam değişir', async ({ page }) => {
+  await demo(page);
+  await tab(page, 'Harcamalar');
+  await expect(page.getByText('22 kayıt')).toBeVisible();
+  await page.getByRole('button', { name: /20\d\d \(\d+\)/ }).nth(1).click();
+  await expect(page.getByText('22 kayıt')).toHaveCount(0);
+  await expect(page.getByText(/^\d+ kayıt$/)).toBeVisible();
 });

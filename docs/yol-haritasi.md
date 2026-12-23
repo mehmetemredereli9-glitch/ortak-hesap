@@ -25,23 +25,23 @@
 | 19 | Güvenlik başlıkları | 🟢 | `SecurityTests` |
 | 20 | Bağımlılık taraması | 🟢 | GitHub'da `5780141` ile koştu, kritik npm ve yüksek NuGet açığı yok |
 | 21 | EXPLAIN ANALYZE | 🟢 | [performans.md](performans.md) |
-| 22 | Eksik indeks | 🟢 | Gerek çıkmadı |
+| 22 | Eksik indeks | 🟢 | 100 bin kayıtta iki eksik indeks bulundu ve eklendi ([performans.md](performans.md)) |
 | 23 | N+1 | 🟢 | Ana sorgular incelendi |
 | 24 | Sayfalama | 🟢 | Geçmiş sayfalı, harcamalar ay ay |
 | 25 | Transaction | 🟢 | Mevcut testler |
 | 26 | Eşzamanlı düzenleme | 🟢 | Eski sürümle düzenleme 409 alır |
 | 27 | Yedeği doğrula | 🟢 | Gerçek yedek alındı, 13 dosyanın özeti eşit |
 | 28 | Geri yükleme | 🟢 | CI her gönderimde dener |
-| 29 | Büyük veri | 🟢 | 100 kişi, 10.000 harcama |
+| 29 | Büyük veri | 🟢 | 100 kişi, 10.000 ve 100.000 harcama |
 | 30-36 | İnternetsiz çalışma ve kuyruk | 🟢 | Tarayıcı testleri. 23 Aralık incelemesi testlerin kaçırdığı üç hata buldu (silme, gönderim sırası, eski düzenleme); düzeltildi, her birinin testi var. Sunucu hatasında sonsuz deneme de kaldırıldı |
 | 37 | Eşitleme durumu | 🟢 | "Gönderiliyor", "Gönderilemeyenler" |
-| 38 | Tasarım sistemi | 🟢 | `src/ui.tsx` |
+| 38 | Tasarım sistemi | 🟢 | `src/theme.ts`, `src/ui.tsx`, `src/Icon.tsx`; açık ve karanlık tema |
 | 39 | Yükleniyor durumu | 🟢 | Ortak `Loading` |
 | 40 | Hata mesajları | 🟢 | Teknik ayrıntı yerine kod |
 | 41 | Boş ekranlar | 🟢 | Ana ekran, geçmiş, istatistik, kişi |
 | 42 | Form doğrulama | 🟢 | Ekranda ve sunucuda |
 | 43 | Ekran boyutları | 🟢 | 320, 390, 768 px; 320'deki taşma düzeltildi |
-| 44 | Erişilebilirlik | 🟢 | WCAG 2.1 A/AA otomatik taraması 8 ekranda temiz, her gönderimde koşar |
+| 44 | Erişilebilirlik | 🟢 | WCAG 2.1 A/AA otomatik taraması 13 ekranda, iki temada temiz, her gönderimde koşar |
 | 45 | Gereksiz istek | 🟢 | Değişiklik yoksa 0 KB cevap |
 | 46 | Uzun liste | 🟢 | 50'şer çizilir, tarayıcı testi var |
 | 47 | Açılış süresi | 🟢 | Yerelde ilk 0,7-1,4 sn, sonraki 0,1-0,3 sn |
@@ -55,7 +55,7 @@
 | 55 | Regresyon testleri | 🟢 | |
 | 56 | Merkezi günlük | 🟢 | Sunucu ve uygulama hataları veritabanında 30 gün durur ([isletim.md](isletim.md)), testli; hata dışındaki günlükler Render'da |
 | 57 | Hata izleme | 🟢 | Sentry'siz ([0004](adr/0004-hata-izleme.md)) |
-| 58 | Performans metrikleri | 🟢 | `/health/metrics` |
+| 58 | Performans metrikleri | 🟢 | `/health/metrics` ve uygulamada Sistem durumu panosu |
 | 59 | Sağlık uçları | 🟢 | `/health/ready` eklendi |
 | 60 | Docker imajı | 🟢 | İmaj GitHub'da derlenip tarayıcıyla denendi, Render'da yayında |
 | 61 | Yayın / geliştirme ayrımı | 🟢 | [isletim.md](isletim.md) |
@@ -69,7 +69,7 @@
 | 72 | Demo hesabı | 🟢 | Giriş ekranında |
 | 73 | Test sonuçlarını yayımla | 🟢 | 54 ile aynı |
 | 74 | Düzenli commit | 🟢 | |
-| 75 | ADR | 🟢 | [7 karar](adr/README.md) |
+| 75 | ADR | 🟢 | [8 karar](adr/README.md) |
 | 76 | Bildirim | 🟢 | Web: Edge'e Microsoft bildirim servisi üzerinden gerçek bildirim geldi (0,5 sn). Android uygulamasında yok, Firebase gerekir |
 | 77 | Kategoriler | 🟢 | Zaten vardı |
 | 78 | Aylık rapor | 🟢 | |

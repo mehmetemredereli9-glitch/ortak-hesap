@@ -3,7 +3,7 @@ import { Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { resetPassword } from '../src/api';
 import { Screen } from '../src/Screen';
-import { Button, notify, s } from '../src/ui';
+import { Button, notify, s, colors } from '../src/ui';
 import { t } from '../src/i18n';
 
 // E-postadaki bağlantı buraya açılır: /reset?token=...
@@ -30,7 +30,7 @@ export default function ResetPassword() {
   return (
     <Screen contentContainerStyle={{ paddingTop: 32 }}>
       <View style={[s.card, { gap: 10, padding: 18 }]}>
-        <Text style={{ fontSize: 20, fontWeight: '700', color: '#111827' }}>{t('Yeni şifre belirle')}</Text>
+        <Text style={{ fontSize: 20, fontWeight: '700', color: colors.text }}>{t('Yeni şifre belirle')}</Text>
         {!token ? (
           <Text style={s.muted}>{t('Bağlantı eksik. E-postadaki bağlantıyı yeniden aç ya da yeniden şifre sıfırlama iste.')}</Text>
         ) : (
