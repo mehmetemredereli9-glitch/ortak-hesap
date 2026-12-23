@@ -311,6 +311,32 @@ test('ortak cihazda iz kalmaz: veri yalnız sekmede durur, internetsiz kayıt ka
   expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('ortakhesap.')))).toEqual([]);
 });
 
+// Anlık haber: 15 saniyelik yoklama beklenmez. Bağlantı kurulamazsa (engelleyen ağ, eski sunucu) yoklama işi görür.
+for (const blocked of [false, true])
+  test(blocked ? 'anlık haber bağlantısı engelliyken değişiklik yoklamayla görünür' : 'başkasının eklediği harcama birkaç saniyede kendiliğinden görünür', async ({ browser }) => {
+    test.setTimeout(60_000);
+    const [one, two] = [await (await browser.newContext()).newPage(), await (await browser.newContext()).newPage()];
+    if (blocked) await two.routeWebSocket(/\/api\/live/, (ws) => ws.close());
+    const connected = blocked ? null : two.waitForEvent('websocket', { predicate: (ws) => ws.url().endsWith('/api/live') });
+    await one.goto('/login');
+    await one.getByRole('button', { name: 'Demo olarak dene' }).click();
+    await expect(one.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
+    await two.context().addCookies(await one.context().cookies()); // aynı hesabın ikinci cihazı
+    const storage = await one.evaluate(() => JSON.stringify(localStorage));
+    await two.goto('/login');
+    await two.evaluate((s) => Object.entries(JSON.parse(s) as Record<string, string>).forEach(([k, v]) => localStorage.setItem(k, v)), storage);
+    await two.goto('/');
+    await expect(two.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
+    if (connected) await (await connected).waitForEvent('framereceived'); // el sıkışma bitti
+
+    await one.getByRole('button', { name: 'Harcama ekle' }).click();
+    await one.getByLabel('Tutar (TL)').fill('77');
+    await one.getByLabel('Açıklama').fill('Anlık simit');
+    await one.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+    await expect(one.getByRole('button', { name: /Anlık simit/ })).toBeVisible();
+    await expect(two.getByRole('button', { name: /Anlık simit/ })).toBeVisible({ timeout: blocked ? 25_000 : 5_000 });
+  });
+
 test('7 gün kullanılmayan cihazdaki grup verisi silinir', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Demo olarak dene' }).click();

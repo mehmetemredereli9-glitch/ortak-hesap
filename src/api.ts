@@ -38,11 +38,11 @@ export const session = { token: read(TOKEN), groupId: read(GROUP) };
 
 // Oturum bitince ekran kendiliğinden yeniden çizilir; girişe dönüş yalnız logout'taki yönlendirmeye bağlı kalmaz.
 const watchers = new Set<() => void>();
-const subscribe = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
+export const onSessionChange = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
 const signedIn = () => session.token !== null;
-export const useSignedIn = () => useSyncExternalStore(subscribe, signedIn, signedIn);
+export const useSignedIn = () => useSyncExternalStore(onSessionChange, signedIn, signedIn);
 const currentGroup = () => session.groupId;
-export const useGroupId = () => useSyncExternalStore(subscribe, currentGroup, currentGroup);
+export const useGroupId = () => useSyncExternalStore(onSessionChange, currentGroup, currentGroup);
 
 // Giriş ekranının nasıl açılacağı: oturum neden kapandı, kayıt formu mu isteniyor (demodan gelen).
 type LoginHint = { reason?: string; register?: boolean };

@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
+    "@microsoft/signalr": "^11.0.0",
     "@react-native-community/datetimepicker": "9.2.1",
     "expo": "~58.1.4",
     "expo-constants": "~58.0.16",

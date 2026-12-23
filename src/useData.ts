@@ -2,18 +2,19 @@ import { useCallback, useState } from 'react';
 import { AppState } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { ApiError, flushQueue, forgetGroup, load, renewSession, session, useGroupId, type Data } from './api';
+import { isLive, keepLive, watchLive } from './live';
 import { notify } from './ui';
 import { t } from './i18n';
 
 const empty: Data = { name: '', people: [], expenses: [] };
 const POLL_MS = 15_000;
+const LIVE_EVERY = 4; // anlık haber bağlantısı varken dört yoklamadan biri: kaçan haberi ve bekleyen kaydı tamamlar
 // Son yüklenen veri: yeni açılan ekran (ör. harcama ekle) boş liste yerine bununla başlar.
 let cache = { groupId: null as string | null, data: empty, offline: false };
 
-// Ekran öndeyken önce internetsiz eklenenleri gönderir, sonra seçili grubun verisini çeker ve 15 sn'de bir tazeler
-// (başka üyenin eklediği harcama sayfa yenilenmeden görünsün). İnternet yoksa cihazdaki son veri gösterilir, offline true olur.
+// Ekran öndeyken önce internetsiz eklenenleri gönderir, sonra seçili grubun verisini çeker. Başka üyenin değişikliği
+// anında haber gelince (live.ts), bağlantı yoksa 15 sn'de bir sorularak görünür. İnternet yoksa cihazdaki son veri gösterilir, offline true olur.
 // İkinci değer elle yenilemek için.
-// shortcut: anlık güncelleme yerine yoklama; Faz 3'te realtime (SignalR) ile değişecek.
 export function useData() {
   const groupId = useGroupId();
   const [last, setLast] = useState(cache);
@@ -43,9 +44,20 @@ export function useData() {
   useFocusEffect(useCallback(() => {
     reload();
     // Arka plandaki sekme ya da uygulama sormaz: unutulan bir sekme veritabanını hiç uyutmaz, ücretsiz süreyi bitirirdi.
-    const timer = setInterval(() => AppState.currentState === 'active' && reload(true), POLL_MS);
-    const back = AppState.addEventListener('change', (state) => state === 'active' && reload(true));
-    return () => { clearInterval(timer); back.remove(); };
-  }, [reload]));
+    let round = 0;
+    keepLive();
+    const timer = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      keepLive();
+      if (++round % LIVE_EVERY === 0 || !isLive()) reload(true);
+    }, POLL_MS);
+    const stopWatching = watchLive((changed) => (changed === null || changed === groupId) && reload(true));
+    const back = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      keepLive();
+      reload(true);
+    });
+    return () => { clearInterval(timer); stopWatching(); back.remove(); };
+  }, [reload, groupId]));
   return [data, () => reload(), offline] as const;
 }

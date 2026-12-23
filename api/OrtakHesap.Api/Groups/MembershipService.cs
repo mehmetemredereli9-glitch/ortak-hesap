@@ -33,7 +33,7 @@ public static class MembershipService
             .OrderBy(p => p.CreatedAt).Select(p => new { p.Id, p.Name }).ToListAsync());
     }
 
-    internal static async Task<Result> Join(CodeReq r, Guid uid, AppDb db)
+    internal static async Task<Result> Join(CodeReq r, Guid uid, AppDb db, Live live)
     {
         // Demo hesabı 24 saat sonra silinir; gerçek bir gruba girip orada iz bırakmasın.
         if (await Demo.Users(db).AnyAsync(x => x.Id == uid)) return Result.Forbidden("Demo hesabıyla gruba katılamazsın. Ücretsiz kayıt olup aynı kodu kullan.");
@@ -63,6 +63,7 @@ public static class MembershipService
         }
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        live.Changed(invite.GroupId);
         var group = await db.Groups.FindAsync(invite.GroupId);
         return Result.Of(new { group!.Id, group.Name });
     }

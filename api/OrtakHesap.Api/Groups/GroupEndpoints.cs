@@ -18,7 +18,7 @@ public static class GroupEndpoints
         var own = app.MapGroup("/groups").RequireAuthorization().AddEndpointFilter(async (ctx, next) => Http(await next(ctx))); // üyelik aranmayan yollar
         own.MapPost("", (NameReq r, ClaimsPrincipal u, AppDb db) => MembershipService.Create(r, UserId(u), db));
         own.MapPost("/join/people", (CodeReq r, ClaimsPrincipal u, AppDb db) => MembershipService.JoinCandidates(r, UserId(u), db)).RequireRateLimiting("join");
-        own.MapPost("/join", (CodeReq r, ClaimsPrincipal u, AppDb db) => MembershipService.Join(r, UserId(u), db)).RequireRateLimiting("join");
+        own.MapPost("/join", (CodeReq r, ClaimsPrincipal u, AppDb db, Live live) => MembershipService.Join(r, UserId(u), db, live)).RequireRateLimiting("join");
 
         // Her değişiklik geçmişe yazılır (tek istisna ilk fiş, o ayrıca sayılır): ikisi de aynıysa grup değişmemiştir.
         // version: yeni sürüm cevaba alan eklerse eski kopya kullanılmasın.

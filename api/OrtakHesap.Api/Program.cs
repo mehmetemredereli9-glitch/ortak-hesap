@@ -18,6 +18,8 @@ Tokens.AddTo(builder.Services, tokens);
 builder.Services.AddSingleton<Mailer>();
 builder.Services.AddSingleton<EmailVerification>();
 builder.Services.AddSingleton<Push>();
+builder.Services.AddSingleton<Live>();
+builder.Services.AddSignalR(o => o.MaximumReceiveMessageSize = 1024); // istemci yalnız el sıkışma ve canlılık iletisi gönderir
 builder.Services.AddHostedService<KeepAwake>();
 
 // Yayında site ile API aynı adrestedir, başka siteye izin gerekmez; gereken adres Cors:Origins ile verilir. Geliştirmede her kaynak açık.
@@ -80,6 +82,7 @@ app.MapDemo();
 app.MapAccount();
 app.MapPush();
 app.MapClientErrors();
+app.MapHub<LiveHub>("/live", o => o.CloseOnAuthenticationExpiration = true);
 
 // Bu yolun altındaki her uç nokta: kullanıcı grubun üyesi değilse 403.
 var grp = app.MapGroup("/groups/{groupId:guid}").RequireAuthorization().AddEndpointFilter(async (ctx, next) =>
@@ -89,7 +92,13 @@ var grp = app.MapGroup("/groups/{groupId:guid}").RequireAuthorization().AddEndpo
     var uid = UserId(http.User);
     var db = http.RequestServices.GetRequiredService<AppDb>();
     if (!await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId == uid)) return Results.Forbid();
-    try { return Http(await next(ctx)); }
+    try
+    {
+        var result = Http(await next(ctx));
+        // Başarılı her değişiklik gruptaki açık uygulamalara haber verilir.
+        if (!HttpMethods.IsGet(http.Request.Method) && result is IStatusCodeHttpResult { StatusCode: null or < 400 }) http.RequestServices.GetRequiredService<Live>().Changed(groupId);
+        return result;
+    }
     catch (DbUpdateConcurrencyException) { return Error(changedMeanwhile, 409); } // iki kişi aynı anda kaydetti
     catch (DbUpdateException e) when (Db.IsConstraint(e)) { return Error("Bu sırada grupta bir şey değişti. Yenileyip yeniden deneyin.", 409); }
 });
