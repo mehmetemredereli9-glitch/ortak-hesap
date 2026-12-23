@@ -90,7 +90,7 @@ function ActivityList() {
                     <View style={[st.badge, { backgroundColor: k.color }]}><Text style={st.badgeIcon}>{k.icon}</Text></View>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={st.line}>{`${a.userId === me ? `${a.actor} (sen)` : a.actor} ${k.verb}`}</Text>
+                    <Text style={st.line}>{`${a.userId === me ? t('{0} (sen)', a.actor) : a.actor} ${k.verb}`}</Text>
                     {a.title !== null && (
                       <Text style={[s.trTitle, deleted && st.struck]} numberOfLines={1}>
                         {a.amountCents === null ? a.title : `${a.title} · ${formatCents(a.amountCents)}`}

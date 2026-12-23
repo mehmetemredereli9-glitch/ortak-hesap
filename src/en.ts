@@ -453,4 +453,5 @@ export const en: Record<string, string> = {
   'fazla': 'more',
   'az': 'less',
   '{0} adet': '{0} items',
+  '{0} (sen)': '{0} (you)',
 };

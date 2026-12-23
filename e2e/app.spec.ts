@@ -506,6 +506,7 @@ test('İngilizce seçilir, yenilenince kalır, Türkçeye dönülür', async ({ 
   await page.reload();
   await page.getByRole('button', { name: 'Try the demo' }).click();
   await expect(page.getByText('Settle up', { exact: true })).toBeVisible();
+  await expect(page.getByText('(you)').first()).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   // Çevrilmemiş metin kalmasın: ekranda Türkçe harf yalnız kullanıcının yazdığı adlarda olabilir.
   await page.getByRole('button', { name: /Groups/ }).click();

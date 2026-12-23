@@ -207,7 +207,7 @@ function GroupHome() {
               onPress={() => router.push(`/person/${p.id}`)} accessibilityRole="button">
               <Avatar name={p.name} index={i} />
               <View style={{ flex: 1 }}>
-                <Text style={s.trTitle} numberOfLines={1}>{p.id === me?.id ? `${p.name} (sen)` : hasLeft(p) ? t('{0} (ayrıldı)', p.name) : p.name}</Text>
+                <Text style={s.trTitle} numberOfLines={1}>{p.id === me?.id ? t('{0} (sen)', p.name) : hasLeft(p) ? t('{0} (ayrıldı)', p.name) : p.name}</Text>
                 <Text style={s.trSub}>{t('Ödedi {0} · Payı {1}', formatCents(x.paid), formatCents(x.share))}</Text>
               </View>
               <Text style={[s.trAmount, { color: balanceColor(x.balance) }]}>{signed(x.balance)}</Text>
