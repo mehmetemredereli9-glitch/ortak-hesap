@@ -7,6 +7,10 @@ on:
   schedule:
     - cron: '17 */3 * * *'
     - cron: '47 9 * * *' # yedek yaşı, günde bir
+  # Bu dosya değişince hemen denenir. Render bütün işler yeşilse yayımlar: sürüm yayına çıktıysa bu iş de geçmiştir.
+  push:
+    branches: [master]
+    paths: ['.github/workflows/nabiz.yml']
   workflow_dispatch:
     inputs:
       ariza:
@@ -45,7 +49,7 @@ jobs:
           echo "$olcum" | jq -e '.recentServerErrors == 0' > /dev/null || { echo "Hata var: Render günlüklerinde Error satırlarına bakın"; exit 1; }
   # Yedeği sahibinin bilgisayarı alır; bilgisayar kapalı kalırsa ya da görev bozulursa oradan uyarı gelemez, burası söyler.
   yedek:
-    if: github.event.schedule == '47 9 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.ariza)
+    if: github.event.schedule == '47 9 * * *' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.ariza)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

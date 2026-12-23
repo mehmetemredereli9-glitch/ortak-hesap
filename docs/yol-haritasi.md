@@ -53,7 +53,7 @@
 | 53 | CI tamamı yeşil | 🟢 | `5780141` gönderiminde üç iş de yeşil (23 Aralık 2026) |
 | 54 | Raporları Actions'ta yayımla | 🟢 | Özet ve rapor dosyası yükleyen adımlar `5780141` koşusunda hatasız bitti |
 | 55 | Regresyon testleri | 🟢 | |
-| 56 | Merkezi günlük | 🟡 | JSON günlük Render'da toplanır; ayrı günlük servisi yok |
+| 56 | Merkezi günlük | 🟢 | Sunucu ve uygulama hataları veritabanında 30 gün durur ([isletim.md](isletim.md)), testli; hata dışındaki günlükler Render'da |
 | 57 | Hata izleme | 🟢 | Sentry'siz ([0004](adr/0004-hata-izleme.md)) |
 | 58 | Performans metrikleri | 🟢 | `/health/metrics` |
 | 59 | Sağlık uçları | 🟢 | `/health/ready` eklendi |
@@ -61,7 +61,7 @@
 | 61 | Yayın / geliştirme ayrımı | 🟢 | [isletim.md](isletim.md) |
 | 62 | Gizli anahtarlar | 🟢 | Depoda yok |
 | 63 | Otomatik yedek | 🟢 | Her gün, üç yerde |
-| 64 | Geri dönüş planı | 🔵 | [isletim.md](isletim.md); Render'da prova edilmedi |
+| 64 | Geri dönüş planı | 🟢 | [isletim.md](isletim.md); eski sürüm yeni veritabanıyla yerel PostgreSQL'de denendi. Render'daki Rollback düğmesine basılmadı |
 | 65 | Canlı izleme | 🔵 | Canlıda `/api/health/metrics` çalışıyor; `nabiz.yml` yeni sürümle henüz koşmadı |
 | 66-69 | README, mimari, ER, API | 🟢 | Eksik uç nokta testi düşürür |
 | 70 | Ekran görüntüleri | 🟢 | README |

@@ -31,7 +31,7 @@ const sections: [string, string[]][] = [
   ]],
   ['Bildirim ve hata kaydı', [
     'Bildirim yalnız sen açarsan gönderilir. Tarayıcının verdiği bildirim adresi saklanır; bildirim Google, Mozilla, Microsoft ya da Apple sunucularından geçer. İçi boş gider: kim, ne, kaç lira yazmaz. Kapatınca ya da çıkış yapınca adres silinir.',
-    'Uygulama beklenmedik bir hata verirse hatanın teknik metni ve ekranın yolu sunucuya gönderilir; hesabın, adın ve davet kodun eklenmez. Bunlar sunucunun geçici kayıtlarında durur.',
+    'Uygulama beklenmedik bir hata verirse hatanın teknik metni ve ekranın yolu sunucuya gönderilir; hesabın, adın ve davet kodun eklenmez. Bunlar sunucunun geçici kayıtlarında ve veritabanında durur; 30 günden eskiler, yeni bir hata kaydedilirken silinir.',
   ]],
   ['Ne zaman silinir?', [
     'Hesabını "Gruplar" ekranından silebilirsin. Adın, e-postan ve şifren hesaptan hemen silinir.',

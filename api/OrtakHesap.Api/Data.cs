@@ -94,6 +94,17 @@ public class Activity
     public string? Detail { get; set; } // ödeyen ve paylar; düzenlemede "Tutar: eski → yeni" satırları
 }
 
+// Sunucu ve uygulama hatalarının kalıcı kaydı (Observability). Kullanıcı ya da grup bilgisi yazılmaz.
+public class ErrorLog
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateTime At { get; set; } = DateTime.UtcNow;
+    public required string Source { get; set; } // server | client
+    public string? Code { get; set; } // kullanıcıya gösterilen hata kodu
+    public required string Message { get; set; }
+    public required string Detail { get; set; }
+}
+
 // options tipi açık: PgDb aynı modeli PostgreSQL ve kendi migration'larıyla kullanır.
 public class AppDb(DbContextOptions options) : DbContext(options)
 {
@@ -108,12 +119,14 @@ public class AppDb(DbContextOptions options) : DbContext(options)
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<LoginTry> LoginTries => Set<LoginTry>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+    public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<User>().HasIndex(u => u.Email).IsUnique();
         b.Entity<Session>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
         b.Entity<Session>().Ignore(x => x.Lifetime);
+        b.Entity<ErrorLog>().HasIndex(x => x.At);
         b.Entity<PushSubscription>().HasKey(x => x.SessionId);
         b.Entity<PushSubscription>().HasOne<Session>().WithMany().HasForeignKey(x => x.SessionId);
         b.Entity<LoginTry>().HasKey(x => new { x.UserId, x.Ip });

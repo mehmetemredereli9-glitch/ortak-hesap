@@ -54,6 +54,37 @@ namespace OrtakHesap.Api.Migrations
                     b.ToTable("Activities");
                 });
 
+            modelBuilder.Entity("OrtakHesap.Api.ErrorLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Code")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.ToTable("ErrorLogs");
+                });
+
             modelBuilder.Entity("OrtakHesap.Api.Expense", b =>
                 {
                     b.Property<Guid>("Id")

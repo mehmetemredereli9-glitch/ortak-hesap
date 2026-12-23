@@ -8,8 +8,8 @@ Kullanıcı hata aldığında şikâyetini beklemeden bilmek gerekir. Sentry gib
 
 ## Karar
 
-Sunucu hataları tek yerde yakalanır, kullanıcıya kod gösterilir. Uygulama hataları `/client-errors` ile gelir. Sayaçlar bellektedir; `nabiz.yml` bakar ve uyarır.
+Sunucu hataları tek yerde yakalanır, kullanıcıya kod gösterilir. Uygulama hataları `/client-errors` ile gelir. İkisi de `ErrorLogs` tablosuna yazılır ve 30 gün saklanır. Sayaçlar bellektedir; `nabiz.yml` bakar ve uyarır.
 
 ## Bedeli
 
-Yeniden başlayınca sayaç sıfırlanır, günlük Render'ın sakladığı süreyle sınırlıdır. Birden çok sunucuya geçilirse ya da hata geçmişi gerekirse Sentry eklenmelidir.
+Yeniden başlayınca sayaç sıfırlanır. Hata dışındaki günlükler Render'ın sakladığı süreyle sınırlıdır. Veritabanı çalışmazken oluşan hatalar tabloya yazılamaz, yalnız Render günlüğünde kalır. Hataların gruplanması ya da anlık uyarı gerekirse Sentry eklenmelidir.

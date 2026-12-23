@@ -63,6 +63,9 @@ sequenceDiagram
 erDiagram
   User ||--o{ Session : "açar"
   Session ||--o| PushSubscription : "bildirim adresi"
+  ErrorLog { guid Id PK
+    string Source "server | client"
+    string Code }
   User ||--o{ LoginTry : "hatalı giriş"
   User ||--o{ GroupMember : "üyelik"
   Group ||--o{ GroupMember : ""

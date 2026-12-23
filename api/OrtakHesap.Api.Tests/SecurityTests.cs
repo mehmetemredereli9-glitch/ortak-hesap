@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace OrtakHesap.Api.Tests;
@@ -133,6 +134,17 @@ public class SecurityTests(Factory f) : IClassFixture<Factory>
         Assert.Contains("bu kodu yaz", body);
         Assert.DoesNotContain("gizli", body);
         Assert.Equal(1, (await c.GetFromJsonAsync<JsonElement>("/health/metrics")).GetProperty("recentServerErrors").GetInt32());
+
+        // Kalıcı kayıt: kullanıcının gördüğü kodla bulunur; 30 günden eskisi yeni kayıt yazılırken silinir.
+        using var scope = broken.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        var log = await db.ErrorLogs.AsNoTracking().SingleAsync(e => e.Source == "server" && e.Detail.Contains("gizli ayrıntı"));
+        Assert.Contains(log.Code!, body);
+        Assert.Contains("GET /push/key", log.Message);
+        await db.ErrorLogs.Where(e => e.Id == log.Id).ExecuteUpdateAsync(s => s.SetProperty(e => e.At, DateTime.UtcNow.AddDays(-31)));
+        await c.PostAsJsonAsync("/client-errors", new { message = "kalıcı", page = "/reset?token=sir", stack = "x" });
+        Assert.False(await db.ErrorLogs.AnyAsync(e => e.Id == log.Id));
+        Assert.Equal("/reset\nx", (await db.ErrorLogs.AsNoTracking().SingleAsync(e => e.Message == "kalıcı")).Detail);
     }
 
     [Fact]

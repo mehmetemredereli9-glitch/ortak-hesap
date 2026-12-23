@@ -14,6 +14,7 @@
 ## İzleme
 
 - **Günlük:** Render paneli, Logs. Kullanıcının söylediği hata kodunu aratın (`Hata kodu ab12cd34`); hemen üstündeki satır hatanın kendisidir. Uygulamada oluşan hatalar `Uygulama hatası` ile başlar.
+- **Kalıcı hata kaydı:** Render günlüğü birkaç gün sonra silinir; sunucu ve uygulama hataları veritabanında 30 gün durur. Neon panelinde SQL Editor: `SELECT "At", "Source", "Code", "Message", "Detail" FROM "ErrorLogs" ORDER BY "At" DESC LIMIT 50;` Belirli bir kod için `WHERE "Code" = 'ab12cd34'`. Kaynak başına günde en çok 200 kayıt yazılır; veritabanı çalışmıyorsa hata yalnız Render günlüğündedir.
 - **Sayılar:** `/api/health/metrics`. Yeniden başlayınca sıfırlanır.
 - **Uyarı:** `nabiz.yml` 3 saatte bir siteye, veritabanına ve son hatalara bakar; sorun varsa GitHub e-posta atar.
 
@@ -25,7 +26,7 @@
 
 Yayın takılırsa: Render bütün GitHub işlerine bakar. Son 3 saatte sunucu hatası olduysa `Nabız` kırmızıdır ve düzeltmeyi de bekletebilir; yeni bir paket açığı CI'ı durdurabilir. İkisinde de Render panelinden **Manual Deploy** ile yayınlayın.
 
-Veritabanı geri alınmaz ve gerekmez: şema değişiklikleri yalnız ekler, önceki sürüm yeni sütunları görmezden gelir. Sütun silmek ya da adını değiştirmek gerekirse iki ayrı sürüme bölün.
+Veritabanı geri alınmaz ve gerekmez: şema değişiklikleri yalnız ekler, önceki sürüm yeni sütunları görmezden gelir. Prova (23 Aralık 2026, yerel PostgreSQL): `313fb7d` yeni sürümün veritabanıyla açıldı, giriş, ekleme ve düzenleme çalıştı; yeniden yeni sürüme geçince kayıtlar ve bütçe duruyordu. Sütun silmek ya da adını değiştirmek gerekirse iki ayrı sürüme bölün.
 
 ## Veri bozulduysa
 
