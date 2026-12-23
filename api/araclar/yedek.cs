@@ -112,7 +112,8 @@ if (command == "al")
         {
             var cols = string.Join(", ", (await Column($"SELECT column_name::text FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '{t}' ORDER BY ordinal_position")).Select(Q));
             await using var w = new StreamWriter(zip.CreateEntry($"{t}.csv").Open());
-            using var r = await db.BeginTextExportAsync($"COPY {Q(t)} ({cols}) TO STDOUT (FORMAT csv, HEADER)");
+            // Sıra sabit: PostgreSQL geri yüklenen satırı boş bulduğu sayfaya koyar, sırasız okununca aynı verinin iki yedeği farklı çıkıyordu.
+            using var r = await db.BeginTextExportAsync($"COPY (SELECT {cols} FROM {Q(t)} ORDER BY {cols}) TO STDOUT (FORMAT csv, HEADER)");
             var buffer = new char[81920];
             for (int n; (n = await r.ReadAsync(buffer)) > 0;) await w.WriteAsync(buffer.AsMemory(0, n));
         }

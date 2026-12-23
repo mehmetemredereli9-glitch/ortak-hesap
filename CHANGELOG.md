@@ -16,6 +16,7 @@ Sürüm numarası [anlamsal sürümlemeye](https://semver.org/lang/tr/) göre ve
 
 ### Düzeltilen
 
+- Aynı verinin iki yedeği satır sırası yüzünden farklı görünebiliyordu; yedek artık sabit sırayla yazılır.
 - Aynı anda gelen iki itirazdan biri ötekinin notunu siliyordu. Silme ve itiraz da artık grup kilidiyle sıraya girer.
 
 ### Test

@@ -47,7 +47,7 @@
 
 ## Bu testlerin göstermediği
 
-- Android uygulamasının gerçek telefonda çalışması: yalnız emülatörde, 1.0.0 (`016ab47`) kodundan derlenen APK ile denendi (internetsiz kayıt, kamerayla fiş çekme, kamera izninin reddi, karanlık tema).
+- Android uygulamasının gerçek telefonda çalışması: yalnız emülatörde, 1.1.0 kodundan derlenen APK ile denendi (internetsiz kayıt, sürüklenen pay çubuğu, eşitleme ekranı, analiz paneli, gözlem panosu, karanlık tema). Kamerayla fiş çekme ve kamera izninin reddi 1.0.0 ile denendi, o kod değişmedi.
 - Canlı sitenin 20 eşzamanlı istemciden fazlasında ya da uzun süreli yükte davranışı ([performans.md](performans.md)).
 - iPhone sütunu WebKit motorudur, gerçek iPhone değildir.
 - WCAG taraması otomatiktir; ekran okuyucuyla elle deneme yapılmadı.
