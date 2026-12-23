@@ -24,14 +24,14 @@ watchErrors();
 
 const HeaderLink = ({ label, to }: { label: string; to: '/stats' | '/groups' }) => (
   <Pressable onPress={() => router.push(to)} accessibilityRole="button" accessibilityLabel={label} hitSlop={10} style={{ paddingHorizontal: 12 }}>
-    <Text style={{ color: colors.primary, fontSize: 16, fontWeight: '600' }}>{label}</Text>
+    <Text style={{ color: colors.dark, fontSize: 16, fontWeight: '600' }}>{label}</Text>
   </Pressable>
 );
 
 export default function Layout() {
   return (<>
     <StatusBar style="dark" />
-    <Stack screenOptions={{ headerTintColor: colors.primary }}>
+    <Stack screenOptions={{ headerTintColor: colors.dark, headerStyle: { backgroundColor: colors.tint }, headerShadowVisible: false }}>
       <Stack.Screen name="index" options={{
         title: 'Ortak Hesap',
         headerLeft: () => <HeaderLink label={t('👥 Gruplar')} to="/groups" />,

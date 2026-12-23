@@ -351,6 +351,7 @@ export const en: Record<string, string> = {
   'Önceki {0} göre {1}': '{1} than the previous {0}',
   'aynı': 'the same',
   'Ortalama': 'Average',
+  'Ortalama {0}': 'Average {0}',
   'Kişi başı': 'Per person',
   'Son 6 ay': 'Last 6 months',
   'Son 8 hafta': 'Last 8 weeks',

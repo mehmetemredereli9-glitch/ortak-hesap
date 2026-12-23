@@ -5,13 +5,14 @@ import { formatCents, parseAmount, type Category, type PaymentMethod } from './d
 import { reloadAppAsync } from 'expo';
 import { lang, locale, saveOtherLang, t } from './i18n';
 
+// Renkler halka grafikte yan yana gelince renk körlerince de ayırt edilecek biçimde seçildi; değişirse yeniden denetlenmeli.
 export const CATEGORY: Record<Category, { label: string; icon: string; color: string }> = {
-  market: { label: t('Market'), icon: '🛒', color: '#0f766e' },
-  food: { label: t('Yemek'), icon: '🍽️', color: '#ea580c' },
-  bills: { label: t('Fatura'), icon: '💡', color: '#2563eb' },
-  rent: { label: t('Kira'), icon: '🏠', color: '#7c3aed' },
-  transport: { label: t('Ulaşım'), icon: '🚕', color: '#ca8a04' },
-  fun: { label: t('Eğlence'), icon: '🎉', color: '#db2777' },
+  market: { label: t('Market'), icon: '🛒', color: '#00b894' },
+  food: { label: t('Yemek'), icon: '🍽️', color: '#f47230' },
+  bills: { label: t('Fatura'), icon: '💡', color: '#257de0' },
+  rent: { label: t('Kira'), icon: '🏠', color: '#6a4ce2' },
+  transport: { label: t('Ulaşım'), icon: '🚕', color: '#f2a600' },
+  fun: { label: t('Eğlence'), icon: '🎉', color: '#e0559a' },
   other: { label: t('Diğer'), icon: '📦', color: '#6b7280' },
 };
 
@@ -35,7 +36,7 @@ export function confirm(title: string, message: string, okText: string, onOk: ()
   ]);
 }
 
-export const colors = { primary: '#0f766e', plus: '#15803d', minus: '#b91c1c', muted: '#6b7280', warn: '#b45309', border: '#e5e7eb', bg: '#f9fafb' };
+export const colors = { primary: '#0f766e', plus: '#15803d', minus: '#b91c1c', muted: '#566170', warn: '#b45309', border: '#dfe7e5', bg: '#f3f7f6', tint: '#cfeee8', dark: '#0b5f58' };
 
 export const METHOD_LABEL: Record<PaymentMethod, string> = { card: t('💳 Kart'), cash: t('💵 Nakit'), transfer: t('🏦 Havale') };
 
@@ -73,7 +74,7 @@ export function Avatar({ name, index, size = 36 }: { name: string; index: number
 export function CategoryIcon({ category, settlement }: { category: Category; settlement?: boolean }) {
   const c = settlement ? { icon: '🤝', color: colors.plus } : CATEGORY[category];
   return (
-    <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: c.color + '1f', alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: c.color + '24', alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ fontSize: 18 }}>{c.icon}</Text>
     </View>
   );
@@ -184,30 +185,29 @@ export function AmountForm({ label, value, onSave }: { label: string; value: num
 
 export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 48 },
-  section: { fontSize: 13, fontWeight: '700', color: colors.muted, // Telefonda büyük harf cihaz diline göre çevrilir; Türkçe olmayan telefonda "KIŞILER" yazardı.
-    textTransform: Platform.OS === 'web' ? 'uppercase' : 'none', marginTop: 8 },
-  card: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 4 },
+  content: { padding: 16, gap: 14, paddingBottom: 48, width: '100%', maxWidth: 760, alignSelf: 'center' },
+  section: { fontSize: 18, fontWeight: '700', color: '#111827', letterSpacing: -0.2, marginTop: 10 },
+  card: { backgroundColor: '#fff', borderRadius: 18, padding: 16, gap: 4, boxShadow: '0 1px 2px rgba(11,79,74,0.08), 0 6px 20px rgba(11,79,74,0.07)' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   title: { fontSize: 16, fontWeight: '600', color: '#111827' },
   muted: { fontSize: 13, color: colors.muted },
   amount: { fontSize: 16, fontWeight: '700', color: '#111827' },
-  input: { minWidth: 0, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
+  input: { minWidth: 0, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16 },
   chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: '#fff', minHeight: 44, justifyContent: 'center' }, // 44: parmakla rahat basılan en küçük boy
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 14, color: '#111827' },
   chipTextOn: { color: '#fff', fontWeight: '600' },
-  button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center' },
+  button: { backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center' },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  buttonSecondary: { backgroundColor: '#e6f2f1' },
-  buttonSmall: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: 8, minHeight: 44, justifyContent: 'center' },
+  buttonSecondary: { backgroundColor: '#ddf1ee' },
+  buttonSmall: { paddingVertical: 7, paddingHorizontal: 14, borderRadius: 12, minHeight: 44, justifyContent: 'center' },
   receipt: { width: '100%', aspectRatio: 3 / 4, borderRadius: 10, backgroundColor: colors.border },
   // Ekranlar arası ortak tasarım: renkli üst kart ve tablo satırları.
-  hero: { backgroundColor: colors.primary, borderRadius: 20, padding: 20, gap: 4 },
+  hero: { backgroundColor: colors.primary, borderRadius: 24, padding: 22, gap: 4, overflow: 'hidden', boxShadow: '0 10px 28px rgba(11,79,74,0.28)' },
   heroLabel: { color: '#ccfbf1', fontSize: 14, fontWeight: '600' },
-  heroValue: { color: '#fff', fontSize: 34, fontWeight: '800', letterSpacing: -0.5 },
-  heroStats: { flexDirection: 'row', marginTop: 14, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 12, paddingVertical: 10 },
+  heroValue: { color: '#fff', fontSize: 40, fontWeight: '800', letterSpacing: -1 },
+  heroStats: { flexDirection: 'row', marginTop: 14, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 14, paddingVertical: 12 },
   heroStat: { flex: 1, alignItems: 'center', gap: 2 },
   heroStatLabel: { color: '#fff', fontSize: 12 },
   heroStatValue: { color: '#fff', fontSize: 15, fontWeight: '700' },

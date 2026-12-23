@@ -10,10 +10,10 @@ import { reportHtml } from '../src/domain/report';
 import { printHtml } from '../src/print';
 import { breakdown, changePercent, periodLabel, periodTotals, shift, startOf, type Period } from '../src/domain/stats';
 import { Avatar, Button, CATEGORY, CategoryIcon, METHOD_LABEL, avatarColor, colors, dayLabel, fullDate, notify, paidBy, signed, s, timeOf } from '../src/ui';
+import { Backdrop, Donut, HeroBackground, PeriodBars } from '../src/Decor';
 import { lang, t } from '../src/i18n';
 
 const COUNT: Record<Period, number> = { week: 8, month: 6 };
-const CHART_HEIGHT = 140;
 
 // Yüzde, toplam 0 iken bölme hatası vermesin.
 const pct = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
@@ -40,7 +40,8 @@ function StatsScreen() {
   const current = totals[Math.min(selected, totals.length - 1)];
   const previous = totals[selected - 1];
   const b = breakdown(expenses, period, current.start);
-  const max = Math.max(...totals.map((t) => t.total), 1);
+  const spentPeriods = totals.filter((x) => x.total > 0);
+  const average = spentPeriods.length > 1 ? Math.round(spentPeriods.reduce((sum, x) => sum + x.total, 0) / spentPeriods.length) : 0;
   const change = previous ? changePercent(current.total, previous.total) : null;
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '?';
   const indexOf = (id: string) => people.findIndex((p) => p.id === id);
@@ -77,6 +78,7 @@ function StatsScreen() {
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content}>
+      <Backdrop />
       <View style={st.segment} accessibilityRole="tablist">
         {(['week', 'month'] as Period[]).map((p) => (
           <Pressable key={p} onPress={() => switchPeriod(p)} style={[st.segmentItem, period === p && st.segmentOn]}
@@ -87,6 +89,7 @@ function StatsScreen() {
       </View>
 
       <View style={s.hero}>
+        <HeroBackground />
         <View style={s.row}>
           <Text style={s.heroLabel}>{periodLabel(current.start, period)}</Text>
           {change !== null && (
@@ -122,19 +125,8 @@ function StatsScreen() {
           <Text style={st.cardTitle}>{period === 'month' ? t('Son 6 ay') : t('Son 8 hafta')}</Text>
           <Text style={s.trSub}>{t('Bir döneme dokun')}</Text>
         </View>
-        <View style={st.chart}>
-          {totals.map((t, i) => {
-            const on = i === selected;
-            return (
-              <Pressable key={t.start.getTime()} style={st.column} onPress={() => setSelected(i)}
-                accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${formatCents(t.total).replace(/,\d+/, '')} ${periodLabel(t.start, period, true)}, ${periodLabel(t.start, period)}`}>
-                <Text style={[st.barValue, !on && { opacity: 0 }]} numberOfLines={1}>{formatCents(t.total).replace(/,\d+/, '')}</Text>
-                <View style={[st.bar, { height: Math.max((t.total / max) * CHART_HEIGHT, 4), backgroundColor: on ? colors.primary : '#d5ebe8' }]} />
-                <Text style={[st.barLabel, on && { color: colors.primary, fontWeight: '700' }]}>{periodLabel(t.start, period, true)}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <PeriodBars selected={selected} onSelect={setSelected} average={average} averageLabel={t('Ortalama {0}', formatCents(average))}
+          bars={totals.map((x) => ({ key: x.start.getTime(), value: x.total, short: periodLabel(x.start, period, true), long: periodLabel(x.start, period) }))} />
       </View>
 
       {b.count === 0 ? (
@@ -147,8 +139,9 @@ function StatsScreen() {
         <>
           <Text style={s.section} accessibilityRole="header">{t('Kategoriler')}</Text>
           <View style={[s.card, s.table]}>
-            {b.byCategory.map(([c, cents], i) => (
-              <View key={c} style={[s.tr, i > 0 && s.trBorder]}>
+            <Donut label={t('Toplam')} value={formatCents(b.total)} slices={(Object.keys(CATEGORY) as Category[]).flatMap((c) => b.byCategory.filter(([k]) => k === c).map(([k, value]) => ({ key: k, value, color: CATEGORY[k].color })))} />
+            {b.byCategory.map(([c, cents]) => (
+              <View key={c} style={[s.tr, s.trBorder]}>
                 <CategoryIcon category={c} />
                 <View style={{ flex: 1, gap: 6 }}>
                   <View style={s.row}>
@@ -221,22 +214,17 @@ function StatsScreen() {
 }
 
 const st = StyleSheet.create({
-  segment: { flexDirection: 'row', backgroundColor: colors.border, borderRadius: 12, padding: 3 },
+  segment: { flexDirection: 'row', backgroundColor: '#ffffffb3', borderRadius: 14, padding: 4 },
   segmentItem: { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
-  segmentOn: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  segmentOn: { backgroundColor: colors.primary },
   segmentText: { fontSize: 14, fontWeight: '600', color: '#4b5563' },
-  segmentTextOn: { color: '#111827' },
+  segmentTextOn: { color: '#fff' },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { fontSize: 12, fontWeight: '700' },
   cardTitle: { fontSize: 15, fontWeight: '700', color: '#111827' },
-  chart: { flexDirection: 'row', alignItems: 'flex-end', height: CHART_HEIGHT + 46, gap: 6 },
-  column: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 6, height: '100%' },
-  bar: { width: '72%', borderRadius: 8 },
-  barValue: { fontSize: 10.5, fontWeight: '700', color: colors.primary },
-  barLabel: { fontSize: 11, color: colors.muted },
   itemPct: { fontSize: 12, color: colors.muted, minWidth: 38, textAlign: 'right' },
-  track: { height: 6, borderRadius: 3, backgroundColor: '#f1f5f9', overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 3 },
+  track: { height: 8, borderRadius: 4, backgroundColor: '#f1f5f9', overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 4 },
   tiles: { flexDirection: 'row', gap: 10 },
   tile: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 14 },
   tileIcon: { fontSize: 22 },

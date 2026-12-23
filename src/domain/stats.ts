@@ -70,3 +70,11 @@ export function periodLabel(start: Date, p: Period, short = false): string {
 // Yüzde değişim; önceki dönem 0 ise anlamsız olduğu için null.
 export const changePercent = (current: number, previous: number) =>
   previous > 0 ? Math.round(((current - previous) / previous) * 100) : null;
+
+// Grafiğin yuvarlak kılavuz değerleri (kuruş), 0 dahil en çok 5 çizgi: 1.120 ₺ için 0, 500, 1.000, 1.500.
+export function niceTicks(max: number): number[] {
+  const rough = Math.max(max, 100) / 4;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].map((n) => n * power).find((n) => n >= rough)!;
+  return Array.from({ length: Math.ceil(Math.max(max, 100) / step) + 1 }, (_, i) => i * step);
+}

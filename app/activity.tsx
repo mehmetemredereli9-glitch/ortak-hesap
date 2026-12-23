@@ -4,6 +4,7 @@ import { Redirect, useFocusEffect } from 'expo-router';
 import { ACTIVITY_PAGE, activity, myUserId, session, type Activity } from '../src/api';
 import { formatCents } from '../src/domain/settle';
 import { Avatar, Button, colors, dayLabel, notify, s, timeOf } from '../src/ui';
+import { Backdrop } from '../src/Decor';
 import { t } from '../src/i18n';
 
 // Her tür için simge, renk ve cümle; bilinmeyen tür (ileride eklenen) düz metinle görünür.
@@ -75,6 +76,7 @@ function ActivityList() {
 
   return (
     <ScrollView tabIndex={0} style={s.screen} contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
+      <Backdrop />
       <Text style={s.trSub}>{t('Grupta kim neyi ne zaman ekledi veya sildi. Silinen kayıtlar da burada kalır.')}</Text>
       {days.map((d) => (
         <View key={d.label} style={{ gap: 6 }}>

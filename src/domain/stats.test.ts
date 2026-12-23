@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { breakdown, changePercent, periodLabel, periodTotals, startOf } from './stats.ts';
+import { breakdown, changePercent, niceTicks, periodLabel, periodTotals, startOf } from './stats.ts';
 import type { Category, Expense } from './settle.ts';
 
 const at = (y: number, m: number, d: number) => new Date(y, m, d, 12).toISOString();
@@ -43,4 +43,12 @@ test('etiketler ve yüzde değişim', () => {
   assert.equal(periodLabel(new Date(2026, 7, 1), 'month', true), 'Ağu');
   assert.equal(changePercent(42000, 10000), 320);
   assert.equal(changePercent(100, 0), null);
+});
+
+test('grafik kılavuzu yuvarlak, en büyük değeri kapsar, 5 çizgiyi geçmez', () => {
+  assert.deepEqual(niceTicks(112000), [0, 50000, 100000, 150000]);
+  for (const max of [0, 1, 99, 100, 101, 45000, 100000, 999999, 123456789]) {
+    const ticks = niceTicks(max);
+    assert.ok(ticks.length >= 2 && ticks.length <= 5 && ticks.at(-1)! >= max, String(max));
+  }
 });

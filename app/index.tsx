@@ -8,6 +8,7 @@ import { monthSpending } from '../src/domain/budget';
 import { formatCents, ledger, settle, summarize } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
 import { Avatar, BudgetBar, Button, CategoryIcon, Loading, balanceColor, colors, confirm, dayLabel, notify, paidBy, s, shareText, signed, timeOf } from '../src/ui';
+import { HeroBackground } from '../src/Decor';
 import { t, locale } from '../src/i18n';
 
 export default function Home() {
@@ -132,6 +133,7 @@ function GroupHome() {
       )}
 
       <View style={s.hero}>
+        <HeroBackground />
         <Text style={s.heroLabel}>{myBalance === null ? t('Grup toplamı') : myBalance > 0 ? t('Alacağın') : myBalance < 0 ? t('Borcun') : t('Bakiyen')}</Text>
         <Text style={s.heroValue}>{myBalance === null ? formatCents(spent.reduce((t, e) => t + e.amountCents, 0)) : myBalance === 0 ? t('Ödeşiksin') : formatCents(Math.abs(myBalance))}</Text>
         <View style={s.heroStats}>

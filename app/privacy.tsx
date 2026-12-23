@@ -1,5 +1,6 @@
 import { ScrollView, Text, View } from 'react-native';
 import { s } from '../src/ui';
+import { Backdrop } from '../src/Decor';
 
 // Metin kodun gerçekten yaptığını anlatır; saklanan veri ya da hizmet değişirse burayı da değiştirin.
 const CONTACT = 'mehmetemredereli9@gmail.com';
@@ -48,6 +49,7 @@ const sections: [string, string[]][] = [
 export default function Privacy() {
   return (
     <ScrollView tabIndex={0} style={s.screen} contentContainerStyle={s.content}>
+      <Backdrop />
       <Text style={s.muted}>Son güncelleme: {UPDATED}</Text>
       {sections.map(([title, lines]) => (
         <View key={title} style={[s.card, { gap: 8 }]}>

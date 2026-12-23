@@ -7,6 +7,7 @@ import { monthSpending } from '../../src/domain/budget';
 import { formatCents, ledger, summarize, type LedgerRow } from '../../src/domain/settle';
 import { Screen } from '../../src/Screen';
 import { AmountForm, Avatar, BudgetBar, Button, CategoryIcon, Loading, METHOD_LABEL, balanceColor, confirm, dayLabel, notify, s, signed, timeOf } from '../../src/ui';
+import { HeroBackground } from '../../src/Decor';
 import { t } from '../../src/i18n';
 
 export default function PersonDetail() {
@@ -63,6 +64,7 @@ export default function PersonDetail() {
     <Screen>
       <Stack.Screen options={{ title: person.name }} />
       <View style={s.hero}>
+        <HeroBackground />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Avatar name={person.name} index={people.indexOf(person)} size={44} />
           <Text style={[s.heroValue, { fontSize: 22 }]} numberOfLines={1}>{hasLeft(person) ? t('{0} (ayrıldı)', person.name) : person.name}</Text>

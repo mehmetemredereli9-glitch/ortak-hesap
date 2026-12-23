@@ -130,8 +130,8 @@ export default function Login() {
 
 const st = StyleSheet.create({
   brand: { alignItems: 'center', gap: 6, marginBottom: 8 },
-  logo: { width: 64, height: 64, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  logoText: { color: '#fff', fontSize: 32, fontWeight: '800' },
-  appName: { fontSize: 26, fontWeight: '800', color: '#111827', marginTop: 4 },
+  logo: { width: 76, height: 76, borderRadius: 24, backgroundColor: colors.primary, boxShadow: '0 10px 24px rgba(11,79,74,0.3)', alignItems: 'center', justifyContent: 'center' },
+  logoText: { color: '#fff', fontSize: 38, fontWeight: '800' },
+  appName: { fontSize: 30, fontWeight: '800', color: colors.dark, letterSpacing: -0.5, marginTop: 8 },
   formTitle: { fontSize: 20, fontWeight: '700', color: '#111827' },
 });
