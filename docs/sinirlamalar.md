@@ -18,6 +18,7 @@ Uygulamanın bilerek yapmadığı ya da henüz kanıtlanmamış yanları. Tarih:
 ## İnternetsiz çalışma
 
 - Yalnız harcama ve ödeme ekleme, düzenleme, silme internetsiz çalışır. Kişi ekleme, davet, itiraz ve ayarlar bağlantı ister.
+- Bağlantı kayıt sırasında donarsa uygulama cevabı en çok 45 saniye bekler, sonra kaydı cihaza alır. İnternet tümden kapalıysa beklemez.
 - Çakışmada alan alan birleştirme yoktur: ilk kaydeden kazanır, ikinciye sorulur ([ADR 0002](adr/0002-cevrimdisi-kuyruk.md)).
 - Web'de internetsiz seçilen fiş fotoğrafı sayfa yenilenince kaybolabilir. Harcama gönderilir, fişi yeniden eklemek gerektiği söylenir.
 - Ortak cihaz seçeneğiyle girilince internetsiz kayıt tutulmaz.
