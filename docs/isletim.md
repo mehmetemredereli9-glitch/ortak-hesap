@@ -46,7 +46,7 @@ Uyarı gelince sırayla:
 
 Yayın takılırsa: Render bütün GitHub işlerine bakar. Son 3 saatte sunucu hatası olduysa `Nabız` kırmızıdır ve düzeltmeyi de bekletebilir; yeni bir paket açığı CI'ı durdurabilir. İkisinde de Render panelinden **Manual Deploy** ile yayınlayın.
 
-Veritabanı geri alınmaz ve gerekmez: şema değişiklikleri yalnız ekler, önceki sürüm yeni sütunları görmezden gelir. Prova (23 Aralık 2026, yerel PostgreSQL): `313fb7d` yeni sürümün veritabanıyla açıldı, giriş, ekleme ve düzenleme çalıştı; yeniden yeni sürüme geçince kayıtlar ve bütçe duruyordu. Aynı prova `bdc2e44` ile yeni indeksli şema arasında da geçti. Render'daki Rollback düğmesiyle canlı prova yapılmadı. Sütun silmek ya da adını değiştirmek gerekirse iki ayrı sürüme bölün.
+Veritabanı geri alınmaz ve gerekmez: şema değişiklikleri yalnız ekler, önceki sürüm yeni sütunları görmezden gelir. Prova (23 Aralık 2026, yerel PostgreSQL): `e050fd3` yeni sürümün veritabanıyla açıldı, giriş, ekleme ve düzenleme çalıştı; yeniden yeni sürüme geçince kayıtlar ve bütçe duruyordu. Aynı prova `bde77b1` ile yeni indeksli şema arasında da geçti. Render'daki Rollback düğmesiyle canlı prova yapılmadı. Sütun silmek ya da adını değiştirmek gerekirse iki ayrı sürüme bölün.
 
 ## Veri bozulduysa
 
