@@ -94,6 +94,13 @@ async function add(page: Page, title: string, amount: string, offline = false) {
   if (offline) await ok(page, 'bu cihazda tutuldu');
   await expect(page.getByRole('button', { name: new RegExp(title) })).toContainText(amount);
 }
+// Bağlantı ya da saat değişince açık sayfa bekleyen kaydı hemen gönderir; o sırada yenilenirse istek yarıda kalır.
+// Hangi sayfanın gönderdiği belli olsun diye değişiklik sayfa kapalıyken yapılır.
+async function reopen(page: Page, change: () => Promise<void>) {
+  await page.goto('about:blank');
+  await change();
+  await page.goto('/');
+}
 async function edit(page: Page, title: string, amount: string, offline = false) {
   await page.getByRole('button', { name: new RegExp(title) }).click();
   await page.getByRole('button', { name: 'Düzenle' }).click();
@@ -189,6 +196,7 @@ test('borcun bir kısmı ödenir, kalan borç doğru görünür', async ({ page 
   await page.getByLabel('Ödenen tutar (TL)').fill('10');
   await expect(page.getByText(/kadarı kalır/)).toBeVisible();
   await page.getByRole('button', { name: 'Ödemeyi kaydet' }).click();
+  await expect(page).toHaveURL(/\/settle$/); // kaydedilince döner; önce yenilenirse istek yarıda kesilir
   await page.goto('/');
   await expect(page.getByRole('button', { name: /ödeme.*10,00/s })).toBeVisible();
 });
@@ -534,8 +542,7 @@ test.describe('sahte sunucu cevabıyla', () => {
     await expect(page.getByRole('button', { name: /E2E red/ })).toContainText('gönderilmedi');
 
     await page.route(/\/expenses$/, (r) => r.fulfill({ status: 400, json: { error: 'Kişi artık yok.' } }));
-    await context.setOffline(false);
-    await page.goto('/');
+    await reopen(page, () => context.setOffline(false));
     await ok(page, 'Bekleyen kayıt');
     await expect(page.getByRole('heading', { name: 'Gönderilemeyenler' })).toBeVisible();
     await expect(page.getByText('E2E red · 77,00')).toBeVisible();
@@ -593,16 +600,17 @@ test.describe('sahte sunucu cevabıyla', () => {
     await add(page, 'E2E takıldı', '60', true);
     let tries = 0;
     await page.route(/\/expenses$/, (r) => { tries++; return r.fulfill({ status: 500, json: { error: 'Beklenmeyen hata' } }); });
+    await page.goto('about:blank');
     await context.setOffline(false);
     const start = Date.now();
     for (let i = 1; i <= 8; i++) {
-      await page.clock.setSystemTime(start + i * 3_660_000); // en uzun bekleyişten fazla
-      await page.goto('/');
+      await reopen(page, () => page.clock.setSystemTime(start + i * 3_660_000)); // en uzun bekleyişten fazla
       await expect.poll(() => tries).toBe(i);
+      // Cihaz hatayı deftere yazmadan sayfa yenilenirse o deneme sayılmamış olur.
+      await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ortakhesap.queue') ?? '[]')[0]?.tries)).toBe(i);
     }
     await expect(page.getByRole('heading', { name: 'Gönderilemeyenler' })).toBeVisible();
-    await page.clock.setSystemTime(start + 9 * 3_660_000);
-    await page.goto('/');
+    await reopen(page, () => page.clock.setSystemTime(start + 9 * 3_660_000));
     await expect(page.getByText('E2E takıldı · 60,00')).toBeVisible();
     expect(tries).toBe(8);
 
@@ -642,8 +650,7 @@ test.describe('sahte sunucu cevabıyla', () => {
     const twin = { title: 'Ödeme', amountCents: 1234, payerId: from, participantIds: [to], kind: 'settlement', method: 'transfer', category: 'other', date: new Date(Date.now() - 3 * 3600_000).toISOString() };
     expect((await page.request.post(`/api/groups/${groupId}/expenses`, { data: twin })).status()).toBe(200);
     const paid = async () => (await amounts(page, 'Ödeme')).filter((c) => c === 1234).length;
-    await context.setOffline(false);
-    await page.goto('/');
+    await reopen(page, () => context.setOffline(false));
     await ok(page, 'Bekleyen kayıt');
     await expect(page.getByText(/zaten kaydedilmiş olabilir/)).toBeVisible();
     expect(await paid()).toBe(1);
