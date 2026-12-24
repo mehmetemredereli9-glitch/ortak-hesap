@@ -2,6 +2,14 @@
 
 Sürüm numarası [anlamsal sürümlemeye](https://semver.org/lang/tr/) göre verilir. Her sürümün etiketi, 1.1.0 ve sonrasının GitHub yayını vardır.
 
+## 1.3.1 (24 Aralık 2026)
+
+### Düzeltilen
+
+- Şifre değişirken arka planda süren istek kullanıcıyı giriş ekranına atabiliyordu; artık yeni oturumla yinelenir.
+- Cihazın deposu doluysa internetsiz kayıt saklanamıyor, sebebi de söylenmiyordu. Önce öteki grupların cihazdaki kopyası silinip yer açılır; yine sığmazsa nedeni yazılır ve form açık kalır.
+- Gruptan ayrılıp dönen kurucu yöneticiliği kendiliğinden geri alıyordu; artık yöneticilik devralan üyede kalır.
+
 ## 1.3.0 (24 Aralık 2026)
 
 ### Yeni

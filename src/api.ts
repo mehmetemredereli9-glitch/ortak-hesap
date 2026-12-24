@@ -4,7 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import type { Slot } from './domain/health';
 import type { Expense, Person } from './domain/settle';
 import { cacheKey, discardMine, keep } from './offline';
-import { BASE, GROUPS, WEB, g, logout, request, session, setGroup, setToken, type ApiError, type Auth } from './session';
+import { BASE, GROUPS, WEB, g, logout, request, session, setGroup, setToken, swapSession, type ApiError, type Auth } from './session';
 import { disk, isShared, read, write } from './storage';
 import { receiptBlob } from './receipt';
 
@@ -85,9 +85,8 @@ export async function receiptDataUrl(path: string): Promise<string> {
 // ---- Hesap güvenliği ----
 
 // Diğer cihazlardaki oturumlar kapanır; bu cihaz yeni token (web'de yeni çerez) alır.
-export async function changePassword(current: string, next: string) {
-  setToken(await request<Auth>('/me/password', 'POST', { current, new: next }), isShared());
-}
+export const changePassword = (current: string, next: string) =>
+  swapSession(request<Auth>('/me/password', 'POST', { current, new: next }).then((auth) => setToken(auth, isShared())));
 
 export const changeEmail = (email: string, password: string) => request<void>('/me/email', 'POST', { email, password });
 

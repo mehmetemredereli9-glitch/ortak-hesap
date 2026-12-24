@@ -295,8 +295,8 @@ test('kuran ayrılınca yetki geçer; iki kayıtlı kişi birleşir', async ({ b
 });
 
 // Kayıt olur; e-posta ve şifreyi de döner ki başka bir "cihazdan" girilebilsin.
-async function signUpWithPassword(browser: Browser) {
-  const page = await (await browser.newContext()).newPage();
+async function signUpWithPassword(browser: Browser, options = {}) {
+  const page = await (await browser.newContext(options)).newPage();
   const [email, password] = [`e2e-${crypto.randomUUID()}@ornek.com`, crypto.randomUUID()];
   await page.goto('/login');
   await page.getByRole('button', { name: 'Hesabım yok, kayıt ol' }).click();
@@ -1022,4 +1022,60 @@ test('dil seçilmediyse tarayıcının dilinde açılır', async ({ browser }) =
     await page.goto('/login');
     await expect(page.getByRole('button', { name: text })).toBeVisible();
   }
+});
+
+test('şifre değişirken yolda olan istek kullanıcıyı çıkışa atmaz', async ({ browser }) => {
+  const { page, password } = await signUpWithPassword(browser, { serviceWorkers: 'block' }); // WebKit'te araya girilebilsin
+  let refuse = () => {}, answer = () => {};
+  const [refused, answered] = [new Promise<void>((r) => { refuse = r; }), new Promise<void>((r) => { answer = r; })];
+  let asked = 0;
+  await page.route(/\/api\/me$/, async (r) => {
+    if (++asked > 1) return r.fallback();
+    await refused; // sunucu eski oturumu kapattıktan sonra cevap verir
+    return r.fulfill({ status: 401 });
+  });
+  await page.route(/\/me\/password$/, async (r) => {
+    const response = await r.fetch();
+    refuse();
+    await answered;
+    return r.fulfill({ response });
+  });
+  await tab(page, 'Hesabım');
+  await expect.poll(() => asked).toBe(1);
+  await page.getByRole('button', { name: 'Şifreyi değiştir' }).click();
+  await page.getByLabel('Mevcut şifre').fill(password);
+  await page.getByLabel('Yeni şifre').fill(crypto.randomUUID());
+  const late = page.waitForResponse((r) => r.url().endsWith('/api/me') && r.status() === 401);
+  await page.getByRole('button', { name: 'Yeni şifreyi kaydet' }).click();
+  await late;
+  answer();
+  await expect(page.getByText('Şifre değişti, diğer cihazlardan çıkıldı')).toBeVisible();
+  await expect.poll(() => asked).toBeGreaterThan(1); // geri çevrilen istek yeni oturumla yinelenir
+  await expect(page).toHaveURL(/\/account$/);
+});
+
+test('depo doluysa internetsiz kayıt başka grubun kopyasının yerine yazılır, yine sığmazsa söylenir', async ({ page, context }) => {
+  await demo(page);
+  // Depoyu son harfine kadar doldurur.
+  const fill = (key: string) => page.evaluate((k) => {
+    let text = localStorage.getItem(k) ?? '';
+    for (let size = 1 << 22; size >= 1; size >>= 1) for (;;) {
+      try { localStorage.setItem(k, text + 'x'.repeat(size)); text += 'x'.repeat(size); } catch { break; }
+    }
+  }, key);
+  await context.setOffline(true);
+  await fill('ortakhesap.cache.baska-grup');
+  await add(page, 'E2E dolu', '70', true);
+  expect(await page.evaluate(() => localStorage.getItem('ortakhesap.cache.baska-grup'))).toBeNull();
+  await fill('baska-uygulama');
+  await page.getByRole('button', { name: 'Harcama ekle' }).click();
+  await page.getByLabel('Tutar (TL)').fill('80');
+  await page.getByLabel('Açıklama').fill('E2E sığmaz');
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  await ok(page, 'Cihazın hafızası dolu');
+  await expect(page.getByLabel('Açıklama')).toHaveValue('E2E sığmaz');
+  // Dolu depoda bile bekleyen kayıt bir kez gider ve kuyruktan çıkar.
+  await reopen(page, () => context.setOffline(false));
+  await expect.poll(() => amounts(page, 'E2E dolu')).toEqual([7000]);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('ortakhesap.queue'))).toBe('[]');
 });

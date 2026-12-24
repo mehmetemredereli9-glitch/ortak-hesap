@@ -477,6 +477,7 @@ export const en: Record<string, string> = {
   'Sunucu hatası ({0})': 'Server error ({0})',
   'Oturumun kapandı. Yeniden giriş yap.': 'Your session has ended. Sign in again.',
   'İnternet yok: değişiklik bu cihazda tutuldu, bağlantı gelince kendiliğinden gönderilecek.': 'No internet: the change is kept on this device and sent when you are back online.',
+  'Cihazın hafızası dolu, değişiklik saklanamadı. Yer aç ya da internet varken yeniden dene.': 'The device storage is full, so the change could not be kept. Free some space or try again when you are online.',
   'İnternet yok. Ortak cihazda kayıt saklanmaz; bağlantı gelince yeniden dene.': 'No internet. Records are not kept on a shared device; try again when you are back online.',
   '"{0}" {1}gönderilemedi: {2} Kayıt silinmedi; ana ekrandaki "Gönderilemeyenler"den düzeltebilirsin.': '"{0}" {1}could not be sent: {2} The record was not deleted; you can fix it under "Not accepted" on the home screen.',
   'düzenlemesi ': 'edit ',

@@ -37,6 +37,6 @@ Uygulamanın bilerek yapmadığı ya da henüz kanıtlanmamış yanları. Tarih:
 ## İşlev
 
 - Bakiye, hesaplaşma ve istatistik yalnız ₺ üzerindendir. Harcama 7 yabancı parayla girilebilir; kur internetten alınmaz, elle yazılır. Ödeme kaydı yalnız ₺'dir.
-- Grubu kuran ayrılıp geri dönerse yöneticilik yeniden ona geçer.
+- Grubu kuran ayrılırsa yöneticilik en eski üyeye geçer; geri dönse de onda kalır. Yöneticilik elle devredilemez.
 - Bir grupta en çok 50 kişi olabilir.
 - Uygulama para aktarmaz, yalnız kim kime ne ödeyecek gösterir.

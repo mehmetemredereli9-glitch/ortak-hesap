@@ -42,7 +42,21 @@ export function keep(key: string, value: unknown) {
 }
 
 const readQueue = (): Queued[] => JSON.parse(disk().getItem(QUEUE) ?? '[]');
-const saveQueue = (q: Queued[]) => disk().setItem(QUEUE, JSON.stringify(q));
+// Depo doluysa önce öteki grupların kopyası silinir (sunucudan yeniden iner); gönderilmemiş kayıt ondan değerlidir.
+function saveQueue(q: Queued[]) {
+  const text = JSON.stringify(q);
+  try {
+    disk().setItem(QUEUE, text);
+  } catch {
+    const now = session.groupId && cacheKey(session.groupId);
+    Object.keys(disk()).filter((k) => k.startsWith(cacheKey('')) && k !== now).forEach((k) => disk().removeItem(k));
+    try {
+      disk().setItem(QUEUE, text);
+    } catch {
+      throw new ApiError(t('Cihazın hafızası dolu, değişiklik saklanamadı. Yer aç ya da internet varken yeniden dene.'), 0);
+    }
+  }
+}
 // İnternet yokken değişikliği cihazda tutar. Ortak cihazda tutmaz: sekme kapanınca sessizce kaybolurdu, kullanıcıya söylenir.
 function keepForLater(next: () => Queued[]): string {
   if (isShared()) throw new ApiError(t('İnternet yok. Ortak cihazda kayıt saklanmaz; bağlantı gelince yeniden dene.'), 0);
@@ -51,7 +65,8 @@ function keepForLater(next: () => Queued[]): string {
 }
 // Kuyruk kullanıcıya bağlı: aynı cihazda başka biri giriş yaparsa öncekinin kayıtları onun adına gönderilmez.
 const mine = (q: Queued) => q.userId === myUserId();
-const queue = { read: readQueue, save: saveQueue, mine };
+// Gönderim turu depo dolu diye yarıda kesilmesin: yazılamazsa eski kuyruk durur, kayıt sonra yeniden gönderilir.
+const queue = { read: readQueue, save: (q: Queued[]) => { try { saveQueue(q); } catch (e) { console.warn('Kuyruk yazılamadı', e); } }, mine };
 export const discardMine = () => saveQueue(readQueue().filter((q) => !mine(q)));
 export const pendingCount = () => readQueue().filter(mine).length;
 // Giriş ekranı: kimse girmemişken cihazda bekleyen kayıtlar unutulmasın; sahibi girer ya da siler.

@@ -575,6 +575,11 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
         // Kurucu ayrılınca yöneticilik en eski üyeye geçer; ayrılan ve kaydı olmayan kişi silinebilir.
         await a.PostAsync($"/groups/{g}/leave", null);
         Assert.Equal(People(group)[2].GetProperty("userId").GetString(), (await Group(c, g)).GetProperty("ownerId").GetString());
+        // Dönünce geri almaz.
+        await Json(await a.PostAsJsonAsync("/groups/join", new { code = await Invite(c, g) }));
+        Assert.Equal(People(group)[2].GetProperty("userId").GetString(), (await Group(c, g)).GetProperty("ownerId").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.PostAsync($"/groups/{g}/people/{people["Cem"]}/remove", null)).StatusCode);
+        await a.PostAsync($"/groups/{g}/leave", null);
         Assert.Equal(HttpStatusCode.Conflict, (await c.DeleteAsync($"/groups/{g}/people/{people["Cem"]}")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await c.DeleteAsync($"/groups/{g}/people/{people["Ali"]}")).StatusCode); // harcaması var
     }

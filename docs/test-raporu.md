@@ -7,11 +7,11 @@
 | Hesap mantığı | 49 / 49 | Satır kapsamı %99, dal %96 |
 | API, SQLite | 160 / 160, 2 test atlanır (yalnız PostgreSQL) | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
 | API, PostgreSQL | 163 / 163 | Yayındaki veritabanı türü |
-| Tarayıcı | 104 / 104 | 52 senaryo; Chromium (Android ölçüsü) ve WebKit (iPhone ölçüsü), ikisi de yayın ayarıyla, WebKit https üzerinden |
+| Tarayıcı | 108 / 108 | 54 senaryo; Chromium (Android ölçüsü) ve WebKit (iPhone ölçüsü), ikisi de yayın ayarıyla, WebKit https üzerinden |
 
 ## Canlı sitede
 
-23 Aralık 2026, `9852b6d`, iki demo hesabıyla betikle: 73 denemenin 73'ü beklenen sonucu verdi. Grup, kişi, harcama, sıfır paylı bölme, ödeme, itiraz, bütçe, CSV, fiş ve grup silme; kimlikleri bilen yabancının 19 isteği (hepsi 403); imzasız, değiştirilmiş ve çıkıştan sonraki anahtar (401); hatalı tutar, bozuk JSON ve sahte fiş (400). E-postayla kayıt, giriş ve şifre sıfırlama canlıda değil yerelde denenir. SQL saldırısına benzeyen metni Render'ın önündeki Cloudflare uygulamaya varmadan keser (403).
+24 Aralık 2026, 1.3.0 (`8da1342`), demo hesaplarıyla betikle: 90 denemenin 90'ı beklenen sonucu verdi. Döviz (internetsiz ekleme, tutmayan çevrim, CSV), davet yenileme ve grup kurma tekrarı da içindedir. Grup, kişi, harcama, sıfır paylı bölme, ödeme, itiraz, bütçe, CSV, fiş ve grup silme; kimlikleri bilen yabancının 19 isteği (hepsi 403); imzasız, değiştirilmiş ve çıkıştan sonraki anahtar (401); hatalı tutar, bozuk JSON ve sahte fiş (400). E-postayla kayıt, giriş ve şifre sıfırlama canlıda değil yerelde denenir. SQL saldırısına benzeyen metni Render'ın önündeki Cloudflare uygulamaya varmadan keser (403).
 
 ## Kritik kurallar hangi testte
 
@@ -40,6 +40,9 @@
 | Döviz | ₺ karşılığı istemcide ve sunucuda aynı yuvarlanır; tutmayan çevrim reddedilir; eski uygulama döviz bilgisini bozmaz | `currency.test.ts`, `Foreign_currency_is_kept…`, `app.spec.ts` |
 | Davet | Katılırken iptal edilen kod geçmez; aynı anda yenilenince tek kod kalır | `A_code_cancelled_while_joining…`, `Simultaneous_renewals…` |
 | Hesap silme | Ad, kişinin daha önce ayrıldığı gruplarda da silinir ve diğer cihazlara ulaşır | `A_deleted_name_also_disappears…` |
+| Şifre değişimi | O sırada yolda olan istek kullanıcıyı çıkışa atmaz, yeni oturumla yinelenir | `app.spec.ts` |
+| Dolu depo | İnternetsiz kayıt için yer açılır, sığmazsa söylenir; bekleyen kayıt bir kez gider | `app.spec.ts` |
+| Yöneticilik | Kurucu ayrılınca en eski üyeye geçer, kurucu dönse de onda kalır | `ApiTests` |
 | Şifre denemesi | Açık oturumda da 5 yanlıştan sonra bekletilir | `Guessing_the_password_inside_a_session…` |
 | Hata kodları | Sunucunun her hata metninin kodu, her kodun İngilizcesi vardır | `errors.test.ts` |
 | Denetim kaydı | Süzgeçler hiçbir kaydı dışarıda bırakmaz; bütçe ve limitte önceki değer yazar | `Activity_is_filtered_by_type_and_person…` |

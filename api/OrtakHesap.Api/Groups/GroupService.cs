@@ -103,10 +103,11 @@ public static class GroupService
         await db.People.Where(p => p.Id == old).ExecuteDeleteAsync();
     }
 
-    // Grubun yöneticisi: en eski üye (grubu kuran; ayrılırsa sıradaki). Üyeyi yalnız o çıkarabilir.
+    // Grubun yöneticisi: üyeliği en eski olan (grubu kuran; ayrılırsa sıradaki). Üyeyi yalnız o çıkarabilir.
+    // Son katılışa bakılır: ayrılıp dönen kurucu sıranın sonuna geçer.
     internal static Task<Guid?> Owner(AppDb db, Guid groupId) => db.Activities
         .Where(a => a.GroupId == groupId && (a.Kind == "group_created" || a.Kind == "member_joined") && db.Members.Any(m => m.GroupId == groupId && m.UserId == a.UserId))
-        .OrderBy(a => a.At).Select(a => (Guid?)a.UserId).FirstOrDefaultAsync();
+        .GroupBy(a => a.UserId).OrderBy(x => x.Max(a => a.At)).Select(x => (Guid?)x.Key).FirstOrDefaultAsync();
 
     // Geçmişte ve dışa aktarımda tutarın yazılışı; değer yoksa (ör. bütçe kalkmış) "yok".
     internal static readonly System.Globalization.CultureInfo tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");

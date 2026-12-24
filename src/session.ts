@@ -52,8 +52,17 @@ export function setGroup(id: string | null) {
 
 export type Auth = { token: string; userId: string };
 
+// Şifre değişince sunucu eski oturumu hemen kapatır: o sırada yolda olan istek 401 alır ama kullanıcı çıkmış değildir.
+let opened = 0; // kaçıncı oturum
+let swapping: Promise<unknown> | null = null;
+export function swapSession(work: Promise<void>): Promise<void> {
+  swapping = work.catch(() => {}).finally(() => { swapping = null; });
+  return work;
+}
+
 export function setToken(auth: Auth | null, shared = false) {
   setShared(shared);
+  opened++;
   if (auth) localStorage.removeItem(LEAVING);
   session.token = auth && (WEB ? COOKIE : auth.token);
   write(TOKEN, session.token);
@@ -131,6 +140,7 @@ async function send<T>(path: string, method: string, body: unknown, signal: Abor
   if (session.token && !WEB) headers.Authorization = `Bearer ${session.token}`;
   if (body !== undefined && !(body instanceof Blob)) headers['Content-Type'] = 'application/json';
   if (body instanceof Blob) headers['Content-Type'] = 'image/jpeg'; // sunucu gerçek türü içerikten belirler
+  const before = { opened, user: myUserId() };
   let res: Response;
   try {
     res = await fetch(BASE + path, { method, headers, signal, body: body instanceof Blob ? body : body === undefined ? undefined : JSON.stringify(body) });
@@ -145,7 +155,11 @@ async function send<T>(path: string, method: string, body: unknown, signal: Abor
     throw typeof own?.error === 'string' ? new ApiError(errorText(own), res.status) : new ApiError(t('Sunucuya ulaşılamadı'), 0);
   }
   // Süresi dolmuş veya geçersiz token: girişe dön.
-  if (res.status === 401 && session.token) logout({ reason: SIGNED_OUT });
+  if (res.status === 401 && path !== '/me/password') await swapping;
+  if (res.status === 401 && session.token) {
+    if (opened === before.opened) logout({ reason: SIGNED_OUT });
+    else if (myUserId() === before.user) return send<T>(path, method, body, signal); // yeni oturumla; reddedilen istek işlenmemişti
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => null);
     throw new ApiError(err?.error ? errorText(err) : (res.status === 401 ? SIGNED_OUT : res.status === 403 ? t('Artık bu grubun üyesi değilsin.') : t('Sunucu hatası ({0})', res.status)), res.status);
