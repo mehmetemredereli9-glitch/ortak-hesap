@@ -11,7 +11,7 @@
 
 ## Canlı sitede
 
-24 Aralık 2026, 1.3.0 (`8da1342`), demo hesaplarıyla betikle: 90 denemenin 90'ı beklenen sonucu verdi. Döviz (internetsiz ekleme, tutmayan çevrim, CSV), davet yenileme ve grup kurma tekrarı da içindedir. Grup, kişi, harcama, sıfır paylı bölme, ödeme, itiraz, bütçe, CSV, fiş ve grup silme; kimlikleri bilen yabancının 19 isteği (hepsi 403); imzasız, değiştirilmiş ve çıkıştan sonraki anahtar (401); hatalı tutar, bozuk JSON ve sahte fiş (400). E-postayla kayıt, giriş ve şifre sıfırlama canlıda değil yerelde denenir. SQL saldırısına benzeyen metni Render'ın önündeki Cloudflare uygulamaya varmadan keser (403).
+24 Aralık 2026, 1.3.2 (`249adaa`), demo hesaplarıyla betikle: 95 denemenin 95'i beklenen sonucu verdi. Döviz (internetsiz ekleme, tutmayan çevrim, CSV), davet yenileme, grup kurma tekrarı ve sıfır karakterinin reddi de içindedir. Hesap silme canlıda değil yerelde denenir. Grup, kişi, harcama, sıfır paylı bölme, ödeme, itiraz, bütçe, CSV, fiş ve grup silme; kimlikleri bilen yabancının 19 isteği (hepsi 403); imzasız, değiştirilmiş ve çıkıştan sonraki anahtar (401); hatalı tutar, bozuk JSON ve sahte fiş (400). E-postayla kayıt, giriş ve şifre sıfırlama canlıda değil yerelde denenir. SQL saldırısına benzeyen metni Render'ın önündeki Cloudflare uygulamaya varmadan keser (403).
 
 ## Kritik kurallar hangi testte
 
