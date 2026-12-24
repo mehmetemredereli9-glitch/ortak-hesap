@@ -8,6 +8,7 @@ Sürüm numarası [anlamsal sürümlemeye](https://semver.org/lang/tr/) göre ve
 
 - Şifre değişirken arka planda süren istek kullanıcıyı giriş ekranına atabiliyordu; artık yeni oturumla yinelenir.
 - Cihazın deposu doluysa internetsiz kayıt saklanamıyor, sebebi de söylenmiyordu. Önce öteki grupların cihazdaki kopyası silinip yer açılır; yine sığmazsa nedeni yazılır ve form açık kalır.
+- Site birkaç dakika boş kaldıktan sonra gelen ilk istek, uyuyan veritabanının kopardığı bağlantı yüzünden 503 alabiliyordu; boş bağlantı artık veritabanı uyumadan bırakılır.
 - Gruptan ayrılıp dönen kurucu yöneticiliği kendiliğinden geri alıyordu; artık yöneticilik devralan üyede kalır.
 
 ## 1.3.0 (24 Aralık 2026)

@@ -58,7 +58,7 @@
 
 ## Bu testlerin göstermediği
 
-- Android uygulamasının gerçek telefonda çalışması: yalnız emülatörde, 1.2.0 kodundan derlenen APK ile denendi (internetsiz kayıt, sürüklenen pay çubuğu, eşitleme ekranı, analiz paneli, gözlem panosu, karanlık tema). Kamerayla fiş çekme ve kamera izninin reddi 1.0.0 ile denendi, o kod değişmedi.
+- Android uygulamasının gerçek telefonda çalışması: yalnız emülatörde denendi. 1.3.1 APK'sı ile: döviz çevirisi, internetsiz kayıt, kapatıp açma, bağlantı gelince bir kez gönderme, istatistik, karanlık tema. 1.2.0 APK'sı ile: sürüklenen pay çubuğu, eşitleme ekranı, analiz paneli, gözlem panosu. Kamerayla fiş çekme ve kamera izninin reddi 1.0.0 ile denendi, o kod değişmedi.
 - Canlı sitenin 20 eşzamanlı istemciden fazlasında ya da uzun süreli yükte davranışı ([performans.md](performans.md)).
 - iPhone sütunu WebKit motorudur, gerçek iPhone değildir.
 - WCAG taraması otomatiktir; ekran okuyucuyla elle deneme yapılmadı.

@@ -224,6 +224,7 @@ public static class Db
             Username = Uri.UnescapeDataString(userInfo[0]),
             Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : null,
             SslMode = Npgsql.SslMode.Require, // veritabanı internette; şifresiz bağlantıya izin verme
+            ConnectionIdleLifetime = 60, // Neon 5 dakika boşta kalınca uyur ve bağlantıları koparır; kopmuş bağlantıyı alan ilk istek 503 olurdu
         };
         foreach (var kv in u.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
         {

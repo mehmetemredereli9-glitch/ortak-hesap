@@ -1363,6 +1363,7 @@ public class ApiTests(Factory f) : IClassFixture<Factory>
             "postgresql://ali:p%40ss@ep-x.eu.neon.tech/ortak?sslmode=require&channel_binding=require"));
         Assert.Equal(("ep-x.eu.neon.tech", 5432, "ortak", "ali", "p@ss"), (s.Host, s.Port, s.Database, s.Username, s.Password));
         Assert.Equal(Npgsql.SslMode.Require, s.SslMode);
+        Assert.Equal(60, s.ConnectionIdleLifetime); // veritabanı uyumadan boş bağlantı bırakılır
         // sslmode=disable verilse bile şifreli bağlantıdan vazgeçilmez
         Assert.Equal(Npgsql.SslMode.Require, new Npgsql.NpgsqlConnectionStringBuilder(OrtakHesap.Api.Db.NpgsqlConnectionString("postgres://a:b@h:6543/d?sslmode=disable")).SslMode);
         Assert.Equal("Host=h;Database=d", OrtakHesap.Api.Db.NpgsqlConnectionString("Host=h;Database=d"));
