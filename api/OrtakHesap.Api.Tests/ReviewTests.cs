@@ -221,4 +221,25 @@ public class ReviewTests(DemoFactory f) : IClassFixture<DemoFactory>
     [InlineData(99_999_999_999, 9_999, 99_989_999_999)]
     [InlineData(9_007_199_254, 99_999_999, 90_071_991_639_280)]
     public void Conversion_rounds_like_the_app(long cents, long rate, long lira) => Assert.Equal(lira, ExpenseService.ToLira(cents, rate));
+
+    // Silinen hesabın e-postası önceden bilinemez: grup arkadaşı o adresle kayıt olup silmeyi engelleyemesin.
+    [Fact]
+    public async Task Nobody_can_block_an_account_deletion_by_taking_its_placeholder_address()
+    {
+        var a = await Member("Ali");
+        var id = (await Json(await a.GetAsync("/me"))).GetProperty("id").GetGuid();
+        await f.CreateClient().PostAsJsonAsync("/auth/register", new { email = $"silindi-{id:N}@silindi.invalid", password = Pw, name = "Engel" });
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync("/me/delete", new { password = Pw })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Null_character_is_refused_and_a_carriage_return_does_not_break_the_csv()
+    {
+        var a = await Member("Ali");
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/groups", new { name = "a\0b" })).StatusCode);
+        var g = (await Json(await a.PostAsJsonAsync("/groups", new { name = "Ev" }))).GetProperty("id").GetString();
+        var me = (await Json(await a.GetAsync($"/groups/{g}"))).GetProperty("people")[0].GetProperty("id").GetString();
+        Assert.True((await a.PostAsJsonAsync($"/groups/{g}/expenses", new { title = "Ekmek\r=1+1", amountCents = 100, payerId = me, participantIds = new[] { me }, kind = "expense", method = "cash", category = "market" })).IsSuccessStatusCode);
+        Assert.Contains("\"Ekmek\r=1+1\"", await a.GetStringAsync($"/groups/{g}/export.csv"));
+    }
 }

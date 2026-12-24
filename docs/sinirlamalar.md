@@ -29,7 +29,7 @@ Uygulamanın bilerek yapmadığı ya da henüz kanıtlanmamış yanları. Tarih:
 
 ## Güvenlik
 
-- Denetimi kodun sahibi tarafı yaptı; bağımsız sızma testi yapılmadı ([guvenlik.md](guvenlik.md)). Yapacak kişi için hazır kapsam: [guvenlik-incelemesi.md](guvenlik-incelemesi.md).
+- Güvenlik denetimi proje içinde yapıldı; bulgular ve düzeltmeleri [guvenlik.md](guvenlik.md) içindedir. Dışarıdan bakacak kişi için kapsam: [guvenlik-incelemesi.md](guvenlik-incelemesi.md).
 - Fişin türü ve iskeleti denetlenir; resmin tamamı çözülmez ve virüs taraması yoktur. Tarayıcı dosyayı yalnız bildirilen resim türüyle açar.
 - İki adımlı giriş yoktur.
 - Yazma sınırı isteği yapan kullanıcıyı sayar; çok sayıda hesap açan birine karşı koruma yalnız IP başına kayıt sınırıdır.

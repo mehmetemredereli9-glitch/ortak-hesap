@@ -21,7 +21,7 @@ public static class ExportEndpoints
             static string Cell(string v)
             {
                 if (v.Length > 0 && "=+-@\t\r".Contains(v[0])) v = "'" + v;
-                return v.Contains(';') || v.Contains('"') || v.Contains('\n') ? $"\"{v.Replace("\"", "\"\"")}\"" : v;
+                return v.AsSpan().ContainsAny(";\"\r\n") ? $"\"{v.Replace("\"", "\"\"")}\"" : v;
             }
             var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
             var sb = new StringBuilder($"Tarih ({(zone == TimeZoneInfo.Utc ? "UTC" : zone.Id)});Tür;Açıklama;Tutar (TL);Ödeyen;Yöntem;Kategori;Kimler arasında;Döviz tutarı;Para birimi;Kur\r\n");

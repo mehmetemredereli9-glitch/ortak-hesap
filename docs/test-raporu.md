@@ -5,8 +5,8 @@
 | Test | Sonuç | Neye karşı |
 |---|---|---|
 | Hesap mantığı | 49 / 49 | Satır kapsamı %99, dal %96 |
-| API, SQLite | 160 / 160, 2 test atlanır (yalnız PostgreSQL) | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
-| API, PostgreSQL | 163 / 163 | Yayındaki veritabanı türü |
+| API, SQLite | 162 / 162, 2 test atlanır (yalnız PostgreSQL) | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
+| API, PostgreSQL | 165 / 165 | Yayındaki veritabanı türü |
 | Tarayıcı | 108 / 108 | 54 senaryo; Chromium (Android ölçüsü) ve WebKit (iPhone ölçüsü), ikisi de yayın ayarıyla, WebKit https üzerinden |
 
 ## Canlı sitede
@@ -62,4 +62,4 @@
 - Canlı sitenin 20 eşzamanlı istemciden fazlasında ya da uzun süreli yükte davranışı ([performans.md](performans.md)).
 - iPhone sütunu WebKit motorudur, gerçek iPhone değildir.
 - WCAG taraması otomatiktir; ekran okuyucuyla elle deneme yapılmadı.
-- Bağımsız güvenlik incelemesi: yapılmadı.
+- Güvenlik denetimi proje içinde yapıldı ([guvenlik.md](guvenlik.md)); dışarıdan inceleme sıradaki iştir.

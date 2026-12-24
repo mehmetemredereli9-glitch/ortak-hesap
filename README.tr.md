@@ -61,7 +61,7 @@ Ayrıntılar: [docs/ozellikler.md](docs/ozellikler.md)
 
 ## Durum
 
-Canlıda çalışan küçük bir ürün. Site gerçek bir Android telefonda (Redmi Note 13 Pro, Chrome) ve iPhone'da denendi. Android uygulaması yalnız emülatörde denendi, mağazada değildir; iOS uygulaması derlenmedi. Bağımsız güvenlik denetimi yapılmadı. Ayrıntı: [bilinen sınırlamalar](docs/sinirlamalar.md).
+Canlıda çalışan küçük bir ürün. Site gerçek bir Android telefonda (Redmi Note 13 Pro, Chrome) ve iPhone'da denendi. Android uygulaması yalnız emülatörde denendi, mağazada değildir; iOS uygulaması derlenmedi. Proje içinde yapılan güvenlik denetiminde (OWASP ASVS ve API Top 10, yerel kopyaya saldırı denemeleriyle) kritik ya da yüksek açık çıkmadı; bulgular [yazıldı ve düzeltildi](docs/guvenlik.md). Ayrıntı: [bilinen sınırlamalar](docs/sinirlamalar.md).
 
 <details><summary>Gerçek telefondan görüntüler ve kısa video</summary>
 

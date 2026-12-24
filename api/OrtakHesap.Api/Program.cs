@@ -15,6 +15,7 @@ if (!string.IsNullOrEmpty(pg))
 else
     builder.Services.AddDbContext<AppDb>((sp, o) => o.UseSqlite(builder.Configuration.GetConnectionString("Db") ?? "Data Source=ortakhesap.db").AddInterceptors(sp.GetRequiredService<QueryTimer>()));
 Tokens.AddTo(builder.Services, tokens);
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new RequestText()));
 builder.Services.AddSingleton<Mailer>();
 builder.Services.AddSingleton<EmailVerification>();
 builder.Services.AddSingleton<Push>();

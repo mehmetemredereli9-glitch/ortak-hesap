@@ -131,7 +131,8 @@ public static class AccountEndpoints
                 }
             await db.SaveChangesAsync();
             await db.People.Where(p => p.UserId == uid).ExecuteUpdateAsync(s => s.SetProperty(p => p.UserId, (Guid?)null).SetProperty(p => p.Left, true));
-            (user.Email, user.Name, user.PasswordHash) = ($"silindi-{uid:N}@silindi.invalid", "Silinmiş kullanıcı", "");
+            // Rastgele adres: tahmin edilebilseydi biri onunla kayıt olup hesabın silinmesini engellerdi.
+            (user.Email, user.Name, user.PasswordHash) = ($"silindi-{Guid.NewGuid():N}@silindi.invalid", "Silinmiş kullanıcı", "");
             user.TokensValidAfter = DateTime.UtcNow.AddYears(100);
             await db.SaveChangesAsync();
             await db.Sessions.Where(s => s.UserId == uid).ExecuteDeleteAsync();

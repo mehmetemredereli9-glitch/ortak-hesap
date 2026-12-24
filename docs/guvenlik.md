@@ -1,6 +1,17 @@
 # Güvenlik denetimi
 
-22 Aralık 2026'da OWASP API Security Top 10 (2023) başlıklarına göre kodun sahibi tarafında yapıldı; bağımsız bir sızma testi değildir. "Test" sütunundakiler her gönderimde koşar.
+Proje içinde yapıldı: 22 Aralık 2026'da OWASP API Security Top 10 (2023) başlıklarıyla, 24 Aralık 2026'da 1.3.1 üzerinde OWASP ASVS başlıklarıyla yeniden. İkincisinde kod okundu ve yerel kopyaya saldırı denemeleri yapıldı: üç hesapla gruplar arası erişim, token ve oturum, deneme yanılma, istek sınırını aşma, sahte bildirim adresi, dosya yükleme, SQL ve CSV enjeksiyonu, taşan ve bozuk gövdeler.
+
+**Sonuç:** kritik ya da yüksek önemde açık bulunmadı. Bulunanlar:
+
+| Önem | Bulgu | Durum |
+|---|---|---|
+| Orta | Silinen hesaba verilen adres tahmin edilebiliyordu; grup arkadaşı onunla kayıt olup hesabın silinmesini engelleyebilirdi | 1.3.2'de düzeltildi, `Nobody_can_block_an_account_deletion…` |
+| Düşük | Metindeki sıfır karakteri PostgreSQL'de 500 hatası veriyordu | 1.3.2'de düzeltildi, `Null_character_is_refused…` |
+| Bilgi | Açıklamadaki satır başı karakteri CSV satırını bölebiliyordu | 1.3.2'de düzeltildi, aynı test |
+| Bilgi | `/health/metrics` herkese açık | Bilerek: kişisel veri içermez |
+
+Aşağıdaki tabloda "Test" sütunundakiler her gönderimde koşar.
 
 | Başlık | Önlem | Test |
 |---|---|---|

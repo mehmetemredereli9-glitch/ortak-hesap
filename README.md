@@ -70,7 +70,7 @@ Site, API and PostgreSQL start together at `http://localhost:8080`.
 
 ## Status
 
-A small product running live on free hosting plans. The site was tried on a real Android phone and an iPhone. The Android app was tried on an emulator only and is not in a store; the iOS app has not been built. There has been no independent security audit. More in [known limits](docs/sinirlamalar.md).
+A small product running live on free hosting plans. The site was tried on a real Android phone and an iPhone. The Android app was tried on an emulator only and is not in a store; the iOS app has not been built. An in-project security audit (OWASP ASVS and API Top 10, with attacks run against a local copy) found no critical or high issue; the findings are [listed and fixed](docs/guvenlik.md). More in [known limits](docs/sinirlamalar.md).
 
 ## Reading the code
 

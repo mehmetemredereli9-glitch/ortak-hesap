@@ -1,6 +1,6 @@
-# Bağımsız güvenlik incelemesi: kapsam
+# Güvenlik incelemesi: kapsam
 
-**Durum: yapılmadı.** Bu belge, incelemeyi yapacak ve projede çalışmamış kişi içindir. Sonucu o kişi yazar.
+Proje içindeki denetimin sonucu [guvenlik.md](guvenlik.md) içindedir. Bu belge, projede çalışmamış birinin yapacağı inceleme içindir; sonucu o kişi yazar.
 
 ## Ortam
 

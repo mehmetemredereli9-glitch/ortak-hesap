@@ -2,6 +2,16 @@
 
 Sürüm numarası [anlamsal sürümlemeye](https://semver.org/lang/tr/) göre verilir. Her sürümün etiketi, 1.1.0 ve sonrasının GitHub yayını vardır.
 
+## 1.3.2 (24 Aralık 2026)
+
+### Düzeltilen
+
+Proje içindeki güvenlik denetiminde bulunanlar ([ayrıntı](docs/guvenlik.md)):
+
+- Grup arkadaşı, silinen hesaba verilecek adresi tahmin edip onunla kayıt olarak başkasının hesap silmesini engelleyebiliyordu; adres artık rastgeledir.
+- Metinde sıfır karakteri (`\0`) gönderilince sunucu 500 veriyordu; artık 400.
+- Açıklamadaki satır başı karakteri (`\r`) dışa aktarılan dosyada satırı bölebiliyordu.
+
 ## 1.3.1 (24 Aralık 2026)
 
 ### Düzeltilen
