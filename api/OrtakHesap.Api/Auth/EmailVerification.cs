@@ -57,7 +57,7 @@ public class EmailVerification(IConfiguration config, Tokens tokens, Mailer mail
         var mail = check.IsValid ? check.ClaimsIdentity.FindFirst("mail")?.Value : null;
         if (mail is null || !Guid.TryParse(check.ClaimsIdentity.FindFirst("sub")?.Value, out var uid)
             || await db.Users.FirstOrDefaultAsync(u => u.Id == uid && u.Email == mail) is not { } user) // adres sonradan değiştiyse eski bağlantı geçmez
-            return Error("Bağlantı geçersiz ya da süresi dolmuş. Gruplar ekranından yeniden doğrulama iste.");
+            return Error("Bağlantı geçersiz ya da süresi dolmuş. Hesabım ekranından yeniden doğrulama iste.");
         user.EmailVerifiedAt ??= DateTime.UtcNow;
         await db.SaveChangesAsync();
         return Results.NoContent();

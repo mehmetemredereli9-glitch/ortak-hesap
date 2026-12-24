@@ -47,7 +47,11 @@ public class Expense
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid GroupId { get; set; }
     public required string Title { get; set; }
-    public long AmountCents { get; set; }
+    public long AmountCents { get; set; } // her zaman ₺; bakiye yalnız buradan hesaplanır
+    // Dövizle ödendiyse: para birimi, o paradaki tutar ve kaydederken girilen kur (1 birim = RateE4 / 10000 ₺). Kur sonradan değişmez.
+    public string? Currency { get; set; }
+    public long? OriginalCents { get; set; }
+    public long? RateE4 { get; set; }
     public Guid PayerId { get; set; }
     public required string Kind { get; set; } // expense | settlement
     public required string Method { get; set; }

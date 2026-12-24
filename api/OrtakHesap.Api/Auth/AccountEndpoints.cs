@@ -12,6 +12,20 @@ public static class AccountEndpoints
     {
         var tokens = app.Services.GetRequiredService<Tokens>();
         var verification = app.Services.GetRequiredService<EmailVerification>();
+        // Şifre soran hesap işlemleri girişteki koruma altında: ele geçmiş bir oturumla şifre denenemesin. Şifre doğruysa null.
+        async Task<IResult?> WrongPassword(User user, string? password, string message, AppDb db, HttpContext http)
+        {
+            var ip = LoginGuard.IpHash(tokens.Key.Key, user.Id, http);
+            if (await LoginGuard.Wait(db, user, ip) is { } wait) return LoginGuard.TooManyTries(wait);
+            if ((password ?? "").Length <= 128 && hasher.VerifyHashedPassword(user, user.PasswordHash, password ?? "") != PasswordVerificationResult.Failed)
+            {
+                await LoginGuard.Succeeded(db, user.Id, ip);
+                return null;
+            }
+            await LoginGuard.Failed(db, user, ip, app.Logger);
+            return Error(message);
+        }
+
         app.MapGet("/me", async (ClaimsPrincipal u, AppDb db) =>
         {
             var uid = UserId(u);
@@ -51,8 +65,7 @@ public static class AccountEndpoints
         {
             var uid = UserId(u);
             var user = await db.Users.FirstAsync(x => x.Id == uid);
-            if ((r.Current ?? "").Length > 128 || hasher.VerifyHashedPassword(user, user.PasswordHash, r.Current ?? "") == PasswordVerificationResult.Failed)
-                return Error("Mevcut şifre hatalı");
+            if (await WrongPassword(user, r.Current, "Mevcut şifre hatalı", db, http) is { } bad) return bad;
             if (PasswordProblem(r.New, user.Email) is { } problem) return Error(problem);
             user.PasswordHash = hasher.HashPassword(user, r.New!);
             user.TokensValidAfter = NowSeconds();
@@ -69,8 +82,7 @@ public static class AccountEndpoints
             var uid = UserId(u);
             if (await Demo.Users(db).AnyAsync(x => x.Id == uid)) return Error("Demo hesabının e-postası değiştirilemez", 403);
             var user = await db.Users.FirstAsync(x => x.Id == uid);
-            if ((r.Password ?? "").Length > 128 || hasher.VerifyHashedPassword(user, user.PasswordHash, r.Password ?? "") == PasswordVerificationResult.Failed)
-                return Error("Şifre hatalı");
+            if (await WrongPassword(user, r.Password, "Şifre hatalı", db, http) is { } bad) return bad;
             var email = r.Email?.Trim().ToLowerInvariant() ?? "";
             if (!ValidEmail(email)) return Error("Geçerli bir e-posta girin");
             if (await db.Users.AnyAsync(x => x.Email == email && x.Id != uid)) return Error("Bu e-posta zaten kayıtlı", 409);
@@ -86,14 +98,16 @@ public static class AccountEndpoints
         // harcamalar kalır, kişi artık hiçbir hesaba bağlı değildir. removeName: gruplardaki adı da "Silinen üye" olur, geçmiş
         // kayıtlarının içindekiler dahil (göndermeyen eski uygulamada ad kalır, ekranında öyle yazıyor). Başka üyesi kalmayan grup
         // bütün kayıtları ve fişleriyle silinir: ona bir daha kimse erişemezdi. Tüm oturumlar kapanır.
-        app.MapPost("/me/delete", async (DeleteReq r, ClaimsPrincipal u, AppDb db, HttpContext http) =>
+        app.MapPost("/me/delete", async (DeleteReq r, ClaimsPrincipal u, AppDb db, HttpContext http, Live live) =>
         {
             var uid = UserId(u);
             var user = await db.Users.FirstAsync(x => x.Id == uid);
-            if ((r.Password ?? "").Length > 128 || hasher.VerifyHashedPassword(user, user.PasswordHash, r.Password ?? "") == PasswordVerificationResult.Failed)
-                return Error("Şifre hatalı");
+            if (await WrongPassword(user, r.Password, "Şifre hatalı", db, http) is { } bad) return bad;
             var memberships = await db.Members.Where(m => m.UserId == uid).ToListAsync();
-            foreach (var m in memberships) Log(db, m.GroupId, uid, "member_left");
+            // Adı değişecekse daha önce ayrıldığı gruplara da yazılır: geçmişe satır düşmezse diğer cihazlar eski adı göstermeyi sürdürür.
+            var touched = memberships.Select(m => m.GroupId).ToHashSet();
+            if (r.RemoveName) touched.UnionWith(await db.People.Where(p => p.UserId == uid).Select(p => p.GroupId).ToListAsync());
+            foreach (var id in touched) Log(db, id, uid, "member_left");
             db.Members.RemoveRange(memberships);
             await using var tx = await db.Database.BeginTransactionAsync();
             if (r.RemoveName)
@@ -125,6 +139,7 @@ public static class AccountEndpoints
             var left = memberships.Select(m => m.GroupId).ToList();
             await DeleteGroups(db, db.Groups.Where(g => left.Contains(g.Id) && !g.Members.Any()));
             await tx.CommitAsync();
+            foreach (var id in touched) live.Changed(id);
             http.Response.Cookies.Delete(AuthCookie, new CookieOptions { Path = "/api" });
             return Results.NoContent();
         }).RequireAuthorization().RequireRateLimiting("auth");

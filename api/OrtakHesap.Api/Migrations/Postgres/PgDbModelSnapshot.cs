@@ -119,6 +119,9 @@ namespace OrtakHesap.Api.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Currency")
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("Date")
                         .HasColumnType("timestamp with time zone");
 
@@ -142,17 +145,14 @@ namespace OrtakHesap.Api.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long?>("OriginalCents")
+                        .HasColumnType("bigint");
+
                     b.Property<Guid>("PayerId")
                         .HasColumnType("uuid");
 
-                    b.Property<byte[]>("Receipt")
-                        .HasColumnType("bytea");
-
-                    b.Property<Guid?>("ReceiptBy")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ReceiptType")
-                        .HasColumnType("text");
+                    b.Property<long?>("RateE4")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -171,7 +171,7 @@ namespace OrtakHesap.Api.Migrations.Postgres
                     b.HasIndex(new[] { "GroupId" }, "IX_Expenses_Fisli")
                         .HasFilter("\"Receipt\" IS NOT NULL");
 
-                    b.ToTable("Expenses");
+                    b.ToTable("Expenses", (string)null);
                 });
 
             modelBuilder.Entity("OrtakHesap.Api.ExpenseParticipant", b =>
@@ -320,6 +320,28 @@ namespace OrtakHesap.Api.Migrations.Postgres
                     b.HasKey("SessionId");
 
                     b.ToTable("PushSubscriptions");
+                });
+
+            modelBuilder.Entity("OrtakHesap.Api.Receipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("By")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ReceiptBy");
+
+                    b.Property<byte[]>("Bytes")
+                        .HasColumnType("bytea")
+                        .HasColumnName("Receipt");
+
+                    b.Property<string>("Type")
+                        .HasColumnType("text")
+                        .HasColumnName("ReceiptType");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Expenses", (string)null);
                 });
 
             modelBuilder.Entity("OrtakHesap.Api.Session", b =>
@@ -501,6 +523,15 @@ namespace OrtakHesap.Api.Migrations.Postgres
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OrtakHesap.Api.Receipt", b =>
+                {
+                    b.HasOne("OrtakHesap.Api.Expense", null)
+                        .WithOne("Receipt")
+                        .HasForeignKey("OrtakHesap.Api.Receipt", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OrtakHesap.Api.Session", b =>
                 {
                     b.HasOne("OrtakHesap.Api.User", null)
@@ -513,6 +544,8 @@ namespace OrtakHesap.Api.Migrations.Postgres
             modelBuilder.Entity("OrtakHesap.Api.Expense", b =>
                 {
                     b.Navigation("Participants");
+
+                    b.Navigation("Receipt");
                 });
 
             modelBuilder.Entity("OrtakHesap.Api.Group", b =>

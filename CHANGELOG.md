@@ -2,6 +2,27 @@
 
 Sürüm numarası [anlamsal sürümlemeye](https://semver.org/lang/tr/) göre verilir. Her sürümün etiketi, 1.1.0 ve sonrasının GitHub yayını vardır.
 
+## 1.3.0 (24 Aralık 2026)
+
+### Yeni
+
+- **Döviz:** harcama $, €, £, CHF, SEK, ₾ ya da ₼ ile girilebilir. Kur elle yazılır, ₺ karşılığı hemen görünür ve o harcamada sabit kalır. Gruptaki son kur sonraki harcamada dolu gelir. Dışa aktarılan dosyada döviz tutarı ve kur da vardır.
+
+### Düzeltilen
+
+- Gruptan ayrıldıktan sonra hesabını adıyla silen kişinin eski adı diğer üyelerin cihazında kalabiliyordu.
+- Üye tam o anda çıkarılırken iptal edilmiş kodla geri girebiliyordu; grup silinirse katılan 500 alıyordu.
+- Aynı anda birkaç kez yenilenen davetten birden çok geçerli kod kalıyordu.
+- Şifre, e-posta değiştirme ve hesap silmede yanlış şifre denemeleri artık girişteki gibi bekletilir.
+- Bir yıldan eski tarihli kayıt sessizce bugüne yazılıyordu; artık reddedilir ve düzeltilmesi istenir.
+- Cevabı kaybolan grup kurma isteği yinelenince ikinci grup açılıyordu.
+- Hiçbir şey değişmeden kaydedilen düzenleme geçmişe boş satır düşürüyordu.
+- Pay çubuğu çok hızlı sürüklenince bırakıldığı yerin biraz gerisinde kalabiliyordu.
+
+### Değişen
+
+- Dil seçilmediyse uygulama tarayıcının diliyle açılır: Türkçe değilse İngilizce.
+
 ## 1.2.0 (23 Aralık 2026)
 
 ### Düzeltilen

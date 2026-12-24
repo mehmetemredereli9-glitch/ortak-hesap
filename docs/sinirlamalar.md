@@ -1,11 +1,11 @@
 # Bilinen sınırlamalar
 
-Uygulamanın bilerek yapmadığı ya da henüz kanıtlanmamış yanları. Tarih: 23 Aralık 2026.
+Uygulamanın bilerek yapmadığı ya da henüz kanıtlanmamış yanları. Tarih: 24 Aralık 2026.
 
 ## Çalışma ortamı
 
 - Site ücretsiz planlarda çalışır. Sunucu tektir; sunucu yeniden başlarken site kısa süre cevap vermeyebilir. Çalışma süresi garantisi yoktur.
-- iPhone görünümü WebKit motoruyla denenir; bu gerçek iPhone değildir.
+- Otomatik iPhone testleri WebKit motoruyla koşar; bu gerçek iPhone değildir. Gerçek iPhone'da site yalnız elle, kısaca denendi.
 - Performans ölçümleri geliştirme bilgisayarında ve GitHub Actions'ta yapıldı. Canlı sitede yalnız 20 eşzamanlı istemciye kadar, bir dakikalık yük denendi: hata yok, saniyede 40 kadar okumada doyuyor ([performans.md](performans.md)).
 - Dakikalık istek sınırları sunucunun belleğindedir: birden çok sunucuya geçilirse sınır sunucu başına işler. Günlük yazma sınırı ve ödeme kilidi veritabanındadır, bundan etkilenmez.
 - Fiş fotoğrafları veritabanında durur. Bütün uygulama için 250 MB, grup ve kişi başına 50 MB ayrılmıştır. Birkaç hesap açan biri ortak alanı yine doldurabilir; alan dolunca fiş eklenemez, harcama kaydı sürer.
@@ -36,6 +36,7 @@ Uygulamanın bilerek yapmadığı ya da henüz kanıtlanmamış yanları. Tarih:
 
 ## İşlev
 
-- Tek para birimi vardır: Türk lirası.
+- Bakiye, hesaplaşma ve istatistik yalnız ₺ üzerindendir. Harcama 7 yabancı parayla girilebilir; kur internetten alınmaz, elle yazılır. Ödeme kaydı yalnız ₺'dir.
+- Grubu kuran ayrılıp geri dönerse yöneticilik yeniden ona geçer.
 - Bir grupta en çok 50 kişi olabilir.
 - Uygulama para aktarmaz, yalnız kim kime ne ödeyecek gösterir.

@@ -7,7 +7,10 @@ export type Expense = {
   category: Category;
   id: string;
   title: string;
-  amountCents: number;
+  amountCents: number; // her zaman ₺ (kuruş)
+  currency?: string | null; // dövizle ödendiyse: para birimi, o paradaki tutar ve kur (src/domain/currency.ts)
+  originalCents?: number | null;
+  rateE4?: number | null;
   payerId: string;
   participantIds: string[];
   kind: 'expense' | 'settlement'; // settlement: borçlu (payer) alacaklıya (participant) ödedi

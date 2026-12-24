@@ -48,10 +48,7 @@ public static class AuthEndpoints
             return await tokens.SignIn(http, db, user, r.Shared);
         }).RequireRateLimiting("auth");
 
-        string IpHash(Guid userId, HttpContext http) => LoginGuard.IpHash(tokens.Key.Key, userId, ClientIp.Key(http.Connection.RemoteIpAddress));
-
-        static IResult TooManyTries(TimeSpan wait) =>
-            Error("Çok fazla hatalı deneme. {0} dakika sonra tekrar dene ya da şifreni sıfırla.", 429, Math.Ceiling(wait.TotalMinutes));
+        string IpHash(Guid userId, HttpContext http) => LoginGuard.IpHash(tokens.Key.Key, userId, http);
 
         // Kayıtlı olmayan e-postaya yapılan denemeler de kayıtlı olan gibi bekletilir: bekletmeden hesap varlığı anlaşılmasın.
         // shortcut: sayaç bellekte, sunucu yeniden başlayınca sıfırlanır; korunacak hesap olmadığı için yeter.
@@ -67,7 +64,7 @@ public static class AuthEndpoints
             {
                 var key = LoginGuard.IpHash(tokens.Key.Key, Guid.Empty, $"{email}|{ClientIp.Key(http.Connection.RemoteIpAddress)}");
                 var (now, tries) = (DateTime.UtcNow, unknownTries.Get(key) as (int Fails, DateTime Until)? ?? default);
-                if (tries.Until > now) return TooManyTries(tries.Until - now);
+                if (tries.Until > now) return LoginGuard.TooManyTries(tries.Until - now);
                 // Kayıtlı olmayan e-postada da aynı süre harcanır: yanıt süresinden hesap varlığı anlaşılmasın.
                 hasher.VerifyHashedPassword(dummyUser, dummyHash, password);
                 unknownTries.Set(key, (tries.Fails + 1, now + LoginGuard.Delay(tries.Fails + 1, LoginGuard.PerIp)),
@@ -76,7 +73,7 @@ public static class AuthEndpoints
             }
             var ip = IpHash(user.Id, http);
             if (await LoginGuard.Wait(db, user, ip) is { } wait)
-                return TooManyTries(wait);
+                return LoginGuard.TooManyTries(wait);
             var result = hasher.VerifyHashedPassword(user, user.PasswordHash, password);
             if (result == PasswordVerificationResult.Failed)
             {

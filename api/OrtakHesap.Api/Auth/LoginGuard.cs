@@ -25,6 +25,11 @@ public static class LoginGuard
     public static string IpHash(byte[] key, Guid userId, string ip) =>
         Convert.ToHexString(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"giris|{userId}|{ip}")))[..32];
 
+    public static string IpHash(byte[] key, Guid userId, HttpContext http) => IpHash(key, userId, ClientIp.Key(http.Connection.RemoteIpAddress));
+
+    public static IResult TooManyTries(TimeSpan wait) =>
+        Error("Çok fazla hatalı deneme. {0} dakika sonra tekrar dene ya da şifreni sıfırla.", 429, Math.Ceiling(wait.TotalMinutes));
+
     public static TimeSpan Delay(int fails, int limit) =>
         fails < limit ? TimeSpan.Zero : TimeSpan.FromMinutes(Math.Min(15, Math.Pow(2, Math.Min(fails - limit, 10))));
 

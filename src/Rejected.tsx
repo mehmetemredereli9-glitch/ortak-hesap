@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { discardRejected, overwriteWithMine, rejected, resendPayment, retryRejected, session, type Data } from './api';
 import { exhausted } from './domain/queue';
+import { foreignText } from './domain/currency';
 import { formatCents } from './domain/settle';
 import { Icon } from './Icon';
 import { Button, METHOD_LABEL, CATEGORY, colors, confirm, fullDate, s } from './ui';
@@ -18,6 +19,7 @@ function Compare({ q, people, expenses }: { q: Item } & Pick<Data, 'people' | 'e
   const rows = [
     [t('Açıklama'), q.body.title, now.title],
     [t('Tutar'), formatCents(q.body.amountCents), formatCents(now.amountCents)],
+    [t('Döviz'), foreignText(q.body) ?? t('yok'), foreignText(now) ?? t('yok')],
     [t('Ödeyen'), nameOf(q.body.payerId), nameOf(now.payerId)],
     [t('Paylaşanlar'), names(q.body), names(now)],
     [t('Yöntem'), METHOD_LABEL[q.body.method], METHOD_LABEL[now.method]],

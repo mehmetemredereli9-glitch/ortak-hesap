@@ -10,15 +10,16 @@ using OrtakHesap.Api;
 
 namespace OrtakHesap.Api.Tests;
 
-// Birinci istek harcamayı okuduğu anda ikincisini araya sokar. Kilit varsa ikinci bekler, yoksa birincinin elindeki veri eskir.
+// Birinci istek tabloyu (yazılmazsa harcamaları) okuduğu anda ikincisini araya sokar. Kilit varsa ikinci bekler, yoksa birincinin elindeki veri eskir.
 public class Gate : DbCommandInterceptor
 {
     Func<Task>? between;
-    public void Arm(Func<Task> second) => between = second;
+    string table = "Expenses";
+    public void Arm(Func<Task> second, string on = "Expenses") => (table, between) = (on, second);
 
     public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
     {
-        if (command.CommandText.Contains("FROM \"Expenses\"") && Interlocked.Exchange(ref between, null) is { } second)
+        if (command.CommandText.Contains($"FROM \"{table}\"") && Interlocked.Exchange(ref between, null) is { } second)
             await Task.WhenAny(second(), Task.Delay(700, CancellationToken.None)); // kilitte beklerse birinci yoluna devam eder
         return result;
     }
@@ -96,6 +97,45 @@ public class RaceTests(RaceFactory f) : IClassFixture<RaceFactory>
         Assert.Equal(Did("claim") ? can : me, left[0].GetProperty("payerId").GetString());
         Assert.Equal(Did("dispute"), left[0].GetProperty("dispute").ValueKind == JsonValueKind.Object);
         if (first == "edit" && second == "edit") Assert.Equal(1, left[0].GetProperty("version").GetInt32());
+    }
+
+    async Task<HttpClient> Member(string name)
+    {
+        var c = f.CreateClient();
+        var auth = await Json(await c.PostAsJsonAsync("/auth/register", new { email = $"{Guid.NewGuid():N}@ornek.com", password = "Guclu-Sifre-2026", name }));
+        c.DefaultRequestHeaders.Authorization = new("Bearer", auth.GetProperty("token").GetString());
+        return c;
+    }
+
+    // Katılan kodu okudu, kilidi beklerken kod geçersiz oldu: üye çıkarıldı ya da grup silindi.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_code_cancelled_while_joining_no_longer_works(bool removed)
+    {
+        var (owner, guest) = (await Member("Ali"), await Member("Bora"));
+        var g = (await Json(await owner.PostAsJsonAsync("/groups", new { name = "Ev" }))).GetProperty("id").GetString();
+        var code = (await Json(await owner.PostAsync($"/groups/{g}/invite", null))).GetProperty("code").GetString();
+        if (removed) (await guest.PostAsJsonAsync("/groups/join", new { code })).EnsureSuccessStatusCode();
+        var user = (await guest.GetFromJsonAsync<JsonElement>("/me")).GetProperty("id").GetString();
+        var id = (await owner.GetFromJsonAsync<JsonElement>($"/groups/{g}")).GetProperty("people").EnumerateArray().LastOrDefault(p => p.GetProperty("userId").GetString() == user);
+        HttpResponseMessage? cancelled = null;
+        f.Gate.Arm(async () => cancelled = removed ? await owner.PostAsync($"/groups/{g}/people/{id.GetProperty("id").GetString()}/remove", null) : await owner.PostAsync($"/groups/{g}/leave?deleteGroup=true", null), "Invites");
+        var join = await guest.PostAsJsonAsync("/groups/join", new { code });
+        Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NotFound), (cancelled!.StatusCode, join.StatusCode));
+        Assert.Equal(HttpStatusCode.Forbidden, (await guest.GetAsync($"/groups/{g}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Simultaneous_renewals_leave_one_valid_code()
+    {
+        var (owner, guest) = (await Member("Ali"), await Member("Bora"));
+        var g = (await Json(await owner.PostAsJsonAsync("/groups", new { name = "Ev" }))).GetProperty("id").GetString();
+        var answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => owner.PostAsync($"/groups/{g}/invite?renew=true", null)));
+        var valid = 0;
+        foreach (var a in answers)
+            if ((await guest.PostAsJsonAsync("/groups/join/people", new { code = (await Json(a)).GetProperty("code").GetString() })).IsSuccessStatusCode) valid++;
+        Assert.Equal(1, valid);
     }
 
     // Birleştirme on kadar komuttur: son adımda hata olursa öncekiler de geri alınmalı.

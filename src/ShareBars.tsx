@@ -30,13 +30,16 @@ function Bar({ person, index, shares, total, onMove }: { person: Person; index: 
   useEffect(() => { live.current = { shares, total, move }; });
   // Sürükleme boyunca hep ilk paylardan hesaplanır: çubuk sona çekilip geri getirilince ötekilerin oranı bozulmaz.
   const start = useRef(shares);
+  const drag = (dy: number) => live.current.move(start.current[index] - (dy / HEIGHT) * live.current.total, start.current);
   // eslint-disable-next-line react-hooks/refs -- ref yalnız dokunma anında okunur
   const [pan] = useState(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false, // sürüklerken sayfa kaymasın
     onPanResponderGrant: () => { start.current = live.current.shares; },
-    onPanResponderMove: (_, g) => live.current.move(start.current[index] - (g.dy / HEIGHT) * live.current.total, start.current),
+    onPanResponderMove: (_, g) => drag(g.dy),
+    // PanResponder aynı milisaniyedeki ikinci hareketi atar; hızlı sürüklemede son konum bırakırken okunur.
+    onPanResponderRelease: (e, g) => { const dy = e.nativeEvent.pageY - g.y0; if (dy !== g.dy) drag(dy); },
   }));
   const jump = Math.max(step, Math.round(total / 20 / step) * step);
   const keys = Platform.OS === 'web' ? {

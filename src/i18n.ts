@@ -2,9 +2,10 @@ import './storage'; // telefonda localStorage'ı kurar
 import { englishMonths } from './domain/stats';
 import { en } from './en';
 
-// Dil bu cihazda saklanır, varsayılan Türkçe. Açılışta okunur; değişince sayfa yeniden yüklenir.
+// Seçilen dil bu cihazda saklanır; seçilmediyse cihazın dili Türkçeyse Türkçe, değilse İngilizce. Değişince sayfa yeniden yüklenir.
 const KEY = 'ortakhesap.lang';
-export const lang: 'tr' | 'en' = localStorage.getItem(KEY) === 'en' ? 'en' : 'tr';
+const device = globalThis.navigator?.language ?? Intl.DateTimeFormat().resolvedOptions().locale;
+export const lang: 'tr' | 'en' = (localStorage.getItem(KEY) ?? device).startsWith('tr') ? 'tr' : 'en';
 export const locale = lang === 'en' ? 'en-GB' : 'tr-TR';
 if (lang === 'en') englishMonths();
 

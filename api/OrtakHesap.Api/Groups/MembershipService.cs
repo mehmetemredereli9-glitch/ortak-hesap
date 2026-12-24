@@ -6,17 +6,22 @@ namespace OrtakHesap.Api;
 // Grup kurma, davet, katılma, bütçe ve ayrılma.
 public static class MembershipService
 {
-    internal static async Task<Result> Create(NameReq r, Guid uid, AppDb db)
+    // Kimliği istemci üretebilir: cevabı kaybolan istek yeniden gelirse ikinci grup açılmaz.
+    internal static async Task<Result> Create(GroupReq r, Guid uid, AppDb db)
     {
         if (BadName(r.Name, "Grup adı girin", out var name) is { } bad) return bad;
         var user = await db.Users.FindAsync(uid);
         if (user is null) return Result.Unauthorized;
-        var group = new Group { Name = name };
+        await using var tx = r.Id is { } id ? await LockGroup(db, id) : null;
+        if (r.Id is { } known && await db.Groups.FindAsync(known) is { } old)
+            return await db.Members.AnyAsync(m => m.GroupId == known && m.UserId == uid) ? Result.Of(new { old.Id, old.Name }) : Result.Conflict("Bu kimlik kullanılıyor");
+        var group = new Group { Id = r.Id ?? Guid.NewGuid(), Name = name };
         group.Members.Add(new GroupMember { UserId = user.Id });
         db.Groups.Add(group);
         db.People.Add(new Person { GroupId = group.Id, UserId = user.Id, Name = user.Name });
         Log(db, group.Id, user.Id, "group_created", group.Name);
         await db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
         return Result.Of(new { group.Id, group.Name });
     }
 
@@ -44,6 +49,8 @@ public static class MembershipService
         var user = await db.Users.FindAsync(uid);
         if (user is null) return Result.Unauthorized;
         await using var tx = await LockGroup(db, invite.GroupId);
+        // Beklerken üye çıkarıldıysa kod iptal edilmiş, grup silindiyse yok olmuştur.
+        if (!await db.Invites.AnyAsync(i => i.Code == code)) return Result.NotFound("Davet kodu bulunamadı veya süresi doldu");
         var known = await db.People.AnyAsync(p => p.GroupId == invite.GroupId && p.UserId == user.Id);
         if (!known && r.PersonId is { } pid)
         {
@@ -71,6 +78,9 @@ public static class MembershipService
     // Grubun bir geçerli kodu olur; tekrar istenince aynısı döner. renew=true eskisini iptal edip yenisini üretir (kod sızdıysa).
     internal static async Task<Result> Invite(Guid groupId, bool? renew, Guid uid, AppDb db)
     {
+        // Kilit: aynı anda iki yenilemeden iki geçerli kod kalmasın, o sırada çıkarılan üye yeni kod üretemesin.
+        await using var tx = await LockGroup(db, groupId);
+        if (!await db.Members.AnyAsync(m => m.GroupId == groupId && m.UserId == uid)) return Result.NotFound();
         var now = DateTime.UtcNow;
         var invite = renew == true ? null : await db.Invites.FirstOrDefaultAsync(i => i.GroupId == groupId && i.ExpiresAt > now);
         if (invite is null)
@@ -81,6 +91,7 @@ public static class MembershipService
             db.Invites.Add(invite);
             if (renew == true) Log(db, groupId, uid, "invite_renewed");
             await db.SaveChangesAsync();
+            await tx.CommitAsync();
         }
         return Result.Of(new { code = invite.Code, expiresAt = DateTime.SpecifyKind(invite.ExpiresAt, DateTimeKind.Utc) });
     }

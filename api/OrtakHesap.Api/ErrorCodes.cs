@@ -8,7 +8,7 @@ public static class ErrorCodes
     {
         ["Az önce gönderildi ya da günlük sınır doldu. İstenmeyen (spam) klasörüne de bak."] = "verify_mail_limit",
         ["Açıklama girin"] = "title_required",
-        ["Bağlantı geçersiz ya da süresi dolmuş. Gruplar ekranından yeniden doğrulama iste."] = "verify_link_expired",
+        ["Bağlantı geçersiz ya da süresi dolmuş. Hesabım ekranından yeniden doğrulama iste."] = "verify_link_expired",
         ["Bağlantı geçersiz ya da süresi dolmuş. Yeniden şifre sıfırlama iste."] = "reset_link_expired",
         ["Bu adı yalnız kişinin kendisi ya da grubu kuran değiştirebilir"] = "rename_not_allowed",
         ["Bu e-posta zaten kayıtlı"] = "email_taken",
@@ -59,6 +59,7 @@ public static class ErrorCodes
         ["Bu kimlik kullanılıyor"] = "id_taken",
         ["Demo hesabının e-postası değiştirilemez"] = "demo_email_locked",
         ["Geçersiz tür, yöntem veya kategori"] = "expense_type_invalid",
+        ["Para birimi, kur ya da ₺ karşılığı geçersiz"] = "currency_invalid",
         ["Grupta senden başka üye kalmadı; ayrılırsan grup bütün kayıtlarıyla silinir. Uygulamayı yenileyip yeniden dene."] = "last_member",
         ["Hesabı olan kişi gruptan kendisi ayrılır ya da grubu kuran çıkarır"] = "person_has_account",
         ["Katılımcılar boş veya tekrarlı"] = "participants_invalid",

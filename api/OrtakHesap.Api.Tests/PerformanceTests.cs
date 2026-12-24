@@ -12,12 +12,11 @@ namespace OrtakHesap.Api.Tests;
 // Sınırlar geniş: amaç makineyi ölçmek değil, eksik indeks ya da N+1 gibi kat kat yavaşlamayı yakalamak.
 public class PerformanceTests(Factory f, ITestOutputHelper output) : IClassFixture<Factory>
 {
-    [Theory]
+    [PostgresTheory]
     [InlineData(10_000, 50)] // kayıt sayısı, iki kayıt arası dakika
     [InlineData(100_000, 5)]
     public async Task Big_group_stays_fast(int count, int minutes)
     {
-        if (Environment.GetEnvironmentVariable("TEST_POSTGRES") is not { Length: > 0 }) return;
         var http = f.CreateClient();
         var auth = await (await http.PostAsJsonAsync("/auth/register", new { email = $"{Guid.NewGuid():N}@test.com", password = "gizli-sifre-1", name = "Ölçüm" })).Content.ReadFromJsonAsync<JsonElement>();
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.GetProperty("token").GetString());
@@ -110,10 +109,9 @@ public class PerformanceTests(Factory f, ITestOutputHelper output) : IClassFixtu
     }
 
     // Yazma yükü: 20 istemci aynı gruba aynı anda yazar. Hiçbiri kaybolmamalı, çift yazılmamalı, 500 dönmemeli.
-    [Fact]
+    [PostgresFact]
     public async Task Concurrent_writes_are_all_saved_once()
     {
-        if (Environment.GetEnvironmentVariable("TEST_POSTGRES") is not { Length: > 0 }) return;
         var http = f.CreateClient();
         var auth = await (await http.PostAsJsonAsync("/auth/register", new { email = $"{Guid.NewGuid():N}@test.com", password = "gizli-sifre-1", name = "Yük" })).Content.ReadFromJsonAsync<JsonElement>();
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.GetProperty("token").GetString());

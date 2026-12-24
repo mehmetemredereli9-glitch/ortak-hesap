@@ -7,6 +7,7 @@ import { useData } from '../src/useData';
 import { DateField } from '../src/DateField';
 import { pickReceipt } from '../src/pickReceipt';
 import { atDay, dayInRange, dayKey } from '../src/domain/date';
+import { CURRENCIES, lastRate, parseRate, rateText, toLira, type Currency } from '../src/domain/currency';
 import { formatCents, parseAmount, parseShare, type Category, type PaymentMethod, splitCents } from '../src/domain/settle';
 import { Screen } from '../src/Screen';
 import { ShareBars } from '../src/ShareBars';
@@ -30,6 +31,8 @@ function AddExpenseScreen() {
   const editing = fix ? { ...fix, date: fix.date || saved?.date || '', version: saved?.version } : saved;
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState<Currency>('TRY');
+  const [rate, setRate] = useState('');
   const [payerId, setPayerId] = useState(people[0]?.id ?? '');
   const [method, setMethod] = useState<PaymentMethod>('card');
   const [category, setCategory] = useState<Category>('market');
@@ -49,7 +52,12 @@ function AddExpenseScreen() {
       setVersion(editing.version);
       setTitle(editing.title);
       setDay(dayKey(new Date(editing.date)));
-      setAmount(toText(editing.amountCents));
+      const foreign = editing.currency && editing.currency !== 'TRY' && editing.originalCents && editing.rateE4;
+      setAmount(toText(foreign ? editing.originalCents! : editing.amountCents));
+      if (foreign) {
+        setCurrency(editing.currency as Currency);
+        setRate(rateText(editing.rateE4!));
+      }
       setPayerId(editing.payerId);
       setMethod(editing.method);
       setCategory(editing.category);
@@ -77,7 +85,8 @@ function AddExpenseScreen() {
     // Form açıkken başka üye sildiyse yeni kayıt açılmasın.
     if (id && !editing) return notify(t('Bu kayıt bulunamadı'), t('Başka bir üye silmiş olabilir.'));
     if (!title.trim()) return notify(t('Açıklama girin'));
-    if (cents === null) return notify(t('Geçerli bir tutar girin'), t('Örnek: 300 veya 1.250,75'));
+    if (typed === null) return notify(t('Geçerli bir tutar girin'), t('Örnek: 300 veya 1.250,75'));
+    if (cents === null) return notify(t('Geçerli bir kur girin'), t('Örnek: 41,25. En çok 4 ondalık.'));
     if (!people.some((p) => p.id === payerId)) return notify(t('Kimin ödediğini seçin'));
     if (participants.length === 0) return notify(t('En az bir kişi seçin'));
     if (byAmount && (shares === null || remaining !== 0))
@@ -90,7 +99,7 @@ function AddExpenseScreen() {
     setSaving(true);
     try {
       // ordered: kişi listesindeki sıra; kalan kuruşun kime düşeceği böylece sabit kalır.
-      const e = { title, amountCents: cents, payerId, participantIds: ordered, method, category, shares: byAmount ? shares : null, ...(dayChanged && { date: atDay(day, oldDate, now) }) };
+      const e = { title, amountCents: cents, currency, originalCents: currency === 'TRY' ? null : typed, rateE4: currency === 'TRY' ? null : rateE4, payerId, participantIds: ordered, method, category, shares: byAmount ? shares : null, ...(dayChanged && { date: atDay(day, oldDate, now) }) };
       if (editing) {
         const warning = await updateExpense(editing.id, { ...e, kind: editing.kind, version });
         if (warning) notify(t('Uyarı'), warning);
@@ -109,7 +118,16 @@ function AddExpenseScreen() {
     }
   };
 
-  const cents = parseAmount(amount);
+  // cents her zaman ₺: dövizde yazılan tutar kurla çevrilir, bölüşüm ₺ üzerinden yapılır.
+  const typed = parseAmount(amount);
+  const rateE4 = parseRate(rate);
+  const cents = currency === 'TRY' ? typed : typed !== null && rateE4 !== null ? toLira(typed, rateE4) || null : null;
+  const pickCurrency = (c: Currency) => {
+    if (c === currency) return;
+    setCurrency(c);
+    const last = lastRate(expenses, c);
+    setRate(last ? rateText(last) : '');
+  };
   // Önizleme: sunucudaki bölüşümle aynı (splitCents); kalan kuruş ilk kişilere düşer.
   const perHead = cents !== null && participants.length > 0 ? Math.ceil(cents / participants.length) : null;
   // Tutarla bölme: kişi listesindeki sırayla; boş ya da geçersiz alan varsa null.
@@ -127,9 +145,20 @@ function AddExpenseScreen() {
       <View style={[s.card, { gap: 10, paddingVertical: 18 }]}>
         <Label icon="cash" text={t('Tutar')} />
         <View style={st.amountRow}>
-          <Text style={st.currency}>₺</Text>
-          <TextInput style={st.amount} placeholder="0,00" accessibilityLabel={t('Tutar (TL)')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholderTextColor={colors.muted} />
+          <Text style={st.currency}>{CURRENCIES[currency]}</Text>
+          <TextInput style={st.amount} placeholder="0,00" accessibilityLabel={currency === 'TRY' ? t('Tutar (TL)') : t('Tutar ({0})', currency)} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholderTextColor={colors.muted} />
         </View>
+        <Text style={s.label}>{t('Para birimi')}</Text>
+        <View style={s.wrap}>
+          {(Object.keys(CURRENCIES) as Currency[]).map((c) => <Chip key={c} label={c === 'TRY' ? '₺ TL' : CURRENCIES[c] === c ? c : `${CURRENCIES[c]} ${c}`} selected={currency === c} onPress={() => pickCurrency(c)} />)}
+        </View>
+        {currency !== 'TRY' && (
+          <>
+            <Text style={s.label}>{t('Kur: 1 {0} kaç ₺?', currency)}</Text>
+            <TextInput style={s.input} placeholder={t('ör. 41,25')} accessibilityLabel={t('Kur: 1 {0} kaç ₺?', currency)} value={rate} onChangeText={setRate} keyboardType="decimal-pad" maxLength={10} />
+            {cents !== null && <Text style={s.trSub}>{t('₺ karşılığı {0}. Kur bu harcamada sabit kalır.', formatCents(cents))}</Text>}
+          </>
+        )}
         <Label icon="pencil" text={t('Açıklama')} />
         <TextInput style={s.input} placeholder={t('ör. Market alışverişi')} accessibilityLabel={t('Açıklama')} maxLength={100} value={title} onChangeText={setTitle} />
         <Label icon="calendar" text={t('Tarih')} />

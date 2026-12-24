@@ -1,5 +1,6 @@
 // Sunucu uçları. Ekranlar oturumu ve internetsiz işleri de buradan alır.
 import { Share } from 'react-native';
+import { randomUUID } from 'expo-crypto';
 import type { Slot } from './domain/health';
 import type { Expense, Person } from './domain/settle';
 import { cacheKey, discardMine, keep } from './offline';
@@ -33,7 +34,14 @@ export async function groups(): Promise<GroupInfo[]> {
     return JSON.parse(saved);
   }
 }
-export const createGroup = (name: string) => request<GroupInfo>('/groups', 'POST', { name });
+// Cevabı kaybolan istek aynı kimlikle yinelenir: ikinci grup açılmaz.
+let newGroup: { id: string; name: string } | null = null;
+export async function createGroup(name: string) {
+  if (newGroup?.name !== name) newGroup = { id: randomUUID(), name };
+  const group = await request<GroupInfo>('/groups', 'POST', newGroup);
+  newGroup = null;
+  return group;
+}
 // Katılmadan önce: grupta adı yazılı, hesabı olmayan kişiler. personId verilirse katılan o kişi olur (eski kayıtları onundur).
 export const joinPeople = (code: string) => request<Person[]>('/groups/join/people', 'POST', { code });
 export const joinGroup = (code: string, personId?: string) => request<GroupInfo>('/groups/join', 'POST', { code, personId });

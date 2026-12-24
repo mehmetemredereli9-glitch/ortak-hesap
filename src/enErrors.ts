@@ -2,7 +2,7 @@
 export const enErrors: Record<string, string> = {
   verify_mail_limit: 'It was just sent or the daily limit is reached. Check your spam folder too.',
   title_required: 'Enter a description',
-  verify_link_expired: 'The link is invalid or has expired. Ask for a new one on the Groups screen.',
+  verify_link_expired: 'The link is invalid or has expired. Ask for a new one on the Account screen.',
   reset_link_expired: 'The link is invalid or has expired. Request a new password reset.',
   rename_not_allowed: 'Only the person or the group\'s founder can change this name',
   email_taken: 'This email is already registered',
@@ -53,6 +53,7 @@ export const enErrors: Record<string, string> = {
   id_taken: 'This id is already in use',
   demo_email_locked: 'The email of a demo account cannot be changed',
   expense_type_invalid: 'Invalid type, method or category',
+  currency_invalid: 'The currency, the rate or the amount in ₺ is not valid',
   last_member: 'You are the last member; leaving deletes the group and all its records. Refresh the app and try again.',
   person_has_account: 'A person with an account leaves the group themselves or is removed by the founder',
   participants_invalid: 'The participants are empty or repeated',

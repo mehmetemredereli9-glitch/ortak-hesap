@@ -120,4 +120,105 @@ public class ReviewTests(DemoFactory f) : IClassFixture<DemoFactory>
         Assert.Null(saved.Receipt);
         Assert.Equal(HttpStatusCode.NoContent, (await c.DeleteAsync($"/groups/{g}/expenses/{id}")).StatusCode);
     }
+
+    async Task<(string Group, string Me)> Group(HttpClient c)
+    {
+        var g = (await Json(await c.PostAsJsonAsync("/groups", new { name = "Ev" }))).GetProperty("id").GetString()!;
+        return (g, (await c.GetFromJsonAsync<JsonElement>($"/groups/{g}")).GetProperty("people")[0].GetProperty("id").GetString()!);
+    }
+
+    [Fact]
+    public async Task A_deleted_name_also_disappears_from_groups_left_earlier()
+    {
+        var (ali, bora) = (await Member("Ali"), await Member("Bora"));
+        var (g, _) = await Group(ali);
+        var code = (await Json(await ali.PostAsync($"/groups/{g}/invite", null))).GetProperty("code").GetString();
+        (await bora.PostAsJsonAsync("/groups/join", new { code })).EnsureSuccessStatusCode();
+        (await bora.PostAsync($"/groups/{g}/leave", null)).EnsureSuccessStatusCode();
+        var tag = (await ali.GetFromJsonAsync<JsonElement>($"/groups/{g}")).GetProperty("tag").GetString();
+        Assert.Equal(HttpStatusCode.NoContent, (await bora.PostAsJsonAsync("/me/delete", new { password = Pw, removeName = true })).StatusCode);
+        var after = await ali.GetAsync($"/groups/{g}?since={Uri.EscapeDataString(tag!)}");
+        Assert.Equal(HttpStatusCode.OK, after.StatusCode); // 204 gelseydi Ali'nin cihazı eski adı gösterirdi
+        Assert.DoesNotContain("Bora", await after.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("/me/password")]
+    [InlineData("/me/email")]
+    [InlineData("/me/delete")]
+    public async Task Guessing_the_password_inside_a_session_is_slowed_down(string url)
+    {
+        var c = await Member("Ali");
+        Task<HttpResponseMessage> Try(string pw) => c.PostAsJsonAsync(url, new { current = pw, password = pw, @new = Pw + "x", email = NewEmail() });
+        for (var i = 0; i < LoginGuard.PerIp; i++) Assert.Equal(HttpStatusCode.BadRequest, (await Try("yanlis-sifre")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Try(Pw)).StatusCode); // doğrusu da bekler: deneyen sonucu öğrenemez
+    }
+
+    [Fact]
+    public async Task A_record_older_than_a_year_is_refused_instead_of_moved_to_today()
+    {
+        var c = await Member("Ali");
+        var (g, me) = await Group(c);
+        Task<HttpResponseMessage> Add(DateTime date) => c.PostAsJsonAsync($"/groups/{g}/expenses", new { title = "Market", amountCents = 100, payerId = me, participantIds = new[] { me }, kind = "expense", method = "card", category = "market", date });
+        Assert.Equal("date_out_of_range", (await Json(await Add(DateTime.UtcNow.AddDays(-400)))).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await Add(DateTime.UtcNow.AddDays(2))).StatusCode); // cihazın saati ileri: şimdi yazılır
+        var saved = (await c.GetFromJsonAsync<JsonElement>($"/groups/{g}")).GetProperty("expenses").EnumerateArray().Single();
+        Assert.True(saved.GetProperty("date").GetDateTime() < DateTime.UtcNow.AddMinutes(1));
+    }
+
+    [Fact]
+    public async Task Creating_a_group_twice_with_one_id_gives_one_group()
+    {
+        var c = await Member("Ali");
+        var body = new { id = Guid.NewGuid(), name = "Tatil" };
+        var all = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => c.PostAsJsonAsync("/groups", body)));
+        Assert.All(all, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        Assert.Single((await c.GetFromJsonAsync<JsonElement>("/groups")).EnumerateArray());
+        Assert.Equal(HttpStatusCode.Conflict, (await (await Member("Bora")).PostAsJsonAsync("/groups", body)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Foreign_currency_is_kept_with_its_rate_and_checked()
+    {
+        var c = await Member("Ali");
+        var (g, me) = await Group(c);
+        object Body(long amount, string? currency = "USD", long? original = 2000, long? rate = 412_500, string kind = "expense", string title = "Otel") =>
+            new { title, amountCents = amount, currency, originalCents = original, rateE4 = rate, payerId = me, participantIds = new[] { me }, kind, method = "card", category = "other" };
+        var list = $"/groups/{g}/expenses";
+        foreach (var bad in new[] { Body(82_501), Body(82_500, "XXX"), Body(82_500, rate: null), Body(82_500, original: 0), Body(82_500, rate: -1), Body(82_500, rate: long.MaxValue) })
+            Assert.Equal("currency_invalid", (await Json(await c.PostAsJsonAsync(list, bad))).GetProperty("code").GetString());
+
+        var url = $"{list}/{(await Json(await c.PostAsJsonAsync(list, Body(82_500)))).GetProperty("id").GetString()}";
+        async Task<(long, string?, long?, long?, int)> Saved()
+        {
+            var e = (await c.GetFromJsonAsync<JsonElement>($"/groups/{g}")).GetProperty("expenses").EnumerateArray().Single();
+            long? N(string k) => e.GetProperty(k).ValueKind == JsonValueKind.Null ? null : e.GetProperty(k).GetInt64();
+            return (e.GetProperty("amountCents").GetInt64(), e.GetProperty("currency").GetString(), N("originalCents"), N("rateE4"), e.GetProperty("version").GetInt32());
+        }
+        async Task Edit(object body) => Assert.Equal(HttpStatusCode.NoContent, (await c.PutAsJsonAsync(url, body)).StatusCode);
+        Assert.Equal((82_500, "USD", 2000L, 412_500L, 0), await Saved());
+        await Edit(Body(82_500)); // aynısı: geçmişe satır düşmez, sürüm artmaz
+        Assert.Equal((82_500, "USD", 2000L, 412_500L, 0), await Saved());
+        await Edit(Body(80_000, rate: 400_000));
+        Assert.Equal((80_000, "USD", 2000L, 400_000L, 1), await Saved());
+        var log = (await c.GetStringAsync($"/groups/{g}/activity"));
+        Assert.Contains("41,25", log);
+        await Edit(Body(80_000, null, null, null, title: "Otel odası")); // eski uygulama yalnız adı değiştirdi: döviz kalır
+        Assert.Equal((80_000, "USD", 2000L, 400_000L, 2), await Saved());
+        Assert.Contains("20,00;USD;40,00", await c.GetStringAsync($"/groups/{g}/export.csv"));
+        await Edit(Body(90_000, null, null, null)); // eski uygulama tutarı değiştirdi: döviz artık doğru değil
+        Assert.Equal((90_000, null, null, null, 3), await Saved());
+        await Edit(Body(82_500));
+        await Edit(Body(82_500, "TRY", null, null)); // kullanıcı ₺'ye çevirdi
+        Assert.Equal((82_500, null, null, null, 5), await Saved());
+    }
+
+    // İstemcideki toLira ile aynı örnekler (src/domain/currency.test.ts).
+    [Theory]
+    [InlineData(2000, 400_000, 80_000)]
+    [InlineData(1, 15_000, 2)]
+    [InlineData(1, 14_999, 1)]
+    [InlineData(99_999_999_999, 9_999, 99_989_999_999)]
+    [InlineData(9_007_199_254, 99_999_999, 90_071_991_639_280)]
+    public void Conversion_rounds_like_the_app(long cents, long rate, long lira) => Assert.Equal(lira, ExpenseService.ToLira(cents, rate));
 }

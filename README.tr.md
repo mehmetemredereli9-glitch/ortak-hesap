@@ -51,7 +51,7 @@ Ayrıntılar: [docs/ozellikler.md](docs/ozellikler.md)
 
 ## İki dakikalık tur
 
-1. **Demo olarak dene.** Üç kişilik "Demo Ev" grubu altı aylık harcamayla açılır; hesap size özeldir, 24 saat sonra silinir.
+1. **Demo olarak dene.** Üç kişilik "Demo Ev" grubu altı aylık harcamayla açılır; hesap size özeldir, en erken 24 saat sonra silinir.
 2. **İstatistik.** Eğride başka bir aya dokunun: toplam, kategoriler ve kişi payları o aya döner.
 3. **Harcama ekle → Tutarla.** Birinin çubuğunu sürükleyin; fark diğerlerine dağılır, toplam değişmez.
 4. **İnterneti kapatıp bir harcama ekleyin.** Ana ekrandaki uyarıdan eşitleme ekranını açın, interneti açınca listenin boşaldığını görün.

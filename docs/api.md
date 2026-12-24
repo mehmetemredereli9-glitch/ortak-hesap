@@ -99,3 +99,5 @@ Bu listede olmayan bir uç nokta eklenirse test kırmızı olur (`SecurityTests.
 ```
 
 `kind`: `expense`, `settlement` (tek alıcılı ödeme). `method`: `card`, `cash`, `transfer`. `category`: `market`, `food`, `bills`, `rent`, `transport`, `fun`, `other`. `shares` verilmezse eşit bölünür. Ödemede `confirmed: false`: aynı kişiler arasında 7 gün içinde aynı tutarda ödeme varsa 409; kullanıcı ayrı ödeme olduğunu onaylarsa `true` ile yeniden gönderilir. Alan yoksa yalnız 10 dakikaya bakılır.
+
+Dövizli harcamada `amountCents` yine ₺ karşılığıdır; yanında `currency` (`USD`, `EUR`, `GBP`, `CHF`, `SEK`, `GEL`, `AZN`), `originalCents` ve `rateE4` (kur × 10.000) gönderilir. Sunucu `originalCents × rateE4 / 10.000` hesabını yarım kuruş yukarı yuvarlar, tutmazsa 400 verir. `currency: "TRY"` dövizi kaldırır; alan hiç gönderilmezse tutar aynıysa döviz bilgisi kalır, değiştiyse silinir. Bir yıldan eski `date` 400 alır.

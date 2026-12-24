@@ -16,7 +16,7 @@ public static class GroupEndpoints
             return await db.Groups.Where(g => g.Members.Any(m => m.UserId == uid)).OrderBy(g => g.Name).Select(g => new { g.Id, g.Name }).ToListAsync();
         }).RequireAuthorization();
         var own = app.MapGroup("/groups").RequireAuthorization().AddEndpointFilter(async (ctx, next) => Http(await next(ctx))); // üyelik aranmayan yollar
-        own.MapPost("", (NameReq r, ClaimsPrincipal u, AppDb db) => MembershipService.Create(r, UserId(u), db));
+        own.MapPost("", (GroupReq r, ClaimsPrincipal u, AppDb db) => MembershipService.Create(r, UserId(u), db));
         own.MapPost("/join/people", (CodeReq r, ClaimsPrincipal u, AppDb db) => MembershipService.JoinCandidates(r, UserId(u), db)).RequireRateLimiting("join");
         own.MapPost("/join", (CodeReq r, ClaimsPrincipal u, AppDb db, Live live) => MembershipService.Join(r, UserId(u), db, live)).RequireRateLimiting("join");
 
@@ -33,7 +33,7 @@ public static class GroupEndpoints
             await using var tx = db.Database.IsNpgsql() ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead) : null;
             var rows = await list.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id).Select(e => new
             {
-                e.Id, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category, e.Version, e.Date, HasReceipt = e.Receipt!.Bytes != null, e.DisputedBy, e.DisputeNote, e.DisputedAt,
+                e.Id, e.Title, e.AmountCents, e.Currency, e.OriginalCents, e.RateE4, e.PayerId, e.Kind, e.Method, e.Category, e.Version, e.Date, HasReceipt = e.Receipt!.Bytes != null, e.DisputedBy, e.DisputeNote, e.DisputedAt,
                 By = e.DisputedBy == null ? null : db.People.Where(p => p.GroupId == e.GroupId && p.UserId == e.DisputedBy).Select(p => p.Name).FirstOrDefault() ?? db.Users.Where(x => x.Id == e.DisputedBy).Select(x => x.Name).FirstOrDefault(),
             }).ToListAsync();
             var parts = (await list.SelectMany(e => e.Participants).Select(p => new { p.ExpenseId, p.PersonId, p.Pos, p.ShareCents }).ToListAsync()).ToLookup(p => p.ExpenseId);
@@ -42,7 +42,7 @@ public static class GroupEndpoints
                 var people = parts[e.Id].OrderBy(p => p.Pos).ToList();
                 return new
                 {
-                    e.Id, e.Title, e.AmountCents, e.PayerId, e.Kind, e.Method, e.Category, e.Version,
+                    e.Id, e.Title, e.AmountCents, e.Currency, e.OriginalCents, e.RateE4, e.PayerId, e.Kind, e.Method, e.Category, e.Version,
                     Date = DateTime.SpecifyKind(e.Date, DateTimeKind.Utc), // SQLite Kind'ı kaybeder; istemci yerel saat sanmasın
                     e.HasReceipt,
                     Dispute = e.DisputedBy == null ? null : new { UserId = e.DisputedBy, Name = e.By, Note = e.DisputeNote, At = DateTime.SpecifyKind(e.DisputedAt!.Value, DateTimeKind.Utc) },

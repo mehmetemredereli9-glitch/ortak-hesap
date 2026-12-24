@@ -4,6 +4,7 @@ import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { deleteExpense, disputeExpense, receiptDataUrl, resolveDispute, session, uploadReceipt } from '../../src/api';
 import { useData } from '../../src/useData';
 import { pickReceipt } from '../../src/pickReceipt';
+import { foreignText } from '../../src/domain/currency';
 import { formatCents, sharesOf } from '../../src/domain/settle';
 import { Screen } from '../../src/Screen';
 import { Avatar, Button, CATEGORY, CategoryIcon, Loading, METHOD_LABEL, colors, confirm, notify, paidBy, s, timeOf, toast } from '../../src/ui';
@@ -79,6 +80,7 @@ export default function ExpenseDetail() {
         <CategoryIcon category={e.category} settlement={settlement} />
         <Text style={st.topTitle}>{settlement ? `${nameOf(e.payerId)} → ${nameOf(e.participantIds[0])}` : e.title}</Text>
         <Text style={st.topAmount}>{formatCents(e.amountCents)}</Text>
+        {foreignText(e) && <Text style={s.trSub}>{foreignText(e)}</Text>}
         <Text style={s.muted}>{paidBy(nameOf(e.payerId), e.method)}</Text>
       </View>
 

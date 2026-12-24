@@ -1,13 +1,13 @@
 # Test raporu
 
-23 Aralık 2026, geliştirme bilgisayarında yayındaki düzenle koşuldu. Aynı testler her gönderimde GitHub Actions'ta da koşar; biri kırılırsa yayın olmaz. Güncel sonuç: [Actions](https://github.com/mehmetemredereli9-glitch/ortak-hesap/actions) sayfasındaki iş özeti.
+24 Aralık 2026, geliştirme bilgisayarında yayındaki düzenle koşuldu. Aynı testler her gönderimde GitHub Actions'ta da koşar; biri kırılırsa yayın olmaz. Güncel sonuç: [Actions](https://github.com/mehmetemredereli9-glitch/ortak-hesap/actions) sayfasındaki iş özeti.
 
 | Test | Sonuç | Neye karşı |
 |---|---|---|
-| Hesap mantığı | 45 / 45 | Satır kapsamı %99, dal %96 |
-| API, SQLite | 148 / 148 | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
-| API, PostgreSQL | 148 / 148 | Yayındaki veritabanı türü |
-| Tarayıcı | 100 / 100 | 50 senaryo; Chromium (Android ölçüsü) ve WebKit (iPhone ölçüsü), ikisi de yayın ayarıyla, WebKit https üzerinden |
+| Hesap mantığı | 49 / 49 | Satır kapsamı %99, dal %96 |
+| API, SQLite | 160 / 160, 2 test atlanır (yalnız PostgreSQL) | Satır kapsamı %93, dal %81 (CI sınırı %90 ve %70) |
+| API, PostgreSQL | 163 / 163 | Yayındaki veritabanı türü |
+| Tarayıcı | 104 / 104 | 52 senaryo; Chromium (Android ölçüsü) ve WebKit (iPhone ölçüsü), ikisi de yayın ayarıyla, WebKit https üzerinden |
 
 ## Canlı sitede
 
@@ -37,6 +37,10 @@
 | | Açılınca eşit payla doludur; sona çekip geri getirmek ötekilerin payını bozmaz | `settle.test.ts`, `app.spec.ts` |
 | Vazgeçme | İnternetsiz eklenen kaydın düzenlemesinden vazgeçince ekleme kaybolmaz | `sender.test.ts`, `app.spec.ts` |
 | Tarayıcı oturumu | Token cevap gövdesinde tarayıcıya gitmez | `A_browser_never_gets_the_token_in_the_body` |
+| Döviz | ₺ karşılığı istemcide ve sunucuda aynı yuvarlanır; tutmayan çevrim reddedilir; eski uygulama döviz bilgisini bozmaz | `currency.test.ts`, `Foreign_currency_is_kept…`, `app.spec.ts` |
+| Davet | Katılırken iptal edilen kod geçmez; aynı anda yenilenince tek kod kalır | `A_code_cancelled_while_joining…`, `Simultaneous_renewals…` |
+| Hesap silme | Ad, kişinin daha önce ayrıldığı gruplarda da silinir ve diğer cihazlara ulaşır | `A_deleted_name_also_disappears…` |
+| Şifre denemesi | Açık oturumda da 5 yanlıştan sonra bekletilir | `Guessing_the_password_inside_a_session…` |
 | Hata kodları | Sunucunun her hata metninin kodu, her kodun İngilizcesi vardır | `errors.test.ts` |
 | Denetim kaydı | Süzgeçler hiçbir kaydı dışarıda bırakmaz; bütçe ve limitte önceki değer yazar | `Activity_is_filtered_by_type_and_person…` |
 | Gözlem | Ölçümlerde adres ve kişi yoktur, yalnız adres kalıbı | `Metrics_show_routes_and_queries_without_addresses` |

@@ -77,7 +77,7 @@ export default function Login() {
       {!forgot && (
         <View style={[s.card, { gap: 8 }]}>
           <Button icon="play" title={busy ? t('Bekleyin…') : t('Demo olarak dene')} onPress={demo} disabled={busy} />
-          <Text style={[s.trSub, { textAlign: 'center' }]}>{t('Kayıt gerekmez. Sana özel örnek hesap açılır, 24 saat sonra silinir.')}</Text>
+          <Text style={[s.trSub, { textAlign: 'center' }]}>{t('Kayıt gerekmez. Sana özel örnek hesap açılır, en erken 24 saat sonra silinir.')}</Text>
         </View>
       )}
 

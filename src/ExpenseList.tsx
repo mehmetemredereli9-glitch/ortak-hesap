@@ -1,3 +1,4 @@
+import { foreignText } from './domain/currency';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { myUserId, type Data } from './api';
@@ -36,6 +37,7 @@ export function ExpenseRows({ expenses, people, withDay }: { expenses: Expense[]
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={s.trAmount}>{formatCents(e.amountCents)}</Text>
+          {foreignText(e) && <Text style={s.trSub}>{foreignText(e)}</Text>}
           {me && !settlement && (
             <Text style={[s.trSub, { color: delta === undefined ? colors.muted : balanceColor(delta), fontWeight: '600' }]}>
               {delta === undefined ? t('Dahil değilsin') : delta > 0 ? t('Alacağın {0}', formatCents(delta)) : delta < 0 ? t('Borcun {0}', formatCents(-delta)) : t('Ödeşik')}

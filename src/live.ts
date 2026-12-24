@@ -17,7 +17,10 @@ function NativeSocket(url: string) {
 
 async function connect() {
   if (hub || !session.token || AppState.currentState !== 'active') return;
-  const { HubConnectionBuilder, HttpTransportType, LogLevel } = await import('@microsoft/signalr'); // açılışı yavaşlatmasın
+  // Sonradan yüklenir, açılışı yavaşlatmasın. Yeni yayından sonra eski parça sunucuda olmayabilir: yoklama sürer.
+  const signalr = await import('@microsoft/signalr').catch(() => null);
+  if (!signalr) return;
+  const { HubConnectionBuilder, HttpTransportType, LogLevel } = signalr;
   if (hub || !session.token) return;
   const mine = new HubConnectionBuilder()
     .withUrl(`${BASE}/live`, { skipNegotiation: true, transport: HttpTransportType.WebSockets, ...(Platform.OS !== 'web' && { WebSocket: NativeSocket as unknown as typeof WebSocket }) })

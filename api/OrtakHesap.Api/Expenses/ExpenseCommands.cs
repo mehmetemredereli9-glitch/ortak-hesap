@@ -32,6 +32,7 @@ public static class ExpenseCommands
             if (!ValidDate(date.ToUniversalTime())) return Result.Invalid("Tarih bugün ya da son bir yıl içinde olmalı");
             e.Date = date.ToUniversalTime();
         }
+        SetForeign(e, r); // tutardan önce: eski tutarla karşılaştırır
         (e.Title, e.AmountCents, e.PayerId, e.Method, e.Category) = (r.Title!.Trim(), r.AmountCents, r.PayerId, r.Method!, r.Category!);
         // Aynı (harcama, kişi) anahtarını silip yeniden eklemek EF'te çakışır; kalanı güncelle, gideni sil, geleni ekle.
         var ids = r.ParticipantIds!;
@@ -46,6 +47,7 @@ public static class ExpenseCommands
         // Form eski hâlden doldurulmuş. Fark yoksa bu, cevabı kaybolan düzenlemenin yeniden gönderimidir: zaten uygulanmış.
         // Sürüm göndermeyen eski uygulama (APK) eskisi gibi kaydeder.
         if (r.Version is { } v && v != e.Version) return changes.Count == 0 ? Result.Done : Result.Conflict(changedMeanwhile);
+        if (!db.ChangeTracker.HasChanges()) return Result.Done; // hiçbir şey değişmedi: geçmişe boş satır düşmesin
         e.Version++;
         // Eski ad ve tutar; ayrıntıda yalnız değişen alanlar.
         Log(db, groupId, uid, "expense_edited", oldTitle, oldAmount, Lines(changes));

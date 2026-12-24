@@ -175,6 +175,7 @@ erDiagram
 ## Tasarım kararları
 
 - **Tutarlar kuruş cinsinden tam sayı.** Ondalık hata olmaz. 100 ₺ üç kişiye 33,34 + 33,33 + 33,33 olarak bölünür; artan kuruş kişi listesindeki sırayla dağıtılır.
+- **Döviz yalnız girişte vardır.** Harcama başka parayla girilirse o paradaki tutar ve kur (10.000 ile çarpılmış tam sayı) saklanır, `amountCents` her zaman ₺ karşılığıdır; yarım kuruş yukarı yuvarlanır. Sunucu çevrimi yeniden yapar, tutmazsa kaydı almaz. Bakiye hesabı ve eski uygulama dövizi hiç görmez. Eski uygulama böyle bir kaydın tutarını değiştirirse döviz bilgisi silinir, değiştirmezse kalır.
 - **Bakiye saklanmaz, her seferinde harcamalardan hesaplanır.** Bu yüzden ekranlar arasında tutarsızlık çıkmaz.
 - **"Ödendi" bir ödeme kaydıdır** (`kind = 'settlement'`). Borçlu ödeyen, alacaklı tek katılımcı olur; bakiyeyi kapatır ama "ödedi / payı" toplamlarını şişirmez.
 - **Hesaplaşma açgözlü eşleştirmeyle yapılır:** en çok borçlu en çok alacaklıya öder, en fazla n−1 transfer çıkar. Her zaman en az transfer sayısını garanti etmez, ama küçük gruplarda pratikte yeterlidir.

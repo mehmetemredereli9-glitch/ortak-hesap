@@ -10,5 +10,5 @@ Yapılanlar [sürüm notlarında](../CHANGELOG.md), kanıtları [test raporunda]
 | iOS uygulaması | Apple geliştirici hesabı |
 | Bağımsız güvenlik denetimi | Dışarıdan bir uzman; kapsam [hazır](guvenlik-incelemesi.md) |
 | Ekran okuyucuyla elle deneme | |
-| Birden çok para birimi | Kur ve yuvarlama kuralına karar |
+| Kuru internetten almak, grubun ana parasını seçmek | Kur kaynağına karar |
 | Fiş okuma (OCR) | |

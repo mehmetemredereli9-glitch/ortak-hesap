@@ -98,7 +98,7 @@ function GroupHome() {
 
       {isDemo() && (
         <View style={[s.card, s.row]}>
-          <Text style={[s.trSub, { flex: 1, marginTop: 0 }]}>{t('Demo hesabı. Açıldıktan 24 saat sonra eklediklerinle birlikte silinir.')}</Text>
+          <Text style={[s.trSub, { flex: 1, marginTop: 0 }]}>{t('Demo hesabı. Açıldıktan en erken 24 saat sonra eklediklerinle birlikte silinir.')}</Text>
           <Button small secondary title={t('Kayıt ol')} onPress={() => logout({ register: true })} />
         </View>
       )}

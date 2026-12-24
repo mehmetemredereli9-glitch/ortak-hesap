@@ -4,7 +4,7 @@ import { Screen } from '../src/Screen';
 
 // Metin kodun gerçekten yaptığını anlatır; saklanan veri ya da hizmet değişirse burayı da değiştirin.
 const CONTACT = 'mehmetemredereli9@gmail.com';
-const UPDATED = '23 Aralık 2026';
+const UPDATED = '24 Aralık 2026';
 
 const sections: [string, string[]][] = [
   ['Hangi bilgiler saklanır?', [
@@ -34,7 +34,7 @@ const sections: [string, string[]][] = [
     'Uygulama beklenmedik bir hata verirse hatanın teknik metni ve ekranın yolu sunucuya gönderilir; hesabın, adın ve davet kodun eklenmez. Bunlar sunucunun geçici kayıtlarında ve veritabanında durur; 30 günden eskiler, yeni bir hata kaydedilirken silinir.',
   ]],
   ['Ne zaman silinir?', [
-    'Hesabını "Gruplar" ekranından silebilirsin. Adın, e-postan ve şifren hesaptan hemen silinir.',
+    'Hesabını "Hesabım" ekranından silebilirsin. Adın, e-postan ve şifren hesaptan hemen silinir.',
     'Silerken "Gruplardaki adımı da sil" seçiliyse (baştan seçilidir) gruplarda ve değişiklik geçmişinde adının yerine "Silinen üye" yazılır. Seçimi kaldırırsan adın, kimin kime borçlu olduğu anlaşılsın diye gruplarda kalır.',
     'Harcamalar, fişler ve geçmiş diğer üyelerin hesabı bozulmasın diye kalır. Harcama açıklamasına ya da itiraz notuna elle yazılmış adlar değişmez. Senden başka üyesi olmayan gruplar bütün kayıtları ve fişleriyle hemen silinir; son üyesi ayrılan grup da öyle.',
     'Silinen bilgiler günlük yedeklerde bir süre daha durur: bilgisayarda ve OneDrive\'da en yeni 30, Neon\'da en yeni 3 yedek tutulur. OneDrive\'dan silinen yedek, çöp kutusunda bir süre daha kalabilir.',

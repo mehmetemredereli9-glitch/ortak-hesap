@@ -9,7 +9,7 @@
 
 ### ▶ Live demo: [ortak-hesap.onrender.com](https://ortak-hesap.onrender.com)
 
-Press "Demo olarak dene" (Try the demo). No sign-up. The interface follows your browser language; you can also switch it on the login screen.
+Press "Try the demo". No sign-up. The interface is Turkish if your browser is, English otherwise; you can switch it on the login screen.
 
 | Home | Analytics | Share bars | Sync |
 |---|---|---|---|
@@ -20,7 +20,8 @@ Press "Demo olarak dene" (Try the demo). No sign-up. The interface follows your 
 ## What is worth a look
 
 - **Money never drifts.** Amounts are integers in kuruş (cents). Balances are computed from the records, never stored. A test splits and settles 500 random groups and looks for a lost cent.
-- **Concurrent writes.** Every write in a group takes a PostgreSQL advisory lock; a stale edit gets a 409. [RaceTests](api/OrtakHesap.Api.Tests/RaceTests.cs) controls which request reads first and tries each order.
+- **Concurrent writes.** Adding, editing, disputing or deleting a record, joining and removing a member take a PostgreSQL advisory lock per group; a stale edit gets a 409. [RaceTests](api/OrtakHesap.Api.Tests/RaceTests.cs) controls which request reads first and tries each order.
+- **Foreign currency.** An expense can be entered in seven other currencies with the rate you type. The server repeats the conversion and refuses a mismatch; the rate never changes afterwards, so settled debts do not move.
 - **Offline queue.** Adds, edits and deletes wait on the device and are sent in order. The device creates the record id, so a retry after a lost response does not create a duplicate. On a conflict both versions are shown side by side.
 - **Authorization.** A test reads the route list from the running app and calls every group endpoint without a session and as a stranger, so a new endpoint cannot be forgotten.
 - **Operations.** Deploys wait for green tests. CI restores a backup into an empty database and stops the database mid-run. Response times are public on the [status page](https://ortak-hesap.onrender.com/status).

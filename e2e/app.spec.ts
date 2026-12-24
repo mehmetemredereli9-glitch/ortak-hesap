@@ -390,6 +390,8 @@ test('7 gün kullanılmayan cihazdaki grup verisi silinir', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Harcama ekle' })).toBeVisible();
   const cached = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('ortakhesap.cache.')).length);
   await expect.poll(cached).toBe(1);
+  // Yoldaki bir yoklama saati yeniden bugüne almasın: önce uygulamadan çıkılır, saat aynı adresin boş sayfasında değiştirilir.
+  await page.goto('/api/health');
   await page.evaluate(() => localStorage.setItem('ortakhesap.seen', String(Date.now() - 8 * 86_400_000)));
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Giriş yap', exact: true })).toBeVisible();
@@ -611,8 +613,7 @@ test.describe('sahte sunucu cevabıyla', () => {
     await expect(page.getByRole('button', { name: /E2E sıra/ })).toContainText('150,00');
     await expect(page.getByRole('heading', { name: 'Gönderilemeyenler' })).toHaveCount(0);
     await page.unroute(/\/expenses$/);
-    await page.clock.setSystemTime(Date.now() + 3_600_000); // hata alan kayıt aralık açılarak denenir
-    await page.goto('/');
+    await reopen(page, () => page.clock.setSystemTime(Date.now() + 3_600_000)); // hata alan kayıt aralık açılarak denenir
     await expect.poll(() => amounts(page, 'E2E sıra')).toEqual([15000]);
   });
 
@@ -945,7 +946,7 @@ test('pay çubuğu sürüklenince toplam korunur, kayıt o paylarla gider', asyn
   await page.mouse.move(box.x + box.width / 2, y - 200, { steps: 5 });
   await page.mouse.move(box.x + box.width / 2, y, { steps: 5 });
   await page.mouse.up();
-  expect(await others()).toEqual(before);
+  await expect.poll(others).toEqual(before);
   await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
   await expect(page.getByRole('button', { name: /E2E çubuk/ })).toBeVisible();
   const { list: [saved] } = await onServer(page, 'E2E çubuk');
@@ -987,4 +988,38 @@ test('İngilizcede sunucu hatası ve geçmiş ayrıntısı da İngilizcedir', as
   await page.getByLabel(/invite code/i).first().fill('YOKYOKYOK');
   await page.getByRole('button', { name: /join/i }).last().click();
   await expect(page.getByText(/A demo account cannot join a group|The invite code was not found/)).toBeVisible();
+});
+
+test('döviz: kurla ₺ karşılığı hesaplanır, kur sonraki harcamada dolu gelir', async ({ page }) => {
+  await demo(page);
+  await page.goto('/add');
+  await page.getByLabel('Açıklama', { exact: true }).fill('E2E otel');
+  await page.getByRole('button', { name: '$ USD' }).click();
+  await page.getByLabel('Tutar (USD)').fill('20');
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  await ok(page, 'Geçerli bir kur girin');
+  await page.getByLabel('Kur: 1 USD kaç ₺?').fill('41,25');
+  await expect(page.getByText(/₺ karşılığı 825,00\s₺/)).toBeVisible();
+  await page.getByRole('button', { name: 'Harcamayı kaydet' }).click();
+  await expect.poll(() => amounts(page, 'E2E otel')).toEqual([82500]);
+  await page.goto('/add');
+  await page.getByRole('button', { name: '$ USD' }).click();
+  await expect(page.getByLabel('Kur: 1 USD kaç ₺?')).toHaveValue('41,25');
+  // Düzenleme formu dövizle açılır, ₺'ye dönünce döviz satırı kalkar.
+  await page.goto('/expenses');
+  await page.getByRole('button', { name: /E2E otel/ }).click();
+  await expect(page.getByText(/20,00\s\$ × 41,25/).filter({ visible: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Düzenle' }).click();
+  await expect(page.getByLabel('Tutar (USD)')).toHaveValue('20,00');
+  await page.getByRole('button', { name: '₺ TL' }).last().click();
+  await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+  await expect.poll(() => amounts(page, 'E2E otel')).toEqual([2000]);
+});
+
+test('dil seçilmediyse tarayıcının dilinde açılır', async ({ browser }) => {
+  for (const [locale, text] of [['en-US', 'Try the demo'], ['de-DE', 'Try the demo'], ['tr-TR', 'Demo olarak dene']]) {
+    const page = await (await browser.newContext({ locale })).newPage();
+    await page.goto('/login');
+    await expect(page.getByRole('button', { name: text })).toBeVisible();
+  }
 });
